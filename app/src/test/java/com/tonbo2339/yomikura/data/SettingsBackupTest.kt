@@ -5,7 +5,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+// SettingsBackup: 入れ直したときに、設定だけを写しから戻す判定を検査する
 class SettingsBackupTest {
+    // 保存データが空のときだけ、設定を写しから戻す
     @Test
     fun restoresOnlyWhenDataIsEmpty() {
         // 入れ直した直後 (保存データが空) なら、設定だけを戻し、リストは空から

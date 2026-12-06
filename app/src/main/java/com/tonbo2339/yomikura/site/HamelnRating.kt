@@ -43,11 +43,13 @@ object HamelnRating {
     /** ids (ハーメルンの作品番号) を順に判別し、分かるたびに onFound(id, r18)、最後に onDone()。メインスレッドで呼ぶ (結果もメインスレッド)。 */
     fun fill(ctx: Context, ids: List<String>, onFound: (String, Boolean) -> Unit, onDone: () -> Unit, isResting: () -> Boolean = { false }, markRest: () -> Unit = {}, onStopped: () -> Unit = {}, stop: () -> Boolean = { false }) {
         if (isResting()) return // 止められたばかりのサイトには行かない (試したことにせず見送る)
+        // まだ試していない作品だけを todo に取る。判別が動いている間は、重ねて始めない
         val todo = synchronized(tried) {
             if (running) return
             ids.filter { ID.matches(it) && tried.add(it) }.also { if (it.isNotEmpty()) running = true }
         }
         if (todo.isEmpty()) return
+        // 1 件ずつ開いて判別する。結果は onResult で分ける (開けなかった / 止められた / 判別できた)
         ProbeRun.run(ctx, todo, { "https://syosetu.org/?mode=ss_detail&nid=$it" }, setOf(R18_HOST), stop = stop, onResult = { id, r ->
             if (r.status == 0) {
                 // 開けなかった・時間切れ (オフラインなど)。試したことにせず、ここでやめる (あとで、もう一度判別できるように)

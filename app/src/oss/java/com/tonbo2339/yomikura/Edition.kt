@@ -33,6 +33,12 @@ object Edition {
     /** 公開のリポジトリなので、ログインは要らない (Cookie も送らない) */
     const val UPDATE_NEEDS_LOGIN = false
 
+    /** 更新の確認で github.com へ送る Cookie。公開版は送らない (Cookie を読むコードを持たない。Play プロテクトに資格情報を盗む型と見られないように) */
+    fun githubCookie(): String? = null
+
+    /** GitHub にログインしているか。公開版はログインを使わない */
+    fun githubUser(): String = ""
+
     /** true なら、成人向けのサイトは自分で使うと決めた人だけが使う = NSFW モードの初期値がオン (設定でオフにするとき、18 歳以上かを一度だけ確かめる) */
     const val R18_OPT_IN = true
 
@@ -50,11 +56,17 @@ object Edition {
 
     fun hostFilter(@Suppress("UNUSED_PARAMETER") ctx: Context): HostFilter = HostFilter { false }
 
+    /** 共通の注入 JS の後ろに足す、この版だけの JS。無い */
+    fun extraSiteScripts(@Suppress("UNUSED_PARAMETER") ctx: Context): String = ""
+
     @Suppress("UNUSED_PARAMETER")
-    fun installExtras(ctx: Context, web: WebView, offline: OfflineStore, emit: (String, JSONObject) -> Unit, isAppPage: () -> Boolean): ExtraHooks =
+    fun installExtras(ctx: Context, web: WebView, offline: OfflineStore, emit: (String, JSONObject) -> Unit, isTrustedPage: () -> Boolean, isAppPage: () -> Boolean): ExtraHooks =
         object : ExtraHooks {
             override fun autoIfDue() = Unit
         }
+
+    /** この版だけの裏の巡回は無い */
+    fun extraCrawling(): Boolean = false
 
     @Suppress("UNUSED_PARAMETER")
     fun autoExtrasInBackground(ctx: Context, onDone: () -> Unit): Boolean = false

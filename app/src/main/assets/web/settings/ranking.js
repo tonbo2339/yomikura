@@ -20,6 +20,7 @@ const RANK_DEFAULT = {
   narou: { kind: 'top', period: 'daily', status: 'total', isekai: '1', genre: '201' },
   kakuyomu: { genre: 'all', period: 'daily', length: 'long' },
 };
+// なろうのランキングの URL を、選んだ種類・期間などから作る
 const narouUrl = (p) => {
   const base = 'https://yomou.syosetu.com/rank/';
   if (p.kind === 'top') return base + 'top/';
@@ -28,16 +29,21 @@ const narouUrl = (p) => {
   if (p.kind === 'isekai') return base + 'isekailist/type/' + p.period + '_' + p.isekai + '/';
   return base + 'genrelist/type/' + p.period + '_' + p.genre + '/';
 };
+// なろうのランキングの表示名を作る
 const narouLabel = (p) => {
   if (p.kind === 'top' || p.kind === 'attn') return nameOf(NAROU_KINDS, p.kind);
   const what = p.kind === 'total' ? '総合' + (p.status !== 'total' ? ' (' + nameOf(NAROU_STATUS, p.status) + ')' : '')
     : p.kind === 'isekai' ? '異世界 ' + nameOf(NAROU_ISEKAI, p.isekai) : nameOf(NAROU_GENRES, p.genre);
   return nameOf(NAROU_PERIODS, p.period) + ' ' + what;
 };
+// カクヨムのランキングの URL を作る
 const kkUrl = (p) => 'https://kakuyomu.jp/rankings/' + p.genre + '/' + p.period + '?work_variation=' + p.length;
+// カクヨムのランキングの表示名を作る
 const kkLabel = (p) => nameOf(KK_PERIODS, p.period) + ' ' + nameOf(KK_GENRES, p.genre) + (p.length === 'short' ? ' (短編)' : '');
 
+// 保存されているランキングの行き先の写し (読むだけ。変えるときは setRanking)
 const rankingsOf = () => Object.assign({}, load().settings && load().settings.rankings);
+// ランキングの行き先を保存して描き直す (null なら既定に戻す)
 function setRanking(key, value) { // value = {url, label, spec} か null (既定に戻す)
   NH.update((d) => {
     d.settings = d.settings || {};
@@ -47,6 +53,7 @@ function setRanking(key, value) { // value = {url, label, spec} か null (既定
   });
   paint();
 }
+// サイトの今の選択: 既定の値に、保存されている選択を上書きした値
 function rankSpec(key) { const r = rankingsOf()[key]; return Object.assign({}, RANK_DEFAULT[key], r && !r.custom ? r.spec : null); }
 
 // 1 行のセグメント (期間など)
@@ -76,6 +83,7 @@ const rankLabel = (key) => {
   const r = rankingsOf()[key];
   return !r ? '既定' : r.label || (r.custom ? '登録したページ' : '既定'); // 値の欄は狭いので題名だけ
 };
+// ランキングの行き先の一覧を描く (サイトごとに今の行き先)
 function paintRanking() {
   const list = $('rankingList'); list.innerHTML = '';
   RANK_SITES.filter(([k]) => siteOn(k)).forEach(([k, name]) => {
@@ -86,6 +94,7 @@ function paintRanking() {
     list.appendChild(c);
   });
 }
+// サイトごとの選択画面を描く (ランキングの種類・期間・ジャンルなど)
 function paintRankSite(key) {
   const box = $('rb-' + key); box.innerHTML = '';
   const section = (title) => addGroup(box, title);
@@ -98,6 +107,7 @@ function paintRankSite(key) {
   const isCustom = !!customCell;
 
   if (key === 'narou') {
+    // なろうは、種類を選ぶと、そのあとの期間などの選択肢を出す
     const p = rankSpec('narou');
     const save = (patch) => { const np = Object.assign(p, patch); setRanking('narou', { url: narouUrl(np), label: narouLabel(np), spec: np }); };
     NAROU_KINDS.forEach(([k, label]) => choice(g, label, !isCustom && p.kind === k, () => save({ kind: k })));

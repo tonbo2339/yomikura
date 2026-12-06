@@ -8,12 +8,15 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.util.Base64
 
+// ImageSaver: ページで取った挿絵の保存、保存名の決め方、種類の判定、Referer の作り方を検査する
 class ImageSaverTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
+    // テスト用: 一時フォルダの中に、オフライン保存の保存先を作る
     private fun store() = OfflineStore(File(tmp.root, "offline"))
     private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 1, 2, 3)
+    // テスト用: バイト列を base64 の文字列にする (ページから届く形)
     private fun b64(b: ByteArray) = Base64.getEncoder().encodeToString(b)
     private val url = "https://syosetu.org/img/user/v2/6227/501/264262.jpg"
 
@@ -23,6 +26,7 @@ class ImageSaverTest {
         assertEquals("i99559634.jpg", ImageSaver.nameFor("https://img.example.com/image/viewimagebig/icode/i0000001/", "jpg"))
     }
 
+    // 保存名は URL から決まる 8 桁の 16 進数に、拡張子を付けた形になる (日本語の URL でも同じ)
     @Test
     fun nameIsEightHexDigitsWithExtension() {
         val n = ImageSaver.nameFor("https://example.test/日本語/画像.png", "png")

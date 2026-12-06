@@ -3,6 +3,7 @@
 // 戻り値: 移る直前に位置を書き切る関数 (記録しないページは null)。
 window.NH_UI_READPOS = function (ctx) {
   const { adapter, cur, isShort, laterBack, moved, vertical } = ctx; // vertical = 縦書きの窓口 (ui-vertical.js。縦書きのあいだは、横スクロールの進みを使う)
+  // 縦書きのあいだは true (読書位置は横スクロールの進みで読み書きする)
   const isV = () => !!(vertical && vertical.active());
   if (!(cur && adapter.bodySel && (cur.episode != null || isShort) && !laterBack)) return null;
   let flush = null;
@@ -10,8 +11,8 @@ window.NH_UI_READPOS = function (ctx) {
   const epNo = isShort ? '0' : String(cur.episode);
   const epUrl = location.origin + location.pathname;
   // 読んだ文字数 (空白・改行を除く。読書の統計用)
-  const bodyChars = () => [...document.querySelectorAll(adapter.bodySel)].reduce((n, e) => n + (e.textContent || '').replace(/\s/g, '').length, 0);
-  let counted = false; // この話は、このページを開いているあいだ 1 回だけ、読書の統計に数える
+  const bodyChars = () => [...document.querySelectorAll(adapter.bodySel)].reduce((n, e) => n + NH.readChars(e.textContent), 0);
+  // 本文の囲みの上端と高さ (ページ上の座標)。本文が無ければ null
   const bodyBox = () => {
     const els = [...document.querySelectorAll(adapter.bodySel)];
     if (!els.length) return null;
@@ -32,22 +33,26 @@ window.NH_UI_READPOS = function (ctx) {
   const prev = (NH.load().progress || {})[key];
   let epOrd = prev && prev.ep === epNo && prev.no ? prev.no : null;
   // 前に最後まで読んだ話を開き直したとき (履歴・続きから読む) は、前回の位置に戻しただけで読了になるので、統計にもう一度数えない
-  if (prev && prev.url === epUrl && prev.done) counted = true;
+  // この話は、このページを開いているあいだ 1 回だけ、読書の統計に数える
+  const firstRead = NH.readOnce(prev && prev.url === epUrl && prev.done);
   let doneSticky = !!(prev && prev.url === epUrl && prev.done); // 同じ話では、一度読み終えたら外さない (読み返しで上へ戻っても、読みかけに戻さない)
+  // 読書位置を保存データに書く (変わったときだけ)。最後まで読んだ初めての時は、読書の統計にも数える
   const write = () => {
     if (!armed || moved() || window.__nhNoPosWrite) return; // リストから外した直後は、読書位置を書き戻さない
     const b = bodyBox();
     if (!b) return;
+    // 縦書きは窓口、横書きは画面の位置から、読み進み (0〜1) と読了を求める
     const st = isV() ? vertical.state() : NH.scrollState(window.scrollY, b.top, b.h, window.innerHeight);
     const y = st.y;
     const done = st.done || doneSticky;
     if (done) doneSticky = true;
     if (Math.abs(y - lastY) < 0.005 && done === lastDone) return;
     lastY = y; lastDone = done;
+    // 次の話の URL (保存データに残す)
     const next = adapter.nextUrl ? adapter.nextUrl() : null;
-    const note = done && !counted; // 最後まで読んだ (初めて)
+    const note = firstRead(done); // 最後まで読んだ (初めて)
     const chars = note ? bodyChars() : 0;
-    if (note) counted = true;
+    // 保存データの書き込みは 1 回の更新にまとめる (位置・履歴の読み具合・統計)
     NH.update((d) => {
       d.progress = d.progress || {};
       const hist = (d.history || []).find((x) => x.key === key);
@@ -61,6 +66,7 @@ window.NH_UI_READPOS = function (ctx) {
       NH.pruneProgress(d);
     });
   };
+  // 目次から何話目かを求める (まだ分からないときだけ。確認画面なら、そのサイトを休止する)
   if (!epOrd && !isShort && adapter.episodeNo && !NH.isResting(NH.load(), adapter.id, true)) {
     adapter.episodeNo(cur).then((n) => { if (n) { epOrd = n; lastY = -1; write(); } })
       .catch((e) => { if (e && e.message === NH.CHALLENGE) NH.markRest(adapter.id); });
@@ -78,6 +84,7 @@ window.NH_UI_READPOS = function (ctx) {
   const saved = (NH.load().progress || {})[key];
   const restoring = saved && saved.url === epUrl && saved.y > 0.005 && !location.hash; // 読了の位置を過ぎていても、その話を開き直したときは前回の位置から
   let restoredAt = -1; // 最後に戻した scrollY (そこから動いていれば、音量キーなどで利用者が動かした)
+  // 前回の位置へ戻す (利用者が動かしていたら戻さない)
   const restore = () => {
     if (touched) return;
     const b = bodyBox();
@@ -90,6 +97,7 @@ window.NH_UI_READPOS = function (ctx) {
     if (isV()) return vertical.state().y >= saved.y - 0.02;
     return !!b && NH.scrollState(window.scrollY, b.top, b.h, window.innerHeight).y >= saved.y - 0.02;
   };
+  // 前回の位置からの再開: 描画が落ち着くまで何度か戻し、お知らせを出す
   if (restoring) {
     [0, 300, 900, 2000].forEach((ms) => setTimeout(restore, ms));
     setTimeout(() => { if (!touched) NH.toast('前回の位置から再開'); }, 400);

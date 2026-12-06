@@ -36,6 +36,7 @@ class Snack(ctx: Context, dp: Float) {
         addView(action, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
 
+    /** お知らせを出す (button があればボタンを付ける)。ボタンが無く 30 字未満なら 3.5 秒、それ以外は 7 秒で消す */
     fun show(message: String, button: Pair<String, () -> Unit>? = null) {
         view.removeCallbacks(hide)
         view.animate().cancel()

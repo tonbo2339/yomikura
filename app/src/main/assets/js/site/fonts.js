@@ -17,6 +17,8 @@ window.NH_FONTS = (function () {
     const m = CUSTOM.exec(font);
     return m ? '@font-face{font-family:"nh-custom";src:url("' + BASE + (forSite ? 'current' : m[1]) + '");font-display:swap}' : '';
   };
+  // 'custom:<id>' の id の部分だけを返す (違えば空)
   const idOf = (font) => { const m = CUSTOM.exec(font); return m ? m[1] : ''; };
+  // 外に出す (valueOf は id から設定の値 'custom:<id>' を作る)
   return { PRESETS, family, face, idOf, valueOf: (id) => 'custom:' + id };
 })();

@@ -4,10 +4,14 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
+// 確かめる対象の ui-list-view.js の中身。
 const src = fs.readFileSync(fileURLToPath(new URL('../../main/assets/js/ui/ui-list-view.js', import.meta.url)), 'utf8');
+// 読み込んだ結果を受ける窓 (window)。
 const win = {};
 vm.runInNewContext(src, { window: win });
+// barSlide (スクロール量から帯の位置を決める純粋な関数)。
 const raw = win.NH_UI_LIST_VIEW.barSlide;
+// 結果を JSON にそろえて比べる (vm の中のオブジェクトは、そのままでは比べられないため)。
 const slide = (...a) => JSON.parse(JSON.stringify(raw(...a)));
 
 // 下へ動かした分だけ隠れ、travel で止まる
@@ -36,7 +40,9 @@ function setup() {
       appendChild(c) { this.children.push(c); }, addEventListener() {}, has: (c) => cls.has(c),
     };
   };
+  // <html> と <body> の仮の要素。帯は body の最初の子になる。
   const root = mkEl();
+  // ui-list-view.js を動かす大域 (document・スクロール・描画の仮の物)。
   const ctx = {
     document: { documentElement: root, body: mkEl() },
     scrollY: 0, innerHeight: 800,
@@ -49,6 +55,7 @@ function setup() {
   vm.runInContext(src, ctx);
   const picks = [];
   const mk = (tag, cls, text) => { const e = mkEl(); if (cls) e.classList.add(cls); e.textContent = text || ''; return e; };
+  // 帯を作る。押されたキーは picks に記録する。
   const view = ctx.NH_UI_LIST_VIEW.filterBarOf(mk, (k) => picks.push(k));
   const bar = ctx.document.body.children[0];
   const scrollTo = (y) => { ctx.scrollY = y; listeners.scroll.forEach((f) => f()); };

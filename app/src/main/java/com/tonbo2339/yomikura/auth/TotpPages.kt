@@ -12,6 +12,7 @@ object TotpPages {
     /** なろう (syosetu.com) の https のページか (サブドメインは含めない) */
     fun isNarou(url: String?) = SiteUrls.schemeOf(url) == "https" && SiteUrls.hostOf(url).lowercase() == "syosetu.com"
 
+    /** 2 段階認証のコードを入れる画面か (なろうの、その画面の URL のときだけ true) */
     fun isLoginInput(url: String?): Boolean = isNarou(url) && SiteUrls.pathOf(url).startsWith(LOGIN_INPUT)
 
     /** 鍵を登録してよいページ: 設定画面 (アプリ内) か、なろうの認証アプリの設定画面 (パスの終わりが totpedit のページ。セットアップキーはここに出る) */

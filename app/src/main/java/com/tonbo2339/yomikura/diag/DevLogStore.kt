@@ -26,8 +26,10 @@ object DevLogStore {
     fun lines(dir: File): List<String> =
         listOf(OLD, FILE).map { File(dir, it) }.filter { it.isFile }.flatMap { it.readLines() }
 
+    /** 両方のファイルの大きさの合計 (バイト) */
     fun sizeBytes(dir: File): Long = listOf(OLD, FILE).sumOf { File(dir, it).length() }
 
+    /** 両方のファイルを消す */
     fun clear(dir: File) {
         File(dir, FILE).delete()
         File(dir, OLD).delete()

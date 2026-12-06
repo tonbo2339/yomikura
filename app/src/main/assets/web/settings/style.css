@@ -145,3 +145,13 @@
   .search-hit .where { font-size: 12px; color: var(--sub); }
   .search-flash { animation: search-flash 1.8s ease-out; }
   @keyframes search-flash { 0%, 40% { background: color-mix(in srgb, var(--accent-fill) 28%, transparent); } 100% { background: transparent; } }
+  /* リストのカードの見た目の選択 (card-style.js): 行の上に文字と ✓、下に見本のカード */
+  .cs-opt { flex-wrap: wrap; align-items: center; padding-bottom: 14px; }
+  .cs-opt .text { max-width: none; font-weight: 700; }
+  .cs-prev { flex: 0 0 100%; order: 3; pointer-events: none; background: var(--bg); border-radius: 14px; padding: 8px; box-sizing: border-box; min-width: 0; }
+
+/* アプリの色の選択 (丸を並べる) */
+.swatches { display: flex; flex-wrap: wrap; gap: 14px; padding: 6px 0; }
+.swc { width: 44px; height: 44px; border-radius: 50%; background: var(--c); border: 0; position: relative; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .5); }
+.swc[aria-checked="true"]::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid var(--fg); }
+.swc:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }

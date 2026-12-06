@@ -1,5 +1,5 @@
 // サイト上の画面 (作品のページ・一覧・巡回) の入口。ここでは「どのページか」を判断して、役割ごとの部品 (ui-*.js) を呼ぶ。
-// 部品: ui-style (スタイル)・ui-collect (更新の巡回)・ui-save (オフライン保存の画面)・ui-list (一覧のボタン・ミュート)・ui-fold (欄を畳む)・ui-work (作品情報・公式の履歴)・ui-readpos (読書位置)・ui-next (読了 → 次の小説へ)
+// 部品: ui-style (スタイル)・ui-collect (更新の巡回)・ui-save (オフライン保存の画面)・ui-list (一覧のボタン・ミュート)・ui-fold (欄を畳む)・ui-work (作品情報・公式の履歴)・ui-readpos (読書位置)・ui-next (読了 → 次の小説へ)・ui-readbg (背景色の仕上げ)・ui-viewer (話ページの表示の設定 TT)・ui-vertical (縦書き)
 (function () {
   if (document.documentElement.dataset.nhUi) return;
   document.documentElement.dataset.nhUi = '1';
@@ -14,7 +14,6 @@
   // Cloudflare の確認画面 (通過すると本来のページに読み込み直される)。巡回中でなければ何もしない
   const challenge = NH.isChallenge(document);
   if (challenge && !/^#nh-(collect|save)/.test(location.hash)) { dropCover(); delete document.documentElement.dataset.nhUi; return; }
-
 
   NH_UI_STYLE();
 
@@ -73,6 +72,7 @@
     } catch (e) { /* 記録できなければそのまま読み込み直す */ }
     return true;
   };
+  // ページ内の移動で作品が変わったかを見張る (spa のサイトだけ。変わったら読み込み直す)
   const moved = adapter.spa ? NH.watchWork(() => { if (reloadOk()) location.reload(); }, () => flushPos()) : () => false;
 
   // しおりの話から次の話へ (hameln.js の更新の取り込みが、未読の 1 話目の代わりに #nh-next 付きのしおりの話を記録する)。
@@ -87,6 +87,7 @@
   // 作品名も本文も無いページ (作品の URL のまま出るエラーや確認の途中のページ) は、開いたことにしない
   // 短編は話番号が無く、作品ページに本文がある
   const isShort = !!cur && cur.episode == null && !!adapter.bodySel && !!document.querySelector(adapter.bodySel);
+  // 今の作品の題名 (アダプターが読めたとき。読めなければ空)
   const curTitle = cur && adapter.workTitle ? adapter.workTitle() : '';
 
   // 作品のページから読める連載状態 (serial / complete / short)。アダプターが読めればそれ、短編は作品ページに本文があることで分かる。読めなければ ''
@@ -99,13 +100,16 @@
     const w = NH.parseWork(location.href);
     if (!w) return '';
     const t = adapter.workTitle ? adapter.workTitle() : '';
+    // 作品名も本文も無いページ (エラー・確認の途中など) は、追加しない
     if (!t && !(adapter.bodySel && document.querySelector(adapter.bodySel))) return 'failed';
     const title = t || document.title.replace(/ - (ハーメルン|カクヨム|小説家になろう)$/, '').trim();
+    // 題名と連載状態を読んで、後で読むに追加する (NH.update がやり直しても、結果は決め直す)
     const status = pageStatus();
     let result = 'failed'; // 保存データを読めず NH.update が書かなかったときは failed のまま
     NH.update((d) => {
       result = NH.addLater(d, w, title, status) === 'exists' ? 'exists' : 'added'; // NH.update がやり直したときのために、ここで決め直す
     });
+    if (result !== 'failed') window.__nhNoPosWrite = false; // リストに戻したら、読書位置の記録を再開する (「リストから削除」で止めたままにしない)
     return result;
   };
   window.nhAddCurrent = addCurrentWork;
@@ -143,7 +147,7 @@
     history.replaceState(null, '', location.pathname + location.search); // 再読み込みで二重に追加しないよう印を外す
     const result = addCurrentWork() || 'failed';
     if (laterM[1]) NH.laterBack(result);
-    else NH.toast({ added: '後で読むに追加しました', exists: 'すでにリストにあります', failed: '作品のページを開けなかったので、追加していません' }[result]);
+    else NH.toast({ added: '「後で読む」に追加しました', exists: 'すでにリストにあります', failed: '作品のページを開けなかったため、追加できませんでした' }[result]);
   }
   // リストにある作品を開いたとき、ページから読めた連載状態で更新する (リストの絞り込み用。変わったときだけ書く)
   if (cur && (curTitle || (adapter.bodySel && document.querySelector(adapter.bodySel)))) {
@@ -151,6 +155,7 @@
     const it0 = st ? NH.findItem(NH.load(), cur) : null;
     if (it0 && it0.status !== st) NH.update((d) => { const it = NH.findItem(d, cur); if (it) it.status = st; });
   }
+  // 閲覧履歴に記録する (外のリンクを後で読むに追加して戻る途中は、読んでいないので記録しない)
   if (cur && !(laterM && laterM[1]) && (curTitle || document.querySelector(adapter.bodySel))) {
     NH.recordVisit(cur, curTitle, cur.episode != null ? location.origin + location.pathname : cur.url, isShort);
   }
@@ -166,8 +171,10 @@
     const siteBtn = adapter.viewerBtn && !adapter.panelSel ? adapter.viewerBtn : '';
     // サイトのパネルは、操作設定の欄だけ残してあるので、開いたら、その欄 (2 つ目のタブ) を出す
     const openSiteSettings = () => { const t = document.querySelector(siteBtn); if (!t) return; t.click(); setTimeout(() => { const tab = [...document.querySelectorAll('.js-episode-setting-tab-button')].find((b) => /操作/.test(b.textContent)); if (tab) tab.click(); }, 150); };
+    // 表示の設定 (TT) を作る。サイトの設定を開く橋渡しは、サイトにボタンがあるときだけ
     const openViewer = NH_UI_VIEWER({ mk, openSite: siteBtn ? openSiteSettings : null });
     window.nhOpenViewer = openViewer;
+    // 上の列 (‹ 目次・ハンバーガー)。目次パネルを持つサイト (カクヨム) だけ
     if (adapter.sideTocBtn) {
       const row = mk('div', 'nh-toc-top');
       row.id = 'nh-toc-top';

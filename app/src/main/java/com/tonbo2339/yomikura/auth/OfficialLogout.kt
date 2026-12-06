@@ -21,10 +21,15 @@ import org.json.JSONObject
  * 同じサイトのログアウトは、動いている間と、終わってから COOLDOWN_MS の間は始めない (続けて押しても、裏の WebView を重ねて動かさない)。
  */
 object OfficialLogout {
+    /** 公式のログアウトの 1 手順 (上の説明を参照) */
     private sealed class Step {
+        /** そのページを開く */
         data class Go(val url: String) : Step()
+        /** 確認ボタンを 1 回押す */
         object Click : Step()
+        /** URL に part が含まれれば成功 */
         data class Ends(val part: String) : Step()
+        /** selector の要素が無ければ成功 */
         data class Gone(val selector: String) : Step()
     }
 
@@ -72,11 +77,13 @@ object OfficialLogout {
     @SuppressLint("SetJavaScriptEnabled")
     fun run(ctx: Context, site: String, done: (Boolean, String) -> Unit): Boolean {
         val plan = PLANS[site]
-        if (plan == null) { done(false, "このサイトは自動では出せません"); return true }
+        if (plan == null) { done(false, "このサイトは自動でログアウトできません"); return true }
+        // 動いている途中・終わってすぐなら受け付けず、受け付けたら「動いている」印 (Long.MAX_VALUE) を立てる
         synchronized(busyUntil) {
             if (waitSeconds(site) != 0) return false
             busyUntil[site] = Long.MAX_VALUE
         }
+        // WebView は画面のスレッド (main) で作って動かす
         val main = MainThread.handler
         main.post {
             val wv = WebView(ctx.applicationContext)
@@ -86,19 +93,22 @@ object OfficialLogout {
             var waitingForLoad = false // 読み込み (開いた・送信した) の完了を待っている
             var finished = false
             lateinit var timeout: Runnable
+            /**
+             * 手順を終える。WebView を片付け、クールダウンを始めて done を呼ぶ (2 回目以降は何もしない)。
+             * onPageFinished・evaluateJavascript の結果の中からも呼ばれるので、WebView の片付けは、そのコールバックを抜けてから行う
+             */
             fun finish(ok: Boolean, msg: String) {
                 if (finished) return
                 finished = true
                 main.removeCallbacks(timeout)
-                wv.stopLoading()
-                wv.destroy()
+                main.post { wv.stopLoading(); wv.destroy() }
                 synchronized(busyUntil) { busyUntil[site] = SystemClock.elapsedRealtime() + COOLDOWN_MS }
                 done(ok, msg)
             }
             // 次の手順へ進む。手順が終わったら、成功か失敗かを返す
             fun advance(view: WebView) {
                 if (finished) return
-                if (index >= plan.size) return finish(false, "手順が終わりませんでした")
+                if (index >= plan.size) return finish(false, "ログアウトを完了できませんでした")
                 when (val step = plan[index]) {
                     is Step.Go -> { index++; waitingForLoad = true; view.loadUrl(step.url) }
                     is Step.Click -> view.evaluateJavascript(clickJs()) { r ->
@@ -135,6 +145,7 @@ object OfficialLogout {
                     advance(view)
                 }
             }
+            // 全体の時間切れ (45 秒) で打ち切る
             timeout = Runnable { finish(false, "時間内に終わりませんでした") }
             main.postDelayed(timeout, 45_000)
             advance(wv)

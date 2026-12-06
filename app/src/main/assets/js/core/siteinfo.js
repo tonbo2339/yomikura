@@ -1,9 +1,6 @@
 // Yomikura 共通基盤 (3): 対応サイトの一覧・R18 の掲載サイト・表示名・作品の URL の形
 window.NH.define('siteinfo', function (NH) {
   NH.need('store'); // 表示名の設定を NH.load で読む
-  // ---- R18 のサイト (ノクターン / ムーンライト / ミッドナイト) ----
-  // 作品の URL (novel18.syosetu.com) はどれも同じなので、開いているページから判断する:
-  // ランキング・検索ならホスト、作品ページならヘッダーのサイトへのリンク (c-follow-header__item)。分からなければ ''
   // サイトの一覧 (名前・R18 の掲載サイト・表示の既定) の唯一の定義。HTML 側 (list / settings など) もここから引く:
   //   NH.SITE_DEFS      [{key, name, color, sub, on}] 表示順。color = 上部バーのタブの点の既定色 (Kotlin の BarTheme と同じ。sites-sync.test.mjs が確かめる)、sub = R18 (narou18) の掲載サイトか、on = 設定 sites の既定 (undefined = 既定なし)
   //   NH.SITE_NAMES     {key: 名前} 本体のサイト (narou / narou18 / hameln / kakuyomu)
@@ -21,24 +18,31 @@ window.NH.define('siteinfo', function (NH) {
     { key: 'mnlt', name: 'ムーンライト', color: '#D9529A', sub: true, on: true },
     { key: 'mid', name: 'ミッドナイト', color: '#D9529A', sub: true, on: true },
   ];
+  // sub = true なら R18 の掲載サイト、false なら本体のサイトの {key: 名前} を作る
   const namesOf = (sub) => NH.SITE_DEFS.filter((x) => !!x.sub === sub).reduce((o, x) => ((o[x.key] = x.name), o), {});
   NH.SUB_NAMES = namesOf(true);
   const SUB_HOST = /^(noc|mnlt|mid)\.syosetu\.com$/;
+  // ---- R18 のサイト (ノクターン / ムーンライト / ミッドナイト) ----
+  // URL のホストが掲載サイト (noc / mnlt / mid) なら、そのキーを返す (違えば '')
   const subOfUrl = (href) => { try { return (new URL(href).hostname.match(SUB_HOST) || [])[1] || ''; } catch (e) { return ''; } };
+  // 今開いているページの R18 の掲載サイトのキー。作品の URL (novel18.syosetu.com) はどれも同じなので、開いているページから判断する:
+  // ランキング・検索ならホスト、作品ページならヘッダーのサイトへのリンク (c-follow-header__item)。分からなければ ''
   NH.r18Sub = function () {
     const here = subOfUrl(location.href);
     if (here || location.hostname !== 'novel18.syosetu.com') return here;
+    // 作品ページのヘッダーのリンクなどから、掲載サイトへのリンクを探す
     const links = [...document.querySelectorAll('a.c-follow-header__item'), ...document.querySelectorAll('a[href*=".syosetu.com"]')];
     for (const a of links) { const s = subOfUrl(a.href); if (s) return s; }
     return '';
   };
-  // リストや履歴に出すサイト名 (R18 はサイトが分かっていればその名前)。
-  // 上部バーのタブに付けた名前 (settings.siteNames、AppSettings.siteName と同じく 12 文字まで) があればそれを使う。
-  // 一覧では作品の数だけ呼ばれるので、設定は 1 秒だけ覚えておく
+  // 本体のサイトのキー → 名前 (R18 の掲載サイトは SUB_NAMES)
   NH.SITE_NAMES = namesOf(false);
+  // 上部バーのタブに付けた名前 (settings.siteNames)。一覧では作品の数だけ呼ばれるので、設定は 1 秒だけ覚えておく
   let tabNames = null;
   let tabNamesAt = 0;
+  // 上部バーのタブの名前 (AppSettings.siteName と同じく 12 文字まで。未設定は '')
   const tabName = (key) => {
+    // 1 秒以上たったら設定を読み直す
     if (!tabNames || Date.now() - tabNamesAt > 1000) {
       const d = NH.load();
       tabNames = (d.settings && d.settings.siteNames) || {};
@@ -48,6 +52,7 @@ window.NH.define('siteinfo', function (NH) {
   };
   // 絞り込みなどで使うサイトのキー: R18 はサイトが分かっていれば noc / mnlt / mid、分からなければ narou18
   NH.siteKey = (x) => (x.site === 'narou18' && NH.SUB_NAMES[x.sub] ? x.sub : x.site);
+  // リストや履歴に出すサイト名 (タブの名前 → 掲載サイト名 → 本体のサイト名 → キーの順に探す。R18 はサイトが分かっていればその名前)
   // x は項目 ({site, sub}) か、キーだけ ({site: 'noc'} など)
   NH.siteLabel = (x) => {
     const key = NH.siteKey(x);
@@ -64,6 +69,7 @@ window.NH.define('siteinfo', function (NH) {
   // (AppSettings.siteOn と同じ既定値)
   const SITE_DEFAULT = (NH.SITE_DEFAULT = NH.SITE_DEFS.filter((x) => x.on !== undefined).reduce((o, x) => ((o[x.key] = x.on), o), {}));
   NH.R18_SITES = Object.keys(NH.SUB_NAMES);
+  // サイトを表示するか (設定 sites の値。未設定なら既定値 SITE_DEFAULT)
   NH.siteOn = (d, key) => {
     const s = (d.settings && d.settings.sites) || {};
     return s[key] === undefined ? SITE_DEFAULT[key] : !!s[key];

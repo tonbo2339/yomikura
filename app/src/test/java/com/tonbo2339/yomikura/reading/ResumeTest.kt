@@ -5,9 +5,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+// Resume: 「続きから読む」で開く話の URL を、履歴と読書位置から決める処理を検査する
 class ResumeTest {
+    // テスト用: 保存データの JSON を、部分 (履歴・読書位置など) の列から作る
     private fun data(vararg parts: String) = JSONObject("{" + parts.joinToString(",") + "}")
 
+    // 最後に読んだ作品の、読書位置の話を開く
     @Test
     fun opensTheEpisodeOfTheMostRecentlyReadWork() {
         val d = data(
@@ -17,6 +20,7 @@ class ResumeTest {
         assertEquals("https://syosetu.org/novel/5/7.html", Resume.latestUrl(d, nsfw = false)) // 読書位置の話
     }
 
+    // 読み終えた話なら、次の話を開く
     @Test
     fun goesToTheNextEpisodeWhenTheLastOneWasFinished() {
         val d = data(
@@ -31,12 +35,14 @@ class ResumeTest {
         assertEquals("https://ncode.syosetu.com/a/3/", Resume.latestUrl(noNext, false)) // 次が無ければ、読んでいた話
     }
 
+    // 読書位置が無いときは、履歴の URL を使う
     @Test
     fun fallsBackToTheHistoryUrlWithoutProgress() {
         val d = data(""""history":[{"key":"kakuyomu:9","url":"https://kakuyomu.jp/works/9/episodes/1","appAt":5}]""")
         assertEquals("https://kakuyomu.jp/works/9/episodes/1", Resume.latestUrl(d, false))
     }
 
+    // アプリで一度も開いていない作品 (公式の履歴だけ) は、続きの対象にしない
     @Test
     fun ignoresWorksNeverOpenedInTheApp() {
         val d = data(""""history":[{"key":"narou:a","url":"https://ncode.syosetu.com/a/","siteAt":900},{"key":"narou:b","url":"https://ncode.syosetu.com/b/","appAt":0}]""")
@@ -44,6 +50,7 @@ class ResumeTest {
         assertNull(Resume.latestUrl(JSONObject(), false))
     }
 
+    // NSFW モード中は、R18 の作品を飛ばして、そのほかの作品の続きを開く
     @Test
     fun skipsR18WorksWhileNsfwModeIsOn() {
         val d = data(
@@ -54,6 +61,7 @@ class ResumeTest {
         assertEquals("https://syosetu.org/novel/5/1.html", Resume.latestUrl(d, nsfw = true)) // R18 (サイトの印・リストの印) を飛ばす
     }
 
+    // https 以外の URL や壊れた記録は、開く先に使わない (javascript: などを防ぐ)
     @Test
     fun rejectsNonHttpsOrBrokenRecords() {
         val d = data(""""history":[{"key":"a","url":"javascript:alert(1)","appAt":5}]""", """"progress":{"a":{"url":"http://insecure/","done":true,"next":"file:///x"}}""")

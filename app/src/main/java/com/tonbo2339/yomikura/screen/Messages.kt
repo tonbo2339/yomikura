@@ -13,6 +13,7 @@ object Messages {
     /** 画面の下のバー。MainActivity が作った間だけある。 */
     @Volatile private var snack: Snack? = null
 
+    /** MainActivity がバーを作ったときに登録する (お知らせの受け口) */
     fun attach(s: Snack) { snack = s }
 
     /** 閉じる画面が自分のバーのときだけ外す (新しい画面のバーを消さない)。 */

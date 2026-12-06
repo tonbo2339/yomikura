@@ -5,8 +5,10 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { runGroup } from './scripts.mjs';
 
+// app/src/main/assets/js/ の中の JS のパスを返す。
 const JS = (name) => fileURLToPath(new URL('../../main/assets/js/' + name, import.meta.url));
 
+// 指定の URL を開いた仮のページで、adapters のグループを読み込んで NH を返す。DOM は使わない。
 function load(href, localStorage) {
   const u = new URL(href);
   const style = { textContent: '' };
@@ -23,8 +25,10 @@ function load(href, localStorage) {
   return ctx.NH;
 }
 
+// テストの一覧 (名前と関数の組)。末尾でまとめて実行する。
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
+// JSON にして比べる (vm の中の値は、そのままでは比べられないため)。
 const eq = (a, b) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b);
 
 test('parseWork: なろう (作品トップ・話・R18)', () => {
@@ -36,6 +40,7 @@ test('parseWork: なろう (作品トップ・話・R18)', () => {
   assert.equal(NH.parseWork('https://example.com/n1234ab/'), null);
 });
 
+// 挿絵のリンクを画像として取り出し、取得先を転送先のホストに変える。
 test('ハーメルンの挿絵: リンクを画像として見つけ、取りに行く URL は転送先 (img.syosetu.org) を直接指す', () => {
   const NH = load('https://syosetu.org/novel/431079/1.html');
   const hameln = NH.adapters.find((a) => a.id === 'hameln');
@@ -73,6 +78,7 @@ function kakuyomuWorkDoc(workId, chapters) {
   const json = JSON.stringify({ props: { pageProps: { __APOLLO_STATE__: st } } });
   return { title: 'work', getElementById: (id) => (id === '__NEXT_DATA__' ? { textContent: json } : null) };
 }
+// 控え (localStorage) の仮の物。中身は Map で持ち、テストから見られるようにする。
 function makeLocalStorage(initial = {}) {
   const m = new Map(Object.entries(initial));
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m };
@@ -116,6 +122,7 @@ test('カクヨム episodeNo: 確認画面などで取れなければ例外 (呼
   assert.equal(ls.getItem('nh-toc:7'), null);
 });
 
+// 結果の集計。失敗は名前と理由を表示し、終了コードを 1 にする。
 let failed = 0;
 for (const [name, fn] of tests) {
   try { await fn(); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + e.message); }

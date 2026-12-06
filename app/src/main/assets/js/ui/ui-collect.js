@@ -33,7 +33,9 @@ window.NH_UI_COLLECT = function (ctx) {
   // 確認画面で止まったこのページを画面に出して通してもらうとき、次のサイトからの巡回は別の WebView が続けている (Collector の split)。
   // その場合、この WebView は自分のサイトだけで終わり (次へ進まない)、結果もまっさらにしない (続きの WebView の結果を消さない)
   const split = !!NH.collectCall('isSplit');
-  const nextIdOf = () => SEQ.slice(SEQ.indexOf(selfId) + 1).find((id) => enabled.includes(id));
+  // 次のサイトの選び方は NH.nextCollectId (collect-rules.js)。同じホスト (なろうと R18) へ、別の WebView が同時にアクセスしないようにしている
+  const nextIdOf = (opt) => NH.nextCollectId(SEQ, enabled, selfId, opt);
+  // 次のサイトの巡回の URL (巡回のモードを #nh-collect- に付ける)
   const urlOf = (id) => NH.adapters.find((a) => a.id === id).collectUrl + '#nh-collect-' + mode;
   // 巡回は、休んでいない最初の対象サイトから始まる (SiteConfig.collectStartUrl。休んでいるサイトは開きもしない)。そのサイトが結果をまっさらにする
   if (selfId === enabled[0] && !split) {
@@ -44,14 +46,15 @@ window.NH_UI_COLLECT = function (ctx) {
     NH.update((d) => { d.collectLog = {}; delete d.collectNext; });
     resting.forEach((id) => {
       const stoppedNow = prev[id] && ((d0.rest || {})[id] || 0) >= started;
-      if (stoppedNow) NH.update((d) => { d.collectLog[id] = prev[id]; });
+      if (stoppedNow) NH.update((d) => { d.collectLog = d.collectLog || {}; d.collectLog[id] = prev[id]; });
       else logErr(id, 'rest');
     });
   }
 
   // 巡回のページは履歴に残さない (replace)
+  // 次のサイトへ移る (なければ巡回を終えて、結果を Kotlin へ返す)
   const go = (delay) => setTimeout(() => {
-    const nextId = split ? null : nextIdOf();
+    const nextId = nextIdOf({ split }); // 止まったあとの続きなら、同じホストのサイトだけ (なろう → R18)
     if (nextId) {
       NH.update((d) => { d.collectNext = { id: nextId, at: Date.now() }; }); // 次のページがログインへ転送されたとき、どのサイトの一覧だったかを知るため
       location.replace(urlOf(nextId));
@@ -62,6 +65,7 @@ window.NH_UI_COLLECT = function (ctx) {
     NH.collectCall('bgDone', JSON.stringify(NH.load().collectLog || {}));
   }, delay);
 
+  // このページのサイトが巡回の対象外なら、すぐ次へ
   if (!here) { go(0); return true; }
   // 確認の進み具合 (リスト画面の「1 / 4」): 対象のサイトの何番目か
   NH.collectCall('progress', String(enabled.indexOf(selfId) + 1), String(enabled.length));
@@ -78,7 +82,7 @@ window.NH_UI_COLLECT = function (ctx) {
     logErr(adapter.id, 'challenge');
     NH.markRest(adapter.id);
     setTimeout(() => {
-      const nextId = nextIdOf();
+      const nextId = nextIdOf({ held: true }); // 別の WebView が続ける開始先。止まったサイトと同じホストは飛ばす (通ったあと、この WebView が続ける)
       const hold = NH.collectCall('challenge', adapter.id, nextId ? urlOf(nextId) : '') === 'hold';
       if (!hold) go(0);
     }, 15000);
@@ -87,11 +91,13 @@ window.NH_UI_COLLECT = function (ctx) {
   // 開発用ログ (Kotlin の DevLog。デバッグ用の機能がある版で、「ログを取る」と分類「確認」がオンのときだけ残る。無い版・巡回の外では何もしない)
   const devLog = (message, fields) => { try { NH.collectCall('devLog', String(message), String(fields || '')); } catch (e) { /* ログが取れなくても巡回は続ける */ } };
   devLog('collect start', 'site=' + adapter.id + ' mode=' + mode + ' enabled=' + enabled.join(',') + ' resting=' + resting.join(','));
+  // 一覧を取得して取り込み、成功・失敗で次の処理を分ける
   adapter.collectUpdates().then(
     (r) => {
       const st = r.stat || {};
-      devLog('collect fetched', 'site=' + adapter.id + ' ok=' + r.ok + ' items=' + (r.items || []).length +' truncated=' + !!r.truncated + ' pages=' + (st.pages == null ? '-' : st.pages)
+      devLog('collect fetched', 'site=' + adapter.id + ' ok=' + r.ok + ' items=' + (r.items || []).length + ' truncated=' + !!r.truncated + ' pages=' + (st.pages == null ? '-' : st.pages)
         + ' lis=' + (st.lis == null ? '-' : st.lis) + ' unparsed=' + (st.unparsed == null ? '-' : st.unparsed) + ' allRead=' + (st.allRead == null ? '-' : st.allRead) + ' head=' + (st.head || '-').replace(/ /g, '_'));
+      // 一覧が読めなかった (ログイン切れなど): このサイトを「ログイン切れ」として残して次へ
       if (!r.ok) {
         logErr(adapter.id, 'login');
         return go(2500);
@@ -105,9 +111,11 @@ window.NH_UI_COLLECT = function (ctx) {
         return go(2500);
       }
       devLog('collect merged', 'site=' + adapter.id + ' updates=' + updates + ' added=' + added + ' fresh=' + fresh.length);
+      // ログ用に、作品の ID から題名 (先頭 16 字) を引けるようにする
       const titleOf = Object.fromEntries(r.items.map((u) => [adapter.id + ':' + u.id, String(u.title || '').slice(0, 16)]));
       (trace || []).slice(0, 80).forEach((line) => devLog('collect item', line.replace(/^(\S+)/, (k) => k + ' [' + (titleOf[k] || '') + ']')));
       if ((trace || []).length > 80) devLog('collect item', 'ほか ' + (trace.length - 80) + ' 件 (省略)');
+      // このサイトの結果 (件数・新着) を collectLog に残す
       NH.update((d) => {
         d.collectLog = d.collectLog || {};
         d.collectLog[adapter.id] = { n: updates, added, fresh, keys: freshKeys }; // keys = 新しい話が出た作品 (保存済みなら Kotlin の OfflineAutoUpdate が追加で保存する)

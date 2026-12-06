@@ -4,13 +4,17 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
+// 確かめる対象の fonts.js の中身。
 const src = fs.readFileSync(fileURLToPath(new URL('../../main/assets/js/site/fonts.js', import.meta.url)), 'utf8');
+// fonts.js を動かす仮の大域 (window だけ持つ)。
 const ctx = {};
 ctx.window = ctx;
 vm.createContext(ctx);
 vm.runInContext(src, ctx);
+// 読み込んだ書体の表 (NH_FONTS)。
 const F = ctx.NH_FONTS;
 
+// テストの一覧 (名前と関数の組)。末尾でまとめて実行する。
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
@@ -30,6 +34,7 @@ test('入れたフォント: @font-face はアプリの配信の URL を指し�
   assert.equal(F.face(v), '@font-face{font-family:"nh-custom";src:url("https://yomikura.local/font/0123456789ab");font-display:swap}');
   assert.equal(F.family(v), '"nh-custom",' + F.PRESETS.gothic);
 });
+// サイトのページには端末ごとの id を渡さず、固定の /font/current を指させる (id を外へ出さない)。
 test('サイトのページ用 (forSite) は、端末ごとの id を含めず /font/current を指す', () => {
   const css = F.face('custom:0123456789ab', true);
   assert.equal(css, '@font-face{font-family:"nh-custom";src:url("https://yomikura.local/font/current");font-display:swap}');
@@ -46,6 +51,7 @@ test('URL や CSS を壊す値は通さない (id は 16 進 12 桁だけ)', () 
   assert.equal(F.family('custom:0123456789ab;color:red'), '');
 });
 
+// 結果の集計。失敗は名前と理由を表示し、終了コードを 1 にする。
 let fail = 0;
 for (const [name, fn] of tests) {
   try { fn(); console.log('ok   ' + name); } catch (e) { fail++; console.log('FAIL ' + name + '\n  ' + e.message); }

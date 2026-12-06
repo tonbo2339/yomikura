@@ -43,6 +43,7 @@ object DevState {
     fun queueSummary(statuses: List<String>): String =
         if (statuses.isEmpty()) "なし" else statuses.groupingBy { it }.eachCount().entries.joinToString(" ") { "${it.key}=${it.value}" }
 
+    /** 「いまの状態」を JSON にする (休止・最後の確認・次の予定・保存キュー・成人向けの確認の有無)。デバッグのページに渡す */
     fun toJson(ctx: Context): String {
         val now = System.currentTimeMillis()
         val data = NHData.obj(ctx)

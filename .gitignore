@@ -13,3 +13,6 @@ keystore.properties
 .kotlin/
 .DS_Store
 node_modules/
+# Cloudflare Workers の開発用の作業ファイル (ローカルの D1・秘密の値)
+.wrangler/
+.dev.vars

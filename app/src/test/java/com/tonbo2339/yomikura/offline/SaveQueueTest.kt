@@ -11,12 +11,15 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
+// SaveQueue: 保存の待ち行列 (作品の追加・並べ替え・状態の変更・JSON への保存と読み直し) を検査する
 class SaveQueueTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
+    // テスト用: 一時フォルダの queue.json を使うキューを作る
     private fun queue() = SaveQueue(java.io.File(tmp.root, "queue.json"))
 
+    // テスト用: narou の作品 (id) を、指定の話の番号つきで作る
     private fun job(id: String, vararg eps: String) = Job(
         site = "narou",
         id = id,
@@ -264,6 +267,24 @@ class SaveQueueTest {
         val back = SaveQueue.decode(SaveQueue.encode(q.all())).single()
         assertTrue(back.refresh)
         assertEquals(1, back.eps.size)
+    }
+
+    @Test
+    // 終わりの通知: 作品を消した・キューから外したために止まったときは出さない。利用者が中止したとき・ふつうに終わったときは出す
+    fun finishNoticeIsSilentWhenRemoved() {
+        // ふつうに終わった・失敗で止まった (中止も、外してもいない)
+        assertTrue(SaveQueue.notifiesFinish(again = false, quiet = false, cancelled = false, removed = false, inQueue = true))
+        // 利用者が「中止」を押した
+        assertTrue(SaveQueue.notifiesFinish(again = false, quiet = false, cancelled = true, removed = false, inQueue = true))
+        // 保存中に作品を消した・キューから外した: 黙って止める
+        assertFalse(SaveQueue.notifiesFinish(again = false, quiet = false, cancelled = false, removed = true, inQueue = false))
+        // 中止を押したあとで外した: 中止は利用者の操作なので知らせる
+        assertTrue(SaveQueue.notifiesFinish(again = false, quiet = false, cancelled = true, removed = true, inQueue = false))
+        // 外したあと「元に戻す」で戻した作品が、失敗で止まった: キューに残るので知らせる
+        assertTrue(SaveQueue.notifiesFinish(again = false, quiet = false, cancelled = false, removed = true, inQueue = true))
+        // これまでどおり: 話が足されて順番待ちに戻すとき・自動更新で新しい話が無かったときは出さない
+        assertFalse(SaveQueue.notifiesFinish(again = true, quiet = false, cancelled = false, removed = false, inQueue = true))
+        assertFalse(SaveQueue.notifiesFinish(again = false, quiet = true, cancelled = false, removed = false, inQueue = true))
     }
 
     @Test

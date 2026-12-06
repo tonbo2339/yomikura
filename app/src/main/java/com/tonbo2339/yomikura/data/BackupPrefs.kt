@@ -18,8 +18,11 @@ class BackupPrefs(private val prefs: SharedPreferences, private val kinds: List<
     /** 前回の結果の説明 (成功でも失敗でも) */
     val lastMessage: String get() = prefs.getString(KEY_LAST_MSG, "") ?: ""
 
+    /** kind (種類) が、この送り先で使うものか */
     fun isKind(kind: String) = kind in kinds
+    /** 種類ごとの残す数 (未設定なら既定) */
     fun keepOf(kind: String): Int = prefs.getInt("keep_$kind", BackupSchedule.DEFAULT_KEEP)
+    /** 種類ごとに、送るか (未設定ならオン) */
     fun onOf(kind: String): Boolean = prefs.getBoolean("on_$kind", true)
 
     /** 自動のオン・オフと間隔 (時間。選べる値でなければ既定) */
@@ -33,6 +36,7 @@ class BackupPrefs(private val prefs: SharedPreferences, private val kinds: List<
         prefs.edit().putInt("keep_$kind", BackupSchedule.keepOrDefault(n)).apply()
     }
 
+    /** 種類ごとに、送るかを切り替える */
     fun setEnabled(kind: String, on: Boolean) {
         if (!isKind(kind)) return
         prefs.edit().putBoolean("on_$kind", on).apply()
@@ -46,6 +50,7 @@ class BackupPrefs(private val prefs: SharedPreferences, private val kinds: List<
 
     /** 「送れていない」通知を最後に出した時刻 */
     val lastAlertAt: Long get() = prefs.getLong(KEY_LAST_ALERT, 0)
+    /** 「送れていない」通知を出した時刻を控える */
     fun markAlerted(now: Long) = prefs.edit().putLong(KEY_LAST_ALERT, now).apply()
 
     /** 通知を出す時期か (BackupSchedule.shouldAlertStale) */
@@ -59,6 +64,7 @@ class BackupPrefs(private val prefs: SharedPreferences, private val kinds: List<
         prefs.edit().remove(KEY_LAST_OK).remove(KEY_LAST_TRY).remove(KEY_LAST_MSG).remove(KEY_LAST_RESULT).apply()
     }
 
+    /** 自動で送る時期か (この送り先の設定を、BackupSchedule.isDue に渡す) */
     fun isDue(busy: Boolean, ready: Boolean, now: Long = System.currentTimeMillis()): Boolean =
         BackupSchedule.isDue(auto, busy, ready, now, lastOkAt, lastTryAt, hours)
 

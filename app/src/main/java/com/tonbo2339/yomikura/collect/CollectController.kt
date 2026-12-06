@@ -17,8 +17,11 @@ class CollectController(
     private val hostFilter: HostFilter,
     private val ui: Ui,
 ) {
+    /** 確認が画面に頼む操作。実装は画面側 (MainActivity) で行う。 */
     interface Ui {
+        /** 下に短いお知らせを出す (action があればボタンを付ける) */
         fun snack(text: String, action: Pair<String, () -> Unit>? = null)
+        /** URL を画面で開く */
         fun navigate(url: String)
         /** アプリ内ページが出ているか (UI スレッドから) */
         fun onAppPage(): Boolean
@@ -52,6 +55,12 @@ class CollectController(
             if (!auto) ui.snack("更新を確認しています…")
             return
         }
+        // この版だけの裏の巡回が、サイトを読んでいる間も始めない (同じサイトへ 2 つの WebView から続けてアクセスしない)
+        if (Edition.extraCrawling()) {
+            DevLog.eventOf(DevLog.Category.CHECK, "app skip", "reason" to "extra crawling", "auto" to auto)
+            if (!auto) ui.snack("ほかの処理がサイトを読み込んでいます。少し待ってから、もう一度お試しください")
+            return
+        }
         // 回線が無いときは始めない (読み込みに失敗し続けて、止まるまで「確認中」のままになり、待ち時間も数えてしまう)
         if (!Connectivity.hasNetwork(activity)) {
             DevLog.eventOf(DevLog.Category.CHECK, "app skip", "reason" to "no network", "auto" to auto)
@@ -74,7 +83,7 @@ class CollectController(
             if (!auto) {
                 // 対象のサイトはあるが、どれもアクセスを止められて休んでいる (SiteRest)
                 ui.snack(when {
-                    SiteConfig.collectAnyActive(cfg.data()) -> "アクセスを止められたサイトを休ませています。しばらくしてからお試しください"
+                    SiteConfig.collectAnyActive(cfg.data()) -> "アクセスが制限されたサイトは、しばらく確認を休んでいます。少し待ってからお試しください"
                     SiteConfig.collectAny(cfg.data()) -> "確認するサイトにログインしていません。設定の「ログイン」からログインしてください"
                     else -> "更新を確認するサイトがありません。設定の「更新の確認」で選べます"
                 })
@@ -110,9 +119,9 @@ class CollectController(
         session = null
     }
 
-    /** 裏の確認 (アプリを開く前から動いていた分) で確認画面が出たとき: サイトのページを開くか尋ねる */
+    /** 裏の確認 (アプリを開く前から動いていた分) で確認画面が出たとき: サイトを開いて通してもらうよう問いかける */
     fun offerOpenSite(site: String) =
-        promptChallenge(site, "サイトを開いて通してください。通したあと、もう一度更新を確認してください。", "開く") { ui.navigate(COLLECT_PAGES[site] ?: LIST_URL) }
+        promptChallenge(site, "サイトを開いて確認を済ませてください。そのあと、もう一度更新を確認してください。", "開く") { ui.navigate(COLLECT_PAGES[site] ?: LIST_URL) }
 
     /** 確認中の表示: リスト画面の更新アイコンを回す (終わったら描き直す)。 */
     private fun setRunning(on: Boolean) {
@@ -127,11 +136,12 @@ class CollectController(
      * 通れば、その WebView が続きを取得して、結果が加わる。
      */
     private fun askChallenge(site: String, held: Collector) =
-        promptChallenge(site, "画面を出して通してください。ほかのサイトの確認は続けています。", "画面を出す") { showChallenge(site, held) }
+        promptChallenge(site, "確認画面を開いて確認を済ませてください。ほかのサイトの確認は続けています。", "確認画面を開く") { showChallenge(site, held) }
 
+    /** 待っている Collector の WebView を全画面で出す (もう終わっていれば、その旨を知らせる) */
     private fun showChallenge(site: String, held: Collector) {
-        val web = held.view ?: return ui.snack("確認画面は、すでに終わりました")
-        challengeScreen.show(site, BgCheck.siteName(site) + " の確認画面", web)
+        val web = held.view ?: return ui.snack("確認画面はすでに終わっています")
+        challengeScreen.show(site, BgCheck.siteName(site) + "の確認画面", web)
     }
 
     /** 「(サイト) で確認画面が出ました」の問いかけ。前の問いかけは閉じる */
@@ -140,12 +150,12 @@ class CollectController(
         prompt?.dismiss()
         // 読書中などアプリ内ページでないときは、読みの邪魔にならないよう、ほかのお知らせと同じ下の表示にする
         if (!ui.onAppPage()) {
-            ui.snack("${BgCheck.siteName(site)} で確認画面が出ました。$message", positive to onPositive)
+            ui.snack("${BgCheck.siteName(site)}で確認画面が出ました。$message", positive to onPositive)
             return
         }
         promptSite = site
         prompt = AlertDialog.Builder(activity)
-            .setTitle("${BgCheck.siteName(site)} で確認画面が出ました")
+            .setTitle("${BgCheck.siteName(site)}で確認画面が出ました")
             .setMessage(message)
             .setPositiveButton(positive) { _, _ -> onPositive() }
             .setNegativeButton("あとで", null)
@@ -154,11 +164,12 @@ class CollectController(
 
     /** 確認画面で待っていたサイトの巡回が終わった (通った / 時間切れ): そのサイトの問いかけと画面を閉じる (ほかのサイトのものは残す) */
     private fun closeChallenge(site: String, ok: Boolean) {
-        if (ok) doneNote = BgCheck.siteName(site) + " の確認が完了しました"
+        if (ok) doneNote = BgCheck.siteName(site) + "の確認が完了しました"
         if (promptSite == site) dismissPrompt()
         challengeScreen.dismiss(site)
     }
 
+    /** 問いかけを閉じて、覚えていたサイトも消す */
     private fun dismissPrompt() {
         prompt?.dismiss()
         prompt = null

@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>リスト</title>
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="card-view.css">
 <style>
 <!--#include list/style.css-->
 </style>
@@ -40,11 +41,13 @@
   <button class="btn" id="selAll" type="button">すべて選択</button>
   <button class="icon-btn danger" id="selDel" aria-label="選んだ作品を削除"></button>
 </div>
+<!-- タブの中身。切り替えるときは、前の中身の写しが横へ抜け、#pane が反対側から入る (list/tabswipe.js) -->
+<div class="panes" id="panes"><div class="pane" id="pane">
 <div class="sortrow" id="sortRow"><label>並べ替え <select id="sortSel"></select></label></div>
 <div class="chips filters" id="filters"></div>
 <div id="hero"></div>
 <div class="list" id="active"></div>
-
+</div></div>
 
 </main>
 <div class="scrim" id="scrim"></div>
@@ -53,7 +56,11 @@
 <datalist id="tagList"></datalist>
 
 <!--#scripts core-->
+<script src="spring.js"></script>
 <script src="app.js"></script>
+<script src="accent.js"></script>
+<script src="gesture.js"></script>
+<script src="card-view.js"></script>
 <script src="hints.js"></script>
 <script>
 <!--#include list/state.js-->
@@ -62,6 +69,9 @@
 <!--#include list/render.js-->
 <!--#include list/history.js-->
 <!--#include list/fav.js-->
+<!--#include list/burst.js-->
+<!--#include list/taginput.js-->
+<!--#include list/tabswipe.js-->
 <!--#include list/sort.js-->
 <!--#include list/hero.js-->
 <!--#include list/sheet.js-->

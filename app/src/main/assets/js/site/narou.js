@@ -6,19 +6,37 @@
   const R18_HOSTS = ['novel18.syosetu.com', 'noc.syosetu.com', 'mnlt.syosetu.com', 'mid.syosetu.com'];
   const isR18 = (host, path) => R18_HOSTS.includes(host) || (host === 'syosetu.com' && /^\/favnovelmain18\//.test(path || ''));
 
+  // ブックマークの一覧のページの作り。サイトの作りが変わったらここだけ直す (未読の取り込み collectUpdates と、全部の作品を読む readBookmarks で共用)
+  const BM = {
+    row: '.p-up-bookmark-item', title: '.p-up-bookmark-item__title a', list: '.p-up-bookmark-list, .c-up-panel__list',
+    next: '.c-pager__item--next a, a[rel=next]',
+    unread: 'a.c-button--primary', unreadNum: '.p-up-bookmark-item__unread-num', // 未読があるときだけ <a>
+    catNames: 'select.p-up-bookmark-chk-tool__category-select option', // 「移動」の選択欄 (10 個全部)
+    catCounts: 'select.js-bookmark_list_form_select option', // 表示を切り替える選択欄 (中身のあるカテゴリだけ、「カテゴリ1(31)」の形)
+  };
+  // 題名は本文のテキストだけを使う (「連載」「短編」の前置きは外す)
+  const bookmarkTitle = (a) => [...a.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join('').replace(/\s+/g, ' ').trim()
+    || a.textContent.replace(/^\s*(連載|短編)\s*/, '').trim();
+  // 中身のあるカテゴリと件数: {カテゴリの番号: 件数}
+  const categoryCounts = (doc) => {
+    const counts = {};
+    doc.querySelectorAll(BM.catCounts).forEach((o) => {
+      const c = (o.value.match(/nowcategory=(\d+)/) || [])[1];
+      const m = o.textContent.match(/\((\d+)\)\s*$/);
+      if (c) counts[c] = m ? Number(m[1]) : 0;
+    });
+    return counts;
+  };
+
+  // 作品サイトの設定を作る (v = {id, name, collectUrl, workHost, favPath など})。通常版と R18 版で使い回す
   function make(v) {
     // ブックマークのカテゴリ名と件数を控える (設定で確認するカテゴリを選ぶときに出す)。
-    // 名前は「移動」の選択欄 (10 個全部)、件数は表示を切り替える選択欄 (中身のあるカテゴリだけ、「カテゴリ1(31)」の形) から
+    // 名前は「移動」の選択欄、件数は表示を切り替える選択欄から
     const saveCategories = (doc) => {
       const names = {};
-      doc.querySelectorAll('select.p-up-bookmark-chk-tool__category-select option').forEach((o) => { names[o.value] = o.textContent.trim(); });
+      doc.querySelectorAll(BM.catNames).forEach((o) => { names[o.value] = o.textContent.trim(); });
       if (!Object.keys(names).length) return;
-      const counts = {};
-      doc.querySelectorAll('select.js-bookmark_list_form_select option').forEach((o) => {
-        const c = (o.value.match(/nowcategory=(\d+)/) || [])[1];
-        const m = o.textContent.match(/\((\d+)\)\s*$/);
-        if (c) counts[c] = m ? Number(m[1]) : 0;
-      });
+      const counts = categoryCounts(doc);
       NH.update((d) => {
         d.bookmarkCatInfo = d.bookmarkCatInfo || {};
         d.bookmarkCatInfo[v.id] = Object.keys(names).map((k) => ({ id: Number(k), name: names[k], n: counts[k] || 0 }));
@@ -32,7 +50,9 @@
       bodySel: '.p-novel__text',
       panelSel: '.p-adjust-layout__controller', // そのパネルの箱。一番下に、アプリの表示の設定 (ui-viewer.js) を開くボタンを足す (ui.js)
       seqEpisodes: true, // 話番号が 1, 2, 3... の連番
+      // ホストと path で、このサイトの作品かを判定 (R18 版は R18 のホストだけ)
       match: (host, path) => (host === 'syosetu.com' || host.endsWith('.syosetu.com')) && isR18(host, path) === !!v.r18,
+      // 一覧の取り込み (ブックマーク) のページかどうか
       onCollectPage: (loc) => loc.pathname.startsWith(v.favPath),
       // 巡回の開始ページから転送された、ログイン・2 段階認証のページ (ログイン切れ・2 段階認証の途中。巡回の画面はここで「ログイン切れ」として次へ進む = ui-collect.js)
       onLoginPage: (loc) => loc.pathname.startsWith('/login/') || loc.pathname.startsWith('/user2stepauth/'),
@@ -56,12 +76,14 @@
         const seen = new Set();
         let doc = document;
         for (let page = 0; page < 100; page++) { // 100 話ごと = 1 万話まで
+          // 今のページの話を集める (同じ話は 1 回だけ)
           doc.querySelectorAll('a.p-eplist__subtitle').forEach((a) => {
             const x = this.parseWork(a.href);
             if (!x || x.id !== w.id || x.episode == null || seen.has(x.episode)) return;
             seen.add(x.episode);
             out.push({ ep: String(x.episode), url: a.href.split('#')[0], title: a.textContent.replace(/\s+/g, ' ').trim() });
           });
+          // 次のページがあれば取りに行く (無ければ終わり)
           const nx = doc.querySelector('a.c-pager__item--next');
           if (!nx) break;
           doc = await NH.fetchListDoc(nx.href, page + 1);
@@ -69,10 +91,12 @@
         return out;
       },
 
-      // 「読み終わり → 次の小説へ」を置く場所: 本文の下の「前へ / 目次 / 次へ」(上にも同じものがあるので最後のもの)
+      // 「読み終わり → 次の小説へ」を置く場所: 本文の下の「前へ / 目次 / 次へ」(上にも同じものがあるので最後のもの)。
+      // 短編には「前へ / 次へ」が無いので、連載でそれがある位置 (本文の囲みの後ろに並ぶ「ブックマークに追加・感想を書く」の行の直後 = 感想・おすすめより上) に置く
+      // (無いとページの最後に回り、感想・おすすめの欄より下に出ていた。2026-11-23)
       endCardAfter() {
         const p = document.querySelectorAll('.c-pager');
-        return p.length ? p[p.length - 1] : null;
+        return p.length ? p[p.length - 1] : document.querySelector('.p-novel ~ .p-bookmark-bar');
       },
 
       // ランキング / 検索結果の 1 作品の囲みから作者名を取る (ミュート用)
@@ -126,6 +150,7 @@
         const workLink = (sel) => [...document.querySelectorAll(sel)]
           .filter((a) => { try { return new URL(a.getAttribute('href'), location.href).pathname.replace(/\/$/, '') === '/' + code; } catch (e) { return false; } })
           .map((a) => norm(a.textContent)).find((t) => t && t !== '目次');
+        // 話ページは作品へのリンクを先に、作品ページは見出しを先に見る
         const t = (epPage ? [() => workLink('.c-announce a'), () => workLink('a[href]'), () => norm((document.querySelector('.p-novel__title') || {}).textContent)]
           : [() => norm((document.querySelector('.p-novel__title') || {}).textContent), () => norm((document.querySelector('.c-announce a') || {}).textContent)])
           .map((f) => f()).find(Boolean);
@@ -135,6 +160,7 @@
 
       // 公式の閲覧履歴 (yomou.syosetu.com/rireki/list/)。R18 版は対象外
       isHistoryPage: (loc) => !v.r18 && loc.hostname === 'yomou.syosetu.com' && loc.pathname.startsWith('/rireki/'),
+      // 閲覧履歴の 1 ページから、作品ごとの {id, title, url, total} を取る
       parseHistory(doc) {
         return [...doc.querySelectorAll('.p-rireki-item')].map((li) => {
           const a = li.querySelector('a.c-card__title');
@@ -165,26 +191,26 @@
         let fetched = 0; // 取ったページの通し番号 (2 ページ目以降は間をあける)
         let truncated = false; // ページの上限で打ち切った (続きのページがある)
         const cats = NH.bookmarkCats(NH.load(), v.id);
+        // 設定で選んだカテゴリを順に取る
         for (const cat of cats) {
           let next = v.collectUrl.replace(/nowcategory=\d+/, 'nowcategory=' + cat);
           for (let page = 0; next && page < NH.COLLECT_MAX_PAGES; page++, fetched++) {
+            // 1 ページ取る (fetched の順に、2 ページ目以降は間をあける)
             const doc = await NH.fetchListDoc(next, fetched);
             if (fetched === 0) saveCategories(doc);
-            const lis = [...doc.querySelectorAll('.p-up-bookmark-item')];
-            if (doc.querySelector('.p-up-bookmark-list, .c-up-panel__list') || lis.length) sawList = true;
+            const lis = [...doc.querySelectorAll(BM.row)];
+            if (doc.querySelector(BM.list) || lis.length) sawList = true;
             for (const li of lis) {
-              const a = li.querySelector('.p-up-bookmark-item__title a');
-              const p = li.querySelector('a.c-button--primary'); // 未読があるときだけ <a>
+              const a = li.querySelector(BM.title);
+              const p = li.querySelector(BM.unread);
               if (!a || !p) continue;
               const w = this.parseWork(a.href);
               const ep = (p.getAttribute('href') || '').match(/\/(\d+)\/?$/);
-              const n = Number((p.querySelector('.p-up-bookmark-item__unread-num') || {}).textContent);
+              const n = Number((p.querySelector(BM.unreadNum) || {}).textContent);
               if (!w || !ep || !n) continue;
-              const title = [...a.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join('').replace(/\s+/g, ' ').trim()
-                || a.textContent.replace(/^\s*(連載|短編)\s*/, '').trim();
-              items.push({ id: w.id, title, url: new URL(p.getAttribute('href'), location.href).href, unread: n, lastEp: Number(ep[1]) + n - 1, cat });
+              items.push({ id: w.id, title: bookmarkTitle(a), url: new URL(p.getAttribute('href'), location.href).href, unread: n, lastEp: Number(ep[1]) + n - 1, cat });
             }
-            const nx = doc.querySelector('.c-pager__item--next a, a[rel=next]');
+            const nx = doc.querySelector(BM.next);
             next = nx ? nx.getAttribute('href') : null;
           }
           if (next) truncated = true;
@@ -192,18 +218,36 @@
         return { ok: sawList, items, truncated };
       },
 
+      // ブックマークの一覧の最初のページ (カテゴリ 1)。ほかのカテゴリは、このページの選択欄から readBookmarks が返す
+      bookmarkUrl: v.collectUrl.replace(/nowcategory=\d+/, 'nowcategory=1'),
+      // ブックマークの一覧の 1 ページから、全部の作品 (未読の有無によらない) を読む。同一 origin (syosetu.com) の文書を渡す。
+      // 戻り値: {ok (一覧のページだった), items: [{id, title, r18}], next (次のページの URL。無ければ null), lists (中身のあるほかのカテゴリの最初のページの URL)}
+      readBookmarks(doc) {
+        const lis = [...doc.querySelectorAll(BM.row)];
+        const items = lis.map((li) => {
+          const a = li.querySelector(BM.title);
+          const w = a && this.parseWork(a.href);
+          return w ? { id: w.id, title: bookmarkTitle(a), r18: !!v.r18 } : null;
+        }).filter(Boolean);
+        const nx = doc.querySelector(BM.next);
+        const counts = categoryCounts(doc);
+        const lists = Object.keys(counts).filter((c) => counts[c] > 0).map((c) => v.collectUrl.replace(/nowcategory=\d+/, 'nowcategory=' + c));
+        return { ok: !!doc.querySelector(BM.list) || lis.length > 0, items, next: nx ? new URL(nx.getAttribute('href'), location.href).href : null, lists };
+      },
+
       // ランキング / 検索結果 / トップ / 作者ページの作品: [{title, href, anchor, after?}] (after の直後、無ければ anchor の親ブロックの直後にボタンを付ける)
-      rankingItems() {
+      // root = 探す範囲 (既定は今のページ。取ってきた別のページの document も渡せる)
+      rankingItems(root = document) {
         // R18 (スマホ版の HTML) は古い作りで、ページごとに違う。どれも 1 つの囲みが 1 作品:
         //  - ランキングトップ (3 サイト共通): dl.ranking > dd > a.title
-        //  - 期間別ランキング: ノクターン / ムーンライトは .ranking_inbox ul.ranking > li.title > a、ミッドナイトは div.rankList > p > a.title
+        //  - 期間別ランキング: ノクターン / ムーンライトは ul.ranking > li.title > a (.ranking_inbox の中とは限らない: 削除された作品の枠の閉じタグがずれていて、その後ろの作品が囲みの外に出る。2026-11-22)、ミッドナイトは div.rankList > p > a.title
         //  - 検索結果: ノクターン / ムーンライトは ul.novellist > li.title > a、ミッドナイトは article.search_novel の h1 > a.tl
         const sel = [
           '.p-ranktop-item__title a', '.p-ranklist-item__title a',
-          'dl.ranking > dd > a.title', '.ranking_inbox ul.ranking > li.title > a', 'div.rankList > p > a.title',
+          'dl.ranking > dd > a.title', 'ul.ranking > li.title > a', 'div.rankList > p > a.title',
           'ul.novellist > li.title > a', 'article.search_novel h1 > a.tl',
         ].join(', ');
-        const items = [...document.querySelectorAll(sel)].map((a) => ({
+        const items = [...root.querySelectorAll(sel)].map((a) => ({
           title: a.textContent.trim(),
           href: a.href,
           anchor: a,
@@ -212,7 +256,7 @@
         }));
         // トップ・おすすめなどのカード: カード全体が a.c-novel-item で、タイトルは中の .c-novel-item__title。
         // ボタンはカードの中、タイトルの直後に置く (カードの外だと、ミュートでカードを隠したときにボタンだけ残る)
-        document.querySelectorAll('a.c-novel-item[href]').forEach((a) => {
+        root.querySelectorAll('a.c-novel-item[href]').forEach((a) => {
           const t = a.querySelector('.c-novel-item__title');
           if (t) items.push({ title: t.textContent.trim(), href: a.href, anchor: a, after: t });
         });
@@ -220,23 +264,23 @@
         //  - 「小説PickUp！」: noc / mnlt は ul.link_list > li > a (題名の前に「・」が付く)、mid は .recommend_item > a.title
         //  - 「イチオシレビュー！」(mid): .recommend_item の中の作品へのリンク (a.link_u。小説情報へのリンク a.infotop は除く)
         // ul.link_list にはメニューのリンクも並ぶので、作品のトップへのリンクだけを拾う。ボタンはリンクのすぐ後ろ (囲みの中) に置く
-        document.querySelectorAll('ul.link_list > li > a[href], .recommend_item a.title, .recommend_item a.link_u:not(.infotop)').forEach((a) => {
+        root.querySelectorAll('ul.link_list > li > a[href], .recommend_item a.title, .recommend_item a.link_u:not(.infotop)').forEach((a) => {
           const w = this.parseWork(a.href);
           if (!w || w.episode != null) return;
           items.push({ title: a.textContent.trim().replace(/^[・･]\s*/, ''), href: a.href, anchor: a, after: a });
         });
         // 作者ページ (マイページ) の作品一覧: a.c-novel-list__title (見出しの親ブロックの後ろにボタンを置く)
-        document.querySelectorAll('a.c-novel-list__title[href]').forEach((a) => items.push({ title: a.textContent.trim(), href: a.href, anchor: a }));
+        root.querySelectorAll('a.c-novel-list__title[href]').forEach((a) => items.push({ title: a.textContent.trim(), href: a.href, anchor: a }));
         // 作者ページの横の一覧 (お気に入りの作品など): a.c-side-list__item。タイトルのあとの「[全9エピソード] 作者名」は題名に入れない。
         // これもカード全体がリンクなので、ボタンはリンクの中の最後に置く
-        document.querySelectorAll('a.c-side-list__item[href]').forEach((a) => {
+        root.querySelectorAll('a.c-side-list__item[href]').forEach((a) => {
           const c = a.cloneNode(true);
           c.querySelectorAll('.u-text-subtext').forEach((e) => e.remove());
           items.push({ title: c.textContent.trim(), href: a.href, anchor: a, after: a.lastElementChild || undefined });
         });
         // 検索結果 (search.php): タイトルは span.novel_h で、リンクではない。読むリンクは a.read_button (話のURL)。
         // タイトルを作品トップへのリンクにする (1 回目だけ a を作り、2 回目以降はそれを使う)
-        document.querySelectorAll('.smpnovel_list').forEach((box) => {
+        root.querySelectorAll('.smpnovel_list').forEach((box) => {
           const t = box.querySelector('.novel_h');
           const r = box.querySelector('a.read_button');
           if (!t || !r) return;
@@ -244,7 +288,7 @@
           if (w) {
             let link = t.querySelector('a');
             if (!link) {
-              link = document.createElement('a');
+              link = (root.ownerDocument || root).createElement('a');
               link.append(...t.childNodes);
               t.append(link);
             }
@@ -259,6 +303,7 @@
     };
   }
 
+  // 通常版 (なろう) と R18 版 (ノクターン系) を登録する
   NH.register(make({
     id: 'narou', name: 'なろう', workHost: 'ncode.syosetu.com',
     favPath: '/favnovelmain/', collectUrl: 'https://syosetu.com/favnovelmain/list/?nowcategory=1&order=newlist',

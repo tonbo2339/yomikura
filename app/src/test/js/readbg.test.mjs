@@ -4,12 +4,14 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
+// readbg.js を window のある vm の中で動かし、NH_READBG (背景色の表) を取り出す。
 const src = fs.readFileSync(fileURLToPath(new URL('../../main/assets/js/site/readbg.js', import.meta.url)), 'utf8');
 const ctx = {};
 ctx.window = ctx;
 vm.createContext(ctx);
 vm.runInContext(src, ctx);
 const R = ctx.NH_READBG;
+// 本文の場所の見本 (箱と段落のセレクター)。css() に渡す。
 const BODY = { box: '.b', text: '.t,.t p' };
 
 const tests = [];
@@ -38,11 +40,14 @@ test('背景と文字の明るさが十分離れている (読めない組を入
 });
 
 test('リンクの色は、暗い組だけ付ける (背景が明るい組は、サイトの色のまま)', () => {
-  assert.ok(!/data-nh-link/.test(R.css('cream', BODY)));
+  assert.ok(!R.css('cream', BODY).includes('[data-nh-link]{')); // 明るい組はリンクに色を付けない
+  assert.ok(R.css('cream', BODY).includes('[data-nh-ink]:not([data-nh-link]){'), '明るい組で、リンクまで文字の色で塗っている');
+  assert.ok(R.css('dark', BODY).includes('[data-nh-ink]{'), '暗い組は、リンクも含めて文字の色を決める (リンクの色は後の規則)');
   assert.ok(/data-nh-link/.test(R.css('dark', BODY)));
 });
 
 let failed = 0;
+// 1 件ずつ実行し、落ちた件数を数える (途中で止めず、全部の結果を出す)。
 for (const [name, fn] of tests) {
   try { fn(); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n  ' + e.message); }
 }

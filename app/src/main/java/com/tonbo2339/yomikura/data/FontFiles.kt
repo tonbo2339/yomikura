@@ -15,6 +15,7 @@ class FontFiles(
     private val fonts: () -> CustomFonts, // filesDir は Activity を作った後でないと使えないので、使うときに取る
     private val emitJs: (String, JSONObject) -> Unit,
 ) {
+    /** ファイルを選ぶ画面を開く。開けなければ結果を画面に知らせる */
     fun startPick() {
         try { pick.launch(arrayOf("*/*")) } catch (e: Exception) { result(false, "ファイルの選択画面を開けませんでした") }
     }
@@ -34,12 +35,14 @@ class FontFiles(
         }
     }
 
+    /** 選んだファイルの表示名 (取れなければ空) */
     private fun displayName(uri: Uri): String = try {
         activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         } ?: ""
     } catch (e: Exception) { "" }
 
+    /** 結果を画面 (nhFontResult) に知らせる */
     private fun result(ok: Boolean, message: String, id: String? = null) {
         emitJs("nhFontResult", JSONObject().put("ok", ok).put("message", message).put("id", id ?: ""))
     }

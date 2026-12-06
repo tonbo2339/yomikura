@@ -26,7 +26,10 @@
   .hlog-eps { color: var(--fg); word-break: break-all; }
   .hlog-none { font-size: 12px; color: var(--sub); }
   .hlog .go { margin-top: 8px; }
-  .hadd { width: var(--hadd-w); height: var(--hadd-h); }
+  .hadd { width: var(--hadd-w); height: var(--hadd-h); position: relative; }
+  /* 追加したときの点の輪 (burst.js)。ボタンの中心から飛ばす */
+  .hadd .burst { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+  .hadd .burst i { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; will-change: transform, opacity; }
   .hadd.on { color: var(--accent-text); grid-auto-flow: row; align-content: center; justify-items: center; border-radius: 14px; }
   .hadd.fav.on { color: #c98a00; }
   .hadd.fav.on::after { content: "お気に入り"; }
@@ -35,7 +38,7 @@
   .hofficial p { margin: 0 0 12px; font-size: 13px; color: var(--sub); line-height: 1.6; }
   .hofficial .btns { display: flex; gap: 8px; flex-wrap: wrap; }
   .check-btn { height: var(--btn-h); padding: 0 14px; border: 1.5px solid var(--accent-strong, #23744a); border-radius: 999px; background: transparent; color: var(--accent-strong, #23744a); font: 700 13px "Noto Sans JP", sans-serif; cursor: pointer;
-    display: inline-flex; align-items: center; justify-content: center; gap: 5px; line-height: 1; min-width: 8.5em; } /* min-width: 「確認中」と「更新を確認」で幅が変わらないように */
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px; line-height: 1; min-width: 8.5em; white-space: nowrap; flex: none; } /* min-width: 「確認中」と「更新を確認」で幅が変わらないように。nowrap: 文字を大きくしても「更新を確 / 認」と割れて枠からはみ出さないように */
   .check-btn:active { opacity: .6; }
   .check-ico { flex: none; width: 16px; height: 16px; fill: currentColor; }
   /* 確認中: 矢印が回る代わりに、本のページがぱらぱらとめくれる */
@@ -59,8 +62,31 @@
   @keyframes nh-spin { to { transform: rotate(360deg); } }
   /* タブ: スクロールしても上に残る */
   .tabbar { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 6px 0 10px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
-  .tabbar .seg button .n { margin-left: 6px; font-size: 12px; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--sub); }
+  /* keep-all: 文字を大きくしても「お気に入 / り」と単語の途中で割れない (数は次の行へ回る。幅は短いタブから譲る) */
+  .tabbar .seg button { word-break: keep-all; }
+  .tabbar .seg button .n { display: inline-block; margin-left: 6px; font-size: 12px; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--sub); }
   .tabbar .seg button.on .n { background: var(--accent-soft); color: var(--accent-strong); }
+  /* タブの選びの印 (Smooth tab。list/tabswipe.js): 下のタブはどれも選んでいない見た目で、選んでいる見た目は、印の形に切り抜いた上の層 (.seg-ov) だけが出す */
+  .seg.smooth { position: relative; }
+  .seg.smooth > button, .seg.smooth > button.on { position: relative; z-index: 1; background: transparent; box-shadow: none; font-weight: 500; color: var(--fg); }
+  .seg.smooth > button:active { transform: none; } /* 上の層の文字とずれないように、押したときに縮めない */
+  .tabbar .seg.smooth > button.on .n { background: var(--surface-2); color: var(--sub); }
+  .seg-glow, .seg-ring { position: absolute; top: 2px; bottom: 2px; left: 0; border-radius: 7px; pointer-events: none; }
+  .seg-glow { background: var(--surface); box-shadow: 0 3px 8px rgba(0, 0, 0, .12), 0 3px 1px rgba(0, 0, 0, .04); }
+  .seg-ov { position: absolute; inset: 0; z-index: 2; display: flex; gap: 2px; padding: 2px; border-radius: inherit; background: var(--surface); pointer-events: none; }
+  .seg-ov button { font-weight: 600; }
+  .tabbar .seg-ov button .n { background: var(--accent-soft); color: var(--accent-strong); }
+  .seg-ring { display: none; }
+  @media (prefers-color-scheme: dark) {
+    .seg-glow, .seg-ov { background: #48484a; }
+    .seg-glow { box-shadow: none; }
+    .seg-ov button { color: var(--accent-strong); }
+    .seg-ring { display: block; box-shadow: inset 0 0 0 1.5px var(--accent); }
+  }
+  /* タブの中身: 横へ抜ける写し (.ghost) が、画面の端で切れるように、左右の余白まで広げる */
+  .panes { position: relative; margin: 0 -16px; padding: 0 16px; overflow-x: clip; }
+  .pane.ghost { position: absolute; pointer-events: none; }
+  .panes.moving > .pane { will-change: transform, opacity; } /* 切り替えの間だけ (ずっと付けると、長い一覧の層がメモリを食う) */
   .filters { margin-bottom: 14px; }
   /* 検索: 虫眼鏡で開く。作品名・メモ・タグ・サイト・連載状態を、空白で区切った言葉がすべて含まれるもので絞る */
   .icon-btn.on { background: var(--accent-soft); color: var(--accent-strong); }
@@ -76,17 +102,19 @@
   /* 続きから読む */
   .hero {
     display: block; width: 100%; text-align: left; color: #fff; padding: 18px 18px 16px; border-radius: 22px; margin-bottom: 18px;
-    background: radial-gradient(120% 140% at 100% 0%, #3fae73 0%, #23744a 55%, #1b5c3b 100%);
-    box-shadow: 0 10px 28px rgba(35, 116, 74, .32); position: relative; overflow: hidden;
+    background: radial-gradient(120% 140% at 100% 0%, var(--hero1, #3fae73) 0%, var(--hero2, #23744a) 55%, var(--hero3, #1b5c3b) 100%);
+    box-shadow: 0 10px 28px var(--hero-shadow, rgba(35, 116, 74, .32)); position: relative; overflow: hidden;
   }
-  .hero:active { transform: scale(.985); }
+  .hero { transition: transform .4s cubic-bezier(.34, 1.56, .5, 1); }
+  .hero:active { transform: scale(.975); transition-duration: .08s; }
+  @media (prefers-reduced-motion: reduce) { .hero { transition: none; } .hero:active { transform: none; } }
   .hero .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .08em; opacity: .85; display: flex; align-items: center; gap: 6px; }
   .hero .title { font-size: 18px; font-weight: 800; line-height: 1.4; margin: 6px 0 10px;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
   .hero .meta { font-size: 12px; opacity: .85; display: flex; flex-wrap: wrap; gap: 2px 0; }
   .hero .meta span { white-space: nowrap; }
   .hero .meta span:not(:last-child)::after { content: "・"; margin: 0 .3em; }
-  .hero:has(.play) .title { margin-right: 52px; } /* 短編は右の再生の印の分あける */
+  .hero:has(.play) .title, .hero:has(.play) .pg { margin-right: 52px; } /* 短編は右の再生の印の分あける (進み具合の右端の % と重なっていた) */
   .hero .play { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%;
     background: rgba(255, 255, 255, .2); display: grid; place-items: center; }
   .hero .play svg { width: 24px; height: 24px; fill: #fff; }
@@ -100,30 +128,10 @@
   .hero .meta { margin-bottom: 2px; }
   .hero .go { margin-top: 12px; }
   .hero .go-btn { border-color: rgba(255, 255, 255, .7); color: #fff; }
-  .hero .go-btn.primary { background: #fff; border-color: #fff; color: #1b5c3b; }
+  .hero .go-btn.primary { background: #fff; border-color: #fff; color: var(--hero-on, #1b5c3b); }
 
   /* 作品カード */
   .list { display: flex; flex-direction: column; gap: 10px; }
-  .item { display: flex; align-items: center; gap: 4px; padding: 14px 6px 14px 16px; position: relative; overflow: hidden; }
-  .item:active { background: var(--surface-2); }
-  .item .main { flex: 1; min-width: 0; }
-  .item .meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: 12px; color: var(--sub); margin-bottom: 4px; }
-  .item .meta .site { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
-  .badge { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
-  .badge.unread { background: var(--warn-soft); color: var(--warn); }
-  .badge.tag { background: var(--surface-2); color: var(--sub); }
-  .item .title { font-size: 15px; font-weight: 700; line-height: 1.45; word-break: break-all;
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .item .memo { font-size: 13px; color: var(--sub); margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
-  /* 読み具合: 「第 12 話 / 全 120 話」と割合、その下に作品全体の進みの棒 (短編は「短編」とその話の割合) */
-  .pg { margin-top: 10px; }
-  .pg-row { display: flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 1.4; }
-  .pg-main { font-weight: 800; color: var(--fg); white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .pg-main.short { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); }
-  .pg-note { font-size: 12px; color: var(--sub); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pg-pct { margin-left: auto; font-size: 12px; font-weight: 800; color: var(--accent-text); font-variant-numeric: tabular-nums; }
-  .pg-bar { height: 6px; border-radius: 3px; background: var(--surface-2); margin-top: 6px; overflow: hidden; }
-  .pg-bar i { display: block; height: 100%; min-width: 3px; border-radius: 3px; background: var(--accent); }
   /* 続きから / 目次 */
   .go { display: flex; gap: 8px; margin-top: 10px; }
   .go-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 14px 0 10px; border-radius: 999px; border: 1.5px solid var(--accent-text);
@@ -131,14 +139,10 @@
   .go-btn svg { width: 18px; height: 18px; fill: currentColor; }
   .go-btn.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent, #fff); }
   .go-btn:active { transform: scale(.97); }
-  .badge.status { background: var(--surface-2); color: var(--sub); }
-  .badge.status.serial { background: var(--st-serial-bg); color: var(--st-serial); }
-  .badge.status.complete { background: var(--st-complete-bg); color: var(--st-complete); }
-  .badge.status.short { background: var(--st-short-bg); color: var(--st-short); }
 
   /* 長押しして上下へ動かす並べ替え: 長押しの文字選択・メニューを出さず、持ち上げている間は浮かせる */
   .item { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  .item.removing { background: #ff3b30; }
+  .item.removing { background: #ff3b30; border-color: #ff3b30; }
   .item.dragging { z-index: 20; box-shadow: 0 14px 34px rgba(0, 0, 0, .35); transition: none; position: relative; }
   /* 選択モード (select.js): カードの左にチェックボックス。操作のボタンは隠す */
   .selbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 8px; padding: 6px 0; margin-bottom: 8px; background: var(--bg); }
@@ -146,9 +150,11 @@
   .selbar .icon-btn.danger { color: var(--danger-text); }
   .selbar .icon-btn:disabled { opacity: .3; }
   .selecting #active .item .move, .selecting #active .item .go, .selecting #active .item .icon-btn, .selecting .hero { display: none; }
-  .selbox { order: -1; flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--muted); margin-right: 8px; display: grid; place-items: center; }
+  .selbox { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--muted); display: grid; place-items: center; }
+  .selecting .item { padding-left: 48px; }
+  .selecting .item.has-move { padding-right: 14px; }
   .selbox svg { width: 16px; height: 16px; fill: var(--on-accent, #fff); opacity: 0; }
-  .item.picked { background: var(--accent-soft); }
+  .item.picked { background-image: linear-gradient(var(--accent-soft), var(--accent-soft)); }
   .item.picked .selbox { background: var(--accent-fill); border-color: var(--accent-fill); }
   .item.picked .selbox svg { opacity: 1; }
   /* 読む順番の上下 (⋯ の左)。設定でオフにできる */
@@ -179,6 +185,14 @@
   }
   .sheet textarea { min-height: 76px; resize: vertical; }
   .sheet textarea:focus, .sheet input[type=text]:focus { border-color: var(--accent); }
+  /* タグの入力欄 (taginput.js) */
+  .tg-field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 48px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); cursor: text; }
+  .tg-field:focus-within { border-color: var(--accent); }
+  .tg-chip { display: inline-flex; align-items: center; height: 32px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-text); font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; will-change: transform, opacity, width; }
+  .tg-chip .in { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px 0 11px; }
+  .tg-chip button { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; color: inherit; opacity: .7; }
+  .tg-chip button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  .tg-field input { flex: 1; min-width: 110px; height: 32px; padding: 0 6px; border: 0; outline: 0; background: none; font-size: 14px; }
   .tag-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .sheet .sheet-actions { display: flex; gap: 10px; margin-top: 18px; }
   .sheet .sheet-actions .btn { flex: 1; height: 46px; border-radius: 14px; }

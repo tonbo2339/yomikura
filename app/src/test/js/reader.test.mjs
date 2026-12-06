@@ -5,17 +5,22 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
+// 確かめる対象の reader.js の中身。
 const CODE = fs.readFileSync(fileURLToPath(new URL('../../main/assets/js/ui/reader.js', import.meta.url)), 'utf8');
+// reader.js を動かす仮の大域 (描画・ページの部品は空の物)。
 const ctx = {
   window: {}, console, requestAnimationFrame: () => 0, cancelAnimationFrame: () => {},
   location: { hostname: 'ncode.syosetu.com' },
   document: { head: { appendChild: () => {} }, documentElement: { appendChild: () => {} }, createElement: () => ({ style: {} }), addEventListener: () => {}, removeEventListener: () => {} },
 };
+// window を自分自身にし、イベントの登録・解除は空の関数にする。
 ctx.window = ctx; ctx.addEventListener = () => {}; ctx.removeEventListener = () => {};
 vm.createContext(ctx);
 vm.runInContext(CODE, ctx);
+// 読み込んだ後の読み上げ・自動スクロールの関数の入れ物 (NH_READER)。
 const R = ctx.NH_READER;
 
+// テストの一覧 (名前と関数の組)。末尾でまとめて実行する。
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
@@ -43,6 +48,7 @@ test('clean: ゼロ幅の文字を除き、空白をそろえる', () => {
   assert.equal(R.clean('改\n行　全角'), '改 行 全角');
 });
 
+// 次の話へ移る処理。自動スクロールのときだけ、続きの印 (時刻つき) を残す。
 test('nhGoNext: 次の話が無ければ false。あれば開き、自動スクロールのときだけ印を残す', () => {
   const store = {};
   ctx.sessionStorage = { setItem: (k, v) => { store[k] = v; }, getItem: () => null, removeItem: () => {} };
@@ -59,6 +65,7 @@ test('nhGoNext: 次の話が無ければ false。あれば開き、自動スク�
   assert.match(store.nhAutoCont, /^scroll:\d+$/); // 時刻つき (次の話が開けなかったとき、古い印で別のページが勝手に始まらないように)
 });
 
+// 結果の集計。失敗は名前と理由を表示し、終了コードを 1 にする。
 let failed = 0;
 for (const [name, fn] of tests) {
   try { fn(); console.log('ok  ', name); } catch (e) { failed++; console.log('FAIL', name, '\n    ', e.message); }

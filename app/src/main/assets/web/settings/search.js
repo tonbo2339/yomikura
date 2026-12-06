@@ -14,9 +14,10 @@ function pageTitleOf(page) {
   const row = $('p-main').querySelector('[data-go="' + id + '"] .text');
   return row ? row.textContent : '';
 }
-// 項目が、いま画面に出せるか (自分と親が hidden でない。画面 (.page) そのものは、開いていなくても hidden なので数えない)
+// 項目が、いま画面に出せるか (自分と親が hidden でない。画面 (.page) そのものは、開いていなくても hidden なので数えない)。
+// 結果の欄 (前の結果) 自身は探さない。mainList は検索中に自分で隠しているだけなので、中の項目は出せる
 function searchShowable(node, page) {
-  for (let n = node; n && n !== page; n = n.parentElement) if (n === searchOut || (n.hidden && n.id !== 'mainList')) return false; // 結果の欄 (前の結果) 自身は、探さない // mainList は、検索中に自分で隠している (中の項目は、出せる)
+  for (let n = node; n && n !== page; n = n.parentElement) if (n === searchOut || (n.hidden && n.id !== 'mainList')) return false;
   return true;
 }
 // 検索の対象 [{ node, page, label, kw, kind }] (kw = 見えないタグ)。ラベルが空のものは除く
@@ -32,7 +33,8 @@ function searchIndex() {
   });
   return items;
 }
-const norm = (s) => String(s).toLowerCase().replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)); // カタカナもひらがなとして比べる
+// 比べる形にそろえる (全角半角をそろえて小文字にし (NH.norm)、カタカナをひらがなにする)
+const norm = (s) => NH.norm(s).replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)); // カタカナもひらがなとして比べる
 
 // 結果。項目名のほうが先 (説明文より)。同じ項目が重ならないよう、同じ画面・同じ文は 1 つ
 function searchFind(query) {
@@ -52,11 +54,13 @@ function searchFind(query) {
   return hits.slice(0, 40);
 }
 
+// 検索の結果の一覧を出す (入力が空なら、トップの一覧に戻す)
 function showResults(query) {
   const typing = query.trim().length > 0;
   $('mainList').hidden = typing;
   searchOut.hidden = !typing;
   if (!typing) { searchOut.textContent = ''; return; }
+  // 見つかった項目を、項目名と画面名つきの行にする
   const hits = searchFind(query);
   searchOut.textContent = '';
   if (!hits.length) { searchOut.appendChild(el('div', 'hint', '見つかりませんでした')); return; }
@@ -72,19 +76,33 @@ function showResults(query) {
   searchOut.appendChild(group);
 }
 
-// その項目の画面へ移り、項目まで動いて光らせる。トップの行 (data-go) は、その行が開く画面へ
+// 入れ子のページ (ランキングの行き先の下のサイトなど) の親のページ。そのページを開く行 (data-go) がある、トップ以外のページ
+const parentOf = (id) => {
+  if (document.querySelector('#p-main [data-go="' + id + '"]')) return null; // トップからも開ける画面は、そのまま
+  const b = document.querySelector('.page:not(#p-main) [data-go="' + id + '"]');
+  return b ? b.closest('.page').id.slice(2) : null;
+};
+// その項目の画面へ移り、項目まで動いて光らせる。トップの行 (data-go) は、その行が開く画面へ。
+// 入れ子のページは、親のページを先に積んでから開く (戻るで親へ戻り、戻るボタンの名前とも合う)。
+// 名前の一覧 (names) は、どの一覧 (作者・キーワードなど) かで中身が変わるので、開く入口のミュートのページへ
 function openHit(it) {
-  const id = it.page.id.slice(2);
+  let id = it.page.id.slice(2);
   const target = it.node;
   searchBox.value = '';
   showResults('');
-  const nav = id === 'main' ? target.closest('[data-go]') : null; // トップの行 (開く画面がある行) は、その画面へ
-  if (nav) go(nav.dataset.go, true);
-  else if (id !== 'main') go(id, true);
+  let nav = id === 'main' ? target.closest('[data-go]') : null; // トップの行 (開く画面がある行) は、その画面へ
+  if (id === 'names') { id = 'mute'; nav = true; }
+  const parent = !nav && id !== 'main' ? parentOf(id) : null;
+  if (nav === true) go(id, true);
+  else if (nav) go(nav.dataset.go, true);
+  else if (id !== 'main') { if (parent) go(parent, true); go(id, !parent); }
+  // 画面を描き終えてから、項目まで動かして光らせる
   requestAnimationFrame(() => {
     if (nav) return; // 行の先の画面へ移った。その画面の先頭から見せる
     const row = target.closest('.cell, .section-label, .hint') || target;
     row.scrollIntoView({ block: 'center' });
+    const f = row.matches('button, input, select, [tabindex]') ? row : row.querySelector('button, input, select'); // 読み上げ・キーボードの位置も、その項目へ
+    if (f) f.focus({ preventScroll: true });
     row.classList.add('search-flash');
     setTimeout(() => row.classList.remove('search-flash'), 1800);
   });

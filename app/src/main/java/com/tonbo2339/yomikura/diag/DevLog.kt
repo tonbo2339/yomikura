@@ -85,6 +85,7 @@ object DevLog {
 
     // ---- 書き込み (裏のスレッド) ----
 
+    /** 書き込みのスレッドで 1 行を追記する。最初の 1 回は、版などの行 (header) を先に入れる */
     private fun append(at: Long, line: String) {
         val dir = app?.filesDir ?: return
         val max = (settings?.devLogMaxMb() ?: 2) * 1_000_000L
@@ -127,6 +128,7 @@ object DevLog {
 
     // ---- 読み出し (書き込みの列に並べるので、直前に書いた分も読める) ----
 
+    /** 書き込みの列で block を実行し、結果を待つ (3 秒まで。過ぎたら fallback を返す) */
     private fun <T> onIo(fallback: T, block: () -> T): T =
         try { io.submit(Callable(block)).get(3, TimeUnit.SECONDS) } catch (e: Exception) { fallback }
 
@@ -139,16 +141,19 @@ object DevLog {
         }
     }
 
+    /** 記録の行数 (読めなければ 0) */
     fun lineCount(): Int {
         val dir = app?.filesDir ?: return 0
         return onIo(0) { DevLogStore.lines(dir).size }
     }
 
+    /** 記録の大きさ (バイト) */
     fun sizeBytes(): Long {
         val dir = app?.filesDir ?: return 0L
         return onIo(0L) { DevLogStore.sizeBytes(dir) }
     }
 
+    /** 記録をすべて消す (書き込みの列で行う)。消したあとの最初の 1 件の前に、版などの行をまた入れる */
     fun clear() {
         val dir = app?.filesDir ?: return
         onIo(Unit) {
@@ -177,8 +182,10 @@ object DevLog {
         return n
     }
 
+    /** 保存した「一色の表示」の画像の数 */
     fun shotCount(ctx: Context): Int = ShotStore.list(ctx.filesDir).size
 
+    /** 保存した「一色の表示」の画像を、すべて消す */
     fun clearShots(ctx: Context) = ShotStore.list(ctx.filesDir).forEach { it.delete() }
 
     /** Download フォルダへ `yomikura-devlog-<日時>.tsv` として書き出す (全部。絞り込みなし)。できたらファイル名、できなければ null */

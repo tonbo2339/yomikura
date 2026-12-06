@@ -29,6 +29,7 @@ class PageReady(
     private var seenUrl: String? = null // 本文を読み終えていたページと、そう見えた時刻
     private var seenAt = 0L
 
+    // 2 秒ごとに、document.readyState と URL を JS で見て、開始・完了の判定と読み込み直しを行う
     private val tick: Runnable = Runnable {
         val v = view ?: return@Runnable
         v.evaluateJavascript("document.readyState + ' ' + location.href") { r ->
@@ -77,6 +78,7 @@ class PageReady(
         return url != null && url == fired
     }
 
+    /** 見張りをやめて、WebView を手放す */
     fun stop() {
         view = null
         main.removeCallbacks(tick)

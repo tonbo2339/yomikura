@@ -21,6 +21,7 @@ object OfflineStatus {
     /** 変わったときに呼ぶ。メインスレッドで呼ばれる (画面を直す側は、自分で post しなくてよい) */
     @Volatile var onChange: (() -> Unit)? = null
 
+    /** 保存の様子を書き換えて、onChange で知らせる (サービスから呼ぶ) */
     fun publish(live: Live?, running: Boolean) {
         this.live = live
         this.running = running

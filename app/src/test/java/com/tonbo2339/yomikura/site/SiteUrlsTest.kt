@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// SiteUrls: 対応サイトの URL の判定 (作品・話・ランキング・R18・外からのリンクの安全性) を検査する
 class SiteUrlsTest {
     @Test fun 描画前の差し込みの対象に対応サイトのホストが漏れていない() {
         val hosts = listOf("syosetu.com", "ncode.syosetu.com", "syosetu.org", "kakuyomu.jp") + SiteUrls.R18_HOSTS
@@ -17,6 +18,7 @@ class SiteUrlsTest {
         assertFalse(SiteUrls.INJECT_ORIGINS.any { SiteUrls.originMatches(it, "evilsyosetu.com") })
     }
 
+    // 作品ページの URL の形を判定する (ランキングなどは作品でない)
     @Test
     fun workUrls() {
         assertTrue(SiteUrls.isWorkUrl("https://ncode.syosetu.com/n1234ab/12/"))
@@ -46,6 +48,7 @@ class SiteUrlsTest {
         assertFalse(SiteUrls.isEpisodeUrl(null))
     }
 
+    // URL のホストから、サイトの種類 (narou・noc・hameln など) を決める
     @Test
     fun siteKeys() {
         assertEquals("narou", SiteUrls.siteKeyOf("https://yomou.syosetu.com/"))
@@ -69,6 +72,7 @@ class SiteUrlsTest {
         assertEquals("", SiteUrls.hostOf(null))
     }
 
+    // ランキングのページを、サイトごとの形で判定する
     @Test
     fun rankingPages() {
         assertTrue(SiteUrls.isRankingPage("narou", "https://yomou.syosetu.com/rank/top/"))
@@ -78,6 +82,7 @@ class SiteUrlsTest {
         assertFalse(SiteUrls.isRankingPage("unknown", "https://kakuyomu.jp/rankings/all/daily"))
     }
 
+    // R18 のサイトの URL を判定する (通常のサイトは対象外)
     @Test
     fun r18Urls() {
         // NSFW モードで通信を止める R18 のサイト
@@ -87,6 +92,9 @@ class SiteUrlsTest {
         assertTrue(SiteUrls.isR18Url("https://mid.syosetu.com/"))
         assertTrue(SiteUrls.isR18Url("https://h.syosetu.org/?mode=ss_detail&nid=427872"))
         assertTrue(SiteUrls.isR18Url("https://syosetu.com/favnovelmain18/list/?nowcategory=1"))
+        assertTrue(SiteUrls.isR18Url("https://xmypage.syosetu.com/mypage/"))
+        assertTrue(SiteUrls.isR18Url("https://nl.syosetu.com/redirect/ageauth/?url=https%3A%2F%2Fnoc.syosetu.com%2F"))
+        assertFalse(SiteUrls.isR18Url("https://nl.syosetu.com/other/"))
         // 通常のサイトは対象外 (ハーメルンの R-15 もここ)
         assertFalse(SiteUrls.isR18Url("https://ncode.syosetu.com/n2267be/"))
         assertFalse(SiteUrls.isR18Url("https://syosetu.com/favnovelmain/list/"))
@@ -105,6 +113,7 @@ class SiteUrlsTest {
         assertNull(SiteUrls.r18WorkOf("https://ncode.syosetu.com/n2267be/")) // R18 でない
     }
 
+    // 共有されたテキストから、対応サイトの URL を取り出して安全な形にする
     @Test
     fun sharedText() {
         assertEquals("https://kakuyomu.jp/works/1", SiteUrls.firstUrlIn("面白い「作品」https://kakuyomu.jp/works/1。ぜひ"))

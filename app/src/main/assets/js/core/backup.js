@@ -4,6 +4,7 @@ window.NH.define('backup', function (NH) {
   NH.BACKUP_APP = (window.NH_EDITION || {}).backupApp || 'yomikura';
   // 読み込みで受け付ける形式名 (Kotlin の Edition.BACKUP_ACCEPTS)。版によっては、ほかの版で書き出したファイルも読める
   NH.BACKUP_APPS = (window.NH_EDITION || {}).backupApps || [NH.BACKUP_APP];
+  // 形式名が読み込みで受け付ける物か
   NH.isBackupApp = (name) => NH.BACKUP_APPS.includes(name);
 
   // ---- バックアップの形 (設定の「書き出す」・読み込み。ほかの版にあるバックアップの送信も、Kotlin が同じ形で作る) ----
@@ -26,8 +27,10 @@ window.NH.define('backup', function (NH) {
     NH.BACKUP_TRANSIENT_SETTINGS.forEach((k) => delete s[k]);
     return s;
   };
+  // 選んだ項目 (keys) だけのバックアップ JSON の文字列を作る。保存データに無い項目は空の値 (配列かオブジェクト)
   NH.backupJson = function (d, keys, appVersion) {
     const parts = {};
+    // 項目ごとに、保存データの中身を取り出す
     keys.forEach((k) => {
       const b = NH.BACKUP_PARTS.find((x) => x[0] === k);
       parts[k] = d[b[2]] === undefined ? (b[3] === 'array' ? [] : {}) : d[b[2]];

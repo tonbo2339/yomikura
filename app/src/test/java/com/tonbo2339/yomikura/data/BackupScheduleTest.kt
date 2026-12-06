@@ -6,11 +6,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// BackupSchedule: 自動バックアップを実行する時期・失敗後のやり直し・古いままの通知の判定を検査する
 class BackupScheduleTest {
     private val h = BackupSchedule.HOUR_MS
+    // テスト用: 実行してよいかの判定の引数を渡す (省いた項目は既定値)
     private fun due(auto: Boolean = true, busy: Boolean = false, ready: Boolean = true, now: Long, lastOk: Long, lastTry: Long, hours: Int = 12) =
         BackupSchedule.isDue(auto, busy, ready, now, lastOk, lastTry, hours)
 
+    // 一度も送っていなければ、すぐ実行する
     @Test
     fun neverSentIsDueRightAway() {
         assertTrue(due(now = 100 * h, lastOk = 0, lastTry = 0))
@@ -25,12 +28,14 @@ class BackupScheduleTest {
         assertFalse(due(now = 30 * h, lastOk = 10 * h, lastTry = 10 * h, hours = 24)) // 間隔 24 時間なら、まだ
     }
 
+    // 失敗したときは、間隔が過ぎていなくても 1 時間後に再試行する
     @Test
     fun aFailureIsRetriedAfterAnHourEvenIfTheIntervalHasPassed() {
         assertFalse(due(now = 100 * h + h / 2, lastOk = 1, lastTry = 100 * h)) // 失敗から 30 分
         assertTrue(due(now = 101 * h, lastOk = 1, lastTry = 100 * h))          // 失敗から 1 時間
     }
 
+    // 自動がオフ・実行中・準備中のときは、時期が来ていても実行しない
     @Test
     fun notDueWhenOffBusyOrNotReady() {
         assertFalse(due(auto = false, now = 100 * h, lastOk = 0, lastTry = 0))
@@ -38,12 +43,14 @@ class BackupScheduleTest {
         assertFalse(due(ready = false, now = 100 * h, lastOk = 0, lastTry = 0))
     }
 
+    // 一度も成功していなければ、次の時刻は 0 (まだ予定が無い)
     @Test
     fun nextAtIsZeroUntilTheFirstSuccess() {
         assertEquals(0L, BackupSchedule.nextAt(0, 12))
         assertEquals(5 * h + 6 * h, BackupSchedule.nextAt(5 * h, 6))
     }
 
+    // 選択肢の外の値 (保存データの書き換えなど) は、既定値に戻す
     @Test
     fun valuesOutsideTheChoicesFallBack() {
         assertEquals(12, BackupSchedule.hoursOrDefault(7))
@@ -55,6 +62,7 @@ class BackupScheduleTest {
         assertEquals(BackupSchedule.DEFAULT_KEEP, BackupSchedule.keepOrDefault(0, allowUnlimited = false))
     }
 
+    // 3 日以上成功していなければ知らせる。知らせは続けて出さず、一度成功していない間は出さない
     @Test
     fun staleAlertWaitsThreeDaysAndNotRepeated() {
         val d = 24 * h
@@ -67,6 +75,7 @@ class BackupScheduleTest {
         assertFalse(alert(now = 10 * d, lastOk = 0)) // 一度も成功していない間は出さない
     }
 
+    // 次の実行までの待ち時間は、間隔と失敗後のやり直しを組み合わせて決める
     @Test
     fun delayUntilDueCombinesIntervalAndRetry() {
         assertNull(BackupSchedule.delayUntilDue(false, 100 * h, 0, 0, 12))

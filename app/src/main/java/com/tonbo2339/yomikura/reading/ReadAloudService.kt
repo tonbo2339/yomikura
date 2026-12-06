@@ -46,6 +46,7 @@ class ReadAloudService : Service() {
         return START_NOT_STICKY
     }
 
+    /** 前景サービスとして通知を出す。始められなくても、読み上げは画面のまま続く */
     private fun show(paused: Boolean, title: String) {
         val n = notification(this, paused, title)
         try {
@@ -89,9 +90,11 @@ class ReadAloudService : Service() {
             } catch (e: Exception) { Diag.w(TAG, "hide", e) }
         }
 
+        /** 通知のボタンの PendingIntent (押すと、その操作を ReadAloudService に送る) */
         private fun control(ctx: Context, action: String): PendingIntent =
             PendingIntent.getService(ctx, action.hashCode(), Intent(ctx, ReadAloudService::class.java).setAction(action), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
+        /** 読み上げの通知 (作品名・一時停止 / 再開・止める のボタン) を組み立てる */
         private fun notification(ctx: Context, paused: Boolean, title: String): Notification {
             val b = Notices.builder(ctx, Notices.Channel.READ_ALOUD, branded = false)
                 .setSmallIcon(R.drawable.ic_read_aloud)

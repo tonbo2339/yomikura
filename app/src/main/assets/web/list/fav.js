@@ -1,17 +1,15 @@
 // list.html: お気に入りのタブ (★ をつけた作品。「後で読む」と違い、リストから外しても消えない)
 // データの規則は core/favorites.js。読んだ場所は progress をそのまま使う
-function favOpenUrl(d, f) {
-  const it = d.readLater.find((x) => x.key === f.key);
-  return NH.resumeUrl(d, it || { key: f.key, url: f.url || NH.workUrl(f.site, f.id) }); // リストにあれば「続きから」、なければ読んだ話か作品の URL
-}
 // ★ の付け外し (外したときは「元に戻す」を出す)。work = {site, id, url}
-function favToggle(work, title, status) {
+// btn = 押した ★ のボタン (あれば、追加のときに動きを見せてから描き直す)
+function favToggle(work, title, status, btn) {
   let r = null;
   NH.update((d) => { r = NH.toggleFav(d, work, title, status); });
   if (saveFailed(r)) return;
-  render();
   if (r.result === 'removed') snack('お気に入りから外しました', () => { NH.update((x) => NH.restoreFav(x, r.removed)); render(); });
   else snack('お気に入りに追加しました');
+  if (btn && r.result !== 'removed') burstAdd(btn, render, { icon: 'starOn', label: 'お気に入りから外す', color: '#c98a00' });
+  else render();
 }
 // 読んだ場所: 「10 / 112話」。記録が無ければ「まだ読んだ記録がありません」(古い記録は、設定した数を超えると消える)
 function favPosText(d, f) {
@@ -22,13 +20,14 @@ function favPosText(d, f) {
   const n = p && NH.epNumber(p);
   if (!p) return '';
   if (!n) return p.done ? '読了' : '読みかけ';
-  return n + (total && total >= n ? ' / ' + total : '') + '話' + (p.done && total && n >= total ? ' 読了' : '');
+  return n + (total && total >= n ? ' / ' + total : '') + ' 話' + (p.done && total && n >= total ? ' 読了' : '');
 }
+// お気に入りの 1 行を作る (題名・サイト・読んだ場所・後で読むへの追加・★ を外すボタン)
 function favRow(d, f) {
   const r = el('div', 'card hrow');
-  asButton(r, () => { NH.update((x) => NH.setReadSeq(x, null)); openUrl(favOpenUrl(d, f)); });
+  asButton(r, () => { NH.update((x) => NH.setReadSeq(x, null)); openUrl(workOpenUrl(d, f)); });
   const main = el('div', 'main');
-  main.appendChild(el('div', 'title', f.title || '(作品名不明)'));
+  main.appendChild(el('div', 'title', NH.titleOf(f)));
   const meta = el('div', 'meta');
   const site = el('span'); site.append(el('span', 'dot ' + f.site), document.createTextNode(' ' + NH.siteLabel(f)));
   meta.appendChild(site);
@@ -45,21 +44,18 @@ function favRow(d, f) {
   add.onclick = (ev) => {
     ev.stopPropagation();
     if (inList) return;
-    NH.update((dd) => {
-      const w = { site: f.site, id: f.id, url: f.url };
-      if (NH.addLater(dd, w, f.title || f.id, f.status) === 'added' && f.sub) NH.findItem(dd, w).sub = f.sub;
-    });
-    snack('後で読むに追加しました');
-    render();
+    addLaterFrom(f, add); // actions.js (書けなかったときは、追加したと知らせない)
   };
   r.appendChild(add);
+  // お気に入りの ★ (押すと外す。外したときは「元に戻す」を出す)
   const star = el('button', 'icon-btn hadd fav on');
   star.innerHTML = svg('starOn');
   star.setAttribute('aria-label', 'お気に入りから外す');
-  star.onclick = (ev) => { ev.stopPropagation(); favToggle(f, f.title, f.status); };
+  star.onclick = (ev) => { ev.stopPropagation(); favToggle(f, f.title, f.status, star); };
   r.appendChild(star);
   return r;
 }
+// お気に入りのタブを描く (サイトの絞り込み・検索・空の表示・読んだ場所の記録の注記)
 function renderFav(d) {
   const terms = queryTerms();
   const all = NH.favsOf(d).filter((f) => !NH.nsfwHides(d, f));
@@ -80,7 +76,7 @@ function renderFav(d) {
   if (!shown.length) {
     if (terms.length && all.length) {
       const b = el('button', 'btn', '検索をやめる'); b.onclick = () => closeSearch();
-      root.appendChild(emptyState('search', '「' + ui.q.trim() + '」に合うお気に入りがありません', '別の言葉でも探せます', b));
+      root.appendChild(emptyState('search', '「' + ui.q.trim() + '」に一致するお気に入りがありません', '別の言葉でも探せます', b));
     } else {
       root.appendChild(emptyState('star', 'お気に入りはまだありません', 'ランキングや検索結果の ☆、リストの作品のメニューから追加できます'));
     }
@@ -92,7 +88,7 @@ function renderFav(d) {
   // 読んだ場所の記録は、設定した数を超えると古いものから消えることを、ここで知らせる
   const max = NH.favPosMaxOf(d);
   const hint = el('div', 'list-hint', max > 0
-    ? '読んだ場所の記録は、新しく読んだ ' + max + ' 作品ぶんまで残り、古いものから消えます (作品はお気に入りに残ります)。数は設定の「リスト」で変えられます。'
+    ? '読んだ場所の記録は、新しく読んだ ' + max + ' 作品分まで残り、古いものから消えます (作品はお気に入りに残ります)。数は変えられます (設定 → リスト)。'
     : '読んだ場所の記録は、すべて残します (設定の「リスト」で数を決められます)。');
   hint.style.textAlign = 'left';
   root.appendChild(hint);

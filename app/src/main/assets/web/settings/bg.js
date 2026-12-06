@@ -9,13 +9,17 @@ const bgConf = () => {
   c.days = (Array.isArray(c.days) ? c.days : BG_DEFAULT.days).slice();
   return c;
 };
+// 確認の設定の一部を変えて保存する (patch は変えたい項目だけ)
 function bgSet(patch) { S.bgCheck = Object.assign(bgConf(), patch); commit(); }
+// 次の確認の予定を Kotlin から読む (失敗したら null)
 const bgPlan = () => { try { return JSON.parse(NHStore.bgPlan()); } catch (e) { return null; } };
+// 時刻の入力欄を作る (変わったら onChange に HH:MM を渡す)
 const timeInput = (value, label, onChange) => {
   const t = el('input', 'bg-time'); t.type = 'time'; t.value = value; t.setAttribute('aria-label', label);
   t.onchange = () => { if (t.value) onChange(t.value); };
   return t;
 };
+// 裏での確認の画面を描く (オン・間隔か時刻・時間帯・曜日・次の予定)
 function paintBg() {
   const c = bgConf();
   $('bgOn').checked = !!c.on;
@@ -28,6 +32,7 @@ function paintBg() {
   const collectAny = NH.collectAny({ settings: S });
   $('bgNone').hidden = collectAny;
   $('bgNeedLogin').hidden = !need || !collectAny;
+  // 間隔で確認するか、時刻で確認するかによって、下の設定の並びを切り替える
   const box = $('bgRules'); box.innerHTML = '';
   box.appendChild(segRow([['interval', '間隔で'], ['times', '時刻で']], c.mode, (k) => bgSet({ mode: k })));
   if (c.mode === 'interval') {
@@ -57,6 +62,7 @@ function paintBg() {
     };
     box.appendChild(add);
   }
+  // 曜日のボタンを作る (確認する曜日は押した状態)
   const days = $('bgDays'); days.innerHTML = '';
   WEEK.forEach((w, i) => {
     const b = setPressed(el('button', c.days.includes(i) ? 'on' : '', w), c.days.includes(i));
@@ -64,6 +70,7 @@ function paintBg() {
     b.onclick = () => bgSet({ days: c.days.includes(i) ? c.days.filter((x) => x !== i) : [...c.days, i].sort() });
     days.appendChild(b);
   });
+  // 次の確認の予定と、通知が許可されていないときの注意を出す
   const p = bgPlan();
   $('bgSlots').textContent = p && p.slots.length ? p.slots.join(' / ') : 'ありません';
   $('bgNext').textContent = p && p.next ? new Date(p.next).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' })
@@ -72,8 +79,10 @@ function paintBg() {
 }
 // 予定 (次の確認) と通知の許可は、アプリ側で決まったあとにここが呼ばれる
 window.nhPlanChanged = () => { if (curPage === 'bg') paintBg(); }; // 画面を開くときに読み直すので、開いていなければ何もしない
+// 裏での確認のスイッチ: オンにしたら、通知の許可を求める
 $('bgOn').onchange = (e) => {
   bgSet({ on: e.target.checked });
   if (e.target.checked && window.NHStore && NHStore.requestNotify) NHStore.requestNotify();
 };
+// 通知の許可を求める (通知が出せないときの案内の行から)
 $('bgNotifyAsk').onclick = () => { if (window.NHStore && NHStore.requestNotify) NHStore.requestNotify(); };

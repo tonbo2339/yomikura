@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { JS_DIR, scriptFiles } from './scripts.mjs';
 
+// scripts.json (グループ名と JS の一覧) を読む。_ で始まるキーは説明用で、グループではない。
 const manifest = JSON.parse(fs.readFileSync(path.join(JS_DIR, 'scripts.json'), 'utf8'));
 const groups = Object.keys(manifest).filter((k) => !k.startsWith('_'));
 
@@ -13,8 +14,10 @@ function walk(dir, rel = '') {
   return fs.readdirSync(path.join(dir, rel), { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? walk(dir, rel + e.name + '/') : e.name.endsWith('.js') ? [rel + e.name] : []);
 }
+// assets/js にある JS の全部 (一覧と比べる相手)。
 const files = walk(JS_DIR);
 
+// テストの一覧 (名前と関数の組)。末尾でまとめて実行する。
 const tests = [];
 const t = (name, fn) => tests.push([name, fn]);
 
@@ -64,6 +67,7 @@ t('NH.need の参照先は、そのファイルより前に読み込まれる', 
   });
 });
 
+// 結果の集計。失敗は名前と理由を表示し、終了コードを 1 にする。
 let failed = 0;
 for (const [name, fn] of tests) {
   try { fn(); console.log('ok  ', name); } catch (e) { failed++; console.log('FAIL', name, '\n    ', e.message); }

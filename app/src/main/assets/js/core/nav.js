@@ -12,13 +12,16 @@ window.NH.define('nav', function (NH) {
     const sig = NH.workSig(location.href);
     let fired = false;
     let timer = 0;
+    // 作品・話が最初と違うか
     const changed = () => NH.workSig(location.href) !== sig;
+    // 作品・話が変わっていれば onChange を 1 度だけ呼ぶ
     const check = () => {
       if (fired || !changed()) return;
       fired = true;
       if (timer && typeof clearInterval === 'function') clearInterval(timer);
       onChange();
     };
+    // history の書き換えを横取りする (書き換えの前に beforeChange を呼び、後で check する)
     ['pushState', 'replaceState'].forEach((m) => {
       const orig = history[m];
       if (typeof orig !== 'function') return;
@@ -29,6 +32,7 @@ window.NH.define('nav', function (NH) {
         return r;
       };
     });
+    // 戻る・進むのボタンでも確かめる
     window.addEventListener('popstate', check);
     timer = setInterval(() => { if (typeof document === 'undefined' || !document.hidden) check(); }, 1000); // 見えていない間は確認しない (見えたら次の 1 秒で確認)
     return changed;

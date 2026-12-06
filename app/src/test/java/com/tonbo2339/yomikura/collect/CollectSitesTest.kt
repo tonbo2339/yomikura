@@ -9,6 +9,7 @@ import org.junit.Test
 
 /** 更新を確認するサイトの判定。core/collect-rules.js の NH.collectOn / collectAny と同じ結果になること (js/core.test.mjs にも同じ内容がある)。 */
 class CollectSitesTest {
+    // テスト用: settings の JSON を入れた設定データを作る
     private fun data(settings: String) = JSONObject("""{"settings":$settings}""")
 
     @Test fun 未設定は全部対象() {

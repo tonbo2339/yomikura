@@ -8,31 +8,32 @@ import android.webkit.JavascriptInterface
  * JS からは名前と引数の数で呼ばれるので、メソッドの名前と形は変えない。
  */
 class OfflineBridge(
-    host: BridgeHost,
+    host: OfflineHost,
     private val offline: OfflineStore,
     private val saveQueue: SaveQueue,
-) : GuardedBridge(host) {
+) : GuardedBridge<OfflineHost>(host) {
 
     // ---- 保存した作品の読み書き ----
 
+    /** 作品の目録 (meta.json) を返す。合言葉 (t) が合うときだけ。無ければ空 */
     @JavascriptInterface
     fun meta(site: String, id: String, t: String?): String = if (trusted(t)) offline.meta(site, id) else ""
 
+    /** 保存した 1 話の中身を返す。アプリ内ページだけ */
     @JavascriptInterface
     fun episode(site: String, id: String, ep: String): String = forApp("") { offline.episode(site, id, ep) }
 
+    /** 保存した作品の一覧 (JSON の配列)。アプリ内ページだけ */
     @JavascriptInterface
-    fun list(): String = forApp("[]") { offline.list() }
+    fun list(): String = forApp("[]") { offline.list(withEps = false) } // 一覧の画面は話数だけ使う (epCount)
 
+    /** 保存した作品を消す。保存待ちや保存中ならキューからも外す。アプリ内ページだけ */
     @JavascriptInterface
     fun delete(site: String, id: String): Boolean = forApp(false) {
         saveQueue.remove("$site:$id") // 保存待ちや保存中の作品なら、キューからも外す
         host.queueChanged()
         offline.delete(site, id)
     }
-
-    @JavascriptInterface
-    fun deleteAll(): Boolean = host.appPageNow && host.dropOfflineAll()
 
     /** 読書画面で、上部バーを隠す / 出す (「スクロールで隠す」がオフなら隠さない) */
     @JavascriptInterface
@@ -55,9 +56,9 @@ class OfflineBridge(
     fun queueAdd(json: String, t: String?): Int {
         if (!trusted(t)) return 0
         val job = try { SaveQueue.decode("[$json]").firstOrNull() } catch (e: org.json.JSONException) { null } ?: return 0
-        // 保存の作業用 WebView はトークンと保存の窓口を持つので、対応サイト以外の URL (http / https 以外も) の作品は入れない
+        // 保存の作業用 WebView はトークンと保存の窓口を持つので、対応サイトの https の作品だけ入れる (保存の WebView は https しか開かない = OfflineService。http を入れると、すぐ「対応していない URL」で止まる)
         val scheme = SiteUrls.schemeOf(job.url)
-        if ((scheme != "https" && scheme != "http") || !SiteUrls.isSupportedHost(SiteUrls.hostOf(job.url))) return 0
+        if (scheme != "https" || !SiteUrls.isSupportedHost(SiteUrls.hostOf(job.url))) return 0
         return saveQueue.add(job).also { host.queueChanged() }
     }
 
@@ -69,6 +70,7 @@ class OfflineBridge(
     @JavascriptInterface
     fun queueLive(): String = forApp("{}") { OfflineStatus.toJson() }
 
+    /** キューの作品を 1 つ上 (-1) か下 (1) に動かす。アプリ内ページだけ */
     @JavascriptInterface
     fun queueMove(key: String, delta: Int): Boolean = changeQueue { saveQueue.move(key, delta, OfflineStatus.live?.key) }
 
@@ -81,6 +83,7 @@ class OfflineBridge(
         }
     }
 
+    /** 終わった作品をキューから消す。アプリ内ページだけ */
     @JavascriptInterface
     fun queueClearFinished(): Boolean = changeQueue { saveQueue.clearFinished() }
 

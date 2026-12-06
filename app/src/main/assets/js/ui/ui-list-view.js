@@ -8,6 +8,7 @@ window.NH_UI_LIST_VIEW = function (ctx) {
   let filterBar = null;
   const onWorkPage = !!NH.parseWork(location.href);
   let viewed = false;
+  // 表示を一括で直す (ミュート・ブロック・読了の印・連載状態の絞り込み)
   function applyView() {
     viewed = true;
     const d = NH.load();
@@ -19,7 +20,9 @@ window.NH_UI_LIST_VIEW = function (ctx) {
     entries.forEach((e) => { if (e.status) counts[e.status] = (counts[e.status] || 0) + 1; });
     // 作品・話のページ (下の「おすすめ」などに作品が並ぶ) では出さない。ランキング・検索の一覧のためのもの
     const known = !onWorkPage && Object.values(counts).reduce((a, b) => a + b, 0) >= 3;
-    const want = (known && d.settings && d.settings.statusFilter) || '';
+    // 知らない値 (壊れたバックアップなど) は「すべて」として扱う (そのままだと、どの作品も一致せず、一覧が全部隠れていた)
+    const raw = known && d.settings ? d.settings.statusFilter : '';
+    const want = NH_UI_LIST_VIEW.STATUS.some(([k]) => k && k === raw) ? raw : '';
     let n = 0;
     const readState = !NH.flag(d, 'dimRead') ? () => null : NH.readStates(d);
     entries.forEach((e) => {
@@ -71,12 +74,14 @@ window.NH_UI_LIST_VIEW = function (ctx) {
  * 中身は選択や件数が変わったときだけ作り直す (書き換えると MutationObserver が反応して繰り返しになるため)。onPick(key) は押されたとき。
  */
 window.NH_UI_LIST_VIEW.filterBarOf = function (mk, onPick) {
-  const STATUS = [['', 'すべて'], ['serial', '連載中'], ['complete', '完結'], ['unfinished', '未完'], ['short', '短編']];
+  const STATUS = NH_UI_LIST_VIEW.STATUS;
   const bar = mk('div', 'nh-filter');
   const root = document.documentElement;
   (document.body || root).appendChild(bar);
+  // 帯の出し入れ (スクロールに合わせて動かす)
   const slide = NH_UI_LIST_VIEW.slideWith(bar);
 
+  // 帯の表示と中身を直す (変わったときだけ書き換える)
   function paint(known, counts, want) {
     if (!known) {
       bar.hidden = true;
@@ -88,6 +93,7 @@ window.NH_UI_LIST_VIEW.filterBarOf = function (mk, onPick) {
       root.classList.add('nh-has-filter');
       slide.reset(); // 隠れていた間にスクロールした分・高さの測り直し (隠れている間の高さは 0)
     }
+    // 同じ内容なら作り直さない (sig で比べる)
     const sig = want + '|' + JSON.stringify(counts);
     if (bar.dataset.sig === sig) return;
     bar.dataset.sig = sig;
@@ -115,7 +121,9 @@ window.NH_UI_LIST_VIEW.slideWith = function (bar) {
   let offset = 0;
   let travel = 0;
   let queued = false;
+  // 帯を出す (ずらしを 0 に戻し、アニメーションの指定を外す)
   const show = () => { offset = 0; bar.classList.remove('nh-snap'); bar.style.transform = ''; };
+  // スクロールの動きを 1 フレームにまとめて、帯をずらす
   const frame = () => {
     queued = false;
     if (bar.hidden) return;
@@ -124,7 +132,9 @@ window.NH_UI_LIST_VIEW.slideWith = function (bar) {
       if (!bar.offsetHeight) return; // まだ高さが分からない (測れるまで待つ)
       travel = bar.offsetHeight + M.EXTRA;
     }
+    // 先頭・末尾なら、帯を出し直す
     const edge = y <= 0 || y + window.innerHeight >= document.documentElement.scrollHeight - M.EDGE;
+    // 動きの量から、帯のずらし量を求める (小さな動きは基準を進めず、たまってから動かす)
     const next = NH_UI_LIST_VIEW.barSlide(offset, y - last, travel, edge);
     if (next.consumed) last = y; // 小さな動きは last を進めず、たまってから動かす
     if (next.offset === offset) return;
@@ -132,8 +142,10 @@ window.NH_UI_LIST_VIEW.slideWith = function (bar) {
     offset = next.offset;
     bar.style.transform = offset ? 'translate3d(0,' + offset + 'px,0)' : '';
   };
+  // スクロールのたびに、次の描画を 1 回だけ予約する
   window.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(frame); } }, { passive: true });
   window.addEventListener('resize', () => { travel = 0; }, { passive: true }); // 回転・文字の大きさの変更で高さが変わりうる
+  // 外へ渡す: 中身を作り直したとき (remeasure) と、出し直すとき (reset)
   return {
     remeasure: () => { travel = 0; },
     reset: () => { travel = 0; last = window.scrollY; show(); },
@@ -156,3 +168,5 @@ window.NH_UI_LIST_VIEW.barSlide = function (offset, dy, travel, edge) {
   if (Math.abs(dy) < window.NH_UI_LIST_VIEW.BAR_SLIDE.DEADBAND) return { offset, consumed: false, reset: false };
   return { offset: Math.min(travel, Math.max(0, offset + dy)), consumed: true, reset: false };
 };
+// 連載状態の切り替えの項目 [値, 表示名] (値が空は「すべて」)。絞り込み (applyView) と帯 (filterBarOf) で使う
+window.NH_UI_LIST_VIEW.STATUS = [['', 'すべて'], ['serial', '連載中'], ['complete', '完結'], ['unfinished', '未完'], ['short', '短編']];

@@ -5,6 +5,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+// HandleLayout: 画面の端の取っ手 (目印) の位置・長さ・外す範囲を計算する処理を検査する
 class HandleLayoutTest {
     // 縦の位置は、箱の高さのうち、目印が動ける範囲 (箱の高さ − 目印の長さ) での割合
     @Test

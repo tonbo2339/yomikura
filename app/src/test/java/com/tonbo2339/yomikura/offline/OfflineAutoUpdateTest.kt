@@ -3,7 +3,9 @@ package com.tonbo2339.yomikura
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+// OfflineAutoUpdate: 自動更新で確認し直す作品を、確認結果の作品キーから選ぶ処理を検査する
 class OfflineAutoUpdateTest {
+    // テスト用: 確認結果の見本 (サイトごとの作品キー・エラーのサイトを含む)
     private val log = """{"narou":{"n":2,"keys":["narou:n1234ab","narou:n9999zz"]},"narou18":{"keys":["narou18:n5555xx"]},"hameln":{"keys":["hameln:100","bad key"]},"kakuyomu":{"err":"login"}}"""
 
     @Test

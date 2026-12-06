@@ -7,7 +7,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import org.json.JSONTokener
-import java.io.ByteArrayInputStream
 
 /**
  * 画面に出さない WebView で、ページを 1 つずつ開いて、結果 (コード・転送先・HTML) を返す。作品の判別 (HamelnRating・R18Subs) の取得に使う。
@@ -17,7 +16,9 @@ import java.io.ByteArrayInputStream
  * stopHosts のホストへの移動 (転送) は、開く前に止めて、そのホスト名を [Result.redirectedTo] で返す (そのドメインの中身は読まない)。
  * メインスレッドで使う。onResult もメインスレッドで呼ばれる。使い終わったら [destroy]。
  */
-class PageProbe(private val ctx: Context, private val stopHosts: Set<String> = emptySet()) {
+class PageProbe(ctx: Context, private val stopHosts: Set<String> = emptySet()) {
+    /** 画面 (Activity) を持ち続けないよう、アプリの Context だけを持つ (WebView もこれで作る。画面を閉じたあとも、次の作品の間まで残るため) */
+    private val ctx: Context = ctx.applicationContext
     /**
      * status: 取れたページのコード (エラーでなければ 200。WebView は成功のコードを教えない)。開けなかった・時間切れは 0。
      * redirectedTo: stopHosts のどれかへ移ろうとしたら、そのホスト名 (止めたので、html は空)。
@@ -32,6 +33,7 @@ class PageProbe(private val ctx: Context, private val stopHosts: Set<String> = e
     // 時間切れのときは読み込みを止める (遅れて届く onPageFinished・エラーが、次の作品の結果に混ざらないように)
     private val timeout = Runnable { web?.stopLoading(); finish(Result(0, null, "")) }
 
+    /** url を開いて、結果を onResult へ 1 回だけ返す。25 秒たっても終わらなければ時間切れ (status 0)。 */
     fun load(url: String, onResult: (Result) -> Unit) {
         status = 200
         redirectedTo = null
@@ -42,6 +44,7 @@ class PageProbe(private val ctx: Context, private val stopHosts: Set<String> = e
         v.loadUrl(url)
     }
 
+    /** 時間切れの処理を外し、WebView を片付ける。このあとは使えない。 */
     fun destroy() {
         main.removeCallbacks(timeout)
         callback = null
@@ -49,6 +52,7 @@ class PageProbe(private val ctx: Context, private val stopHosts: Set<String> = e
         web = null
     }
 
+    /** 結果を 1 回だけ返す。完了と時間切れのどちらが先でも、あとから来たものは無視する。 */
     private fun finish(r: Result) {
         val cb = callback ?: return
         callback = null
@@ -56,20 +60,23 @@ class PageProbe(private val ctx: Context, private val stopHosts: Set<String> = e
         try { cb(r) } catch (e: Exception) { Diag.e(TAG, "result", e) }
     }
 
+    /** stopHosts への移動を止めたとき、そのホストを控えて結果を返す (読み込みのコールバックの外で行う) */
     private fun stopBy(host: String) {
         redirectedTo = host
         main.post { finish(Result(status, host, "")) }
     }
 
+    /** 画面に出さない WebView を作る。画像は読まず、ページの部分の通信は止める。 */
     private fun create(): WebView = WebView(ctx).apply {
         settings.javaScriptEnabled = true // evaluateJavascript で HTML を読むため
         settings.loadsImagesAutomatically = false
         webViewClient = object : WebViewClient() {
+            /** 主フレーム以外は空で返し、stopHosts への読み込みは止める。 */
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                if (!request.isForMainFrame) return EMPTY // ページの部分は取りに行かない
+                if (!request.isForMainFrame) return AppAssets.empty() // ページの部分は取りに行かない
                 NetLog.page("probe", request)
                 val host = request.url.host.orEmpty()
-                if (host in stopHosts) { stopBy(host); return EMPTY }
+                if (host in stopHosts) { stopBy(host); return AppAssets.empty() }
                 return null
             }
 
@@ -89,6 +96,7 @@ class PageProbe(private val ctx: Context, private val stopHosts: Set<String> = e
                 if (request.isForMainFrame) main.post { finish(Result(0, null, "")) }
             }
 
+            /** 読み込みが終わったら、転送先を確かめて、HTML を取って結果を返す。 */
             override fun onPageFinished(view: WebView, url: String?) {
                 if (callback == null || redirectedTo != null) return
                 // 転送を開く前に止められなかったときの保険: 最後の URL が stopHosts なら、読まずに「そこへ移った」と返す
@@ -106,6 +114,5 @@ class PageProbe(private val ctx: Context, private val stopHosts: Set<String> = e
         private const val TAG = "Yomikura.probe"
         private const val TIMEOUT_MS = 25_000L
         private const val MAX_HTML = 200_000
-        private val EMPTY get() = WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
     }
 }

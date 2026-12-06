@@ -1,18 +1,21 @@
 // アプリ内ページ (リスト / 履歴 / 設定) 共通の小さな道具。core/ (NH) の後に読み込む
+// id の要素を取る (無ければ null)
 const $ = (id) => document.getElementById(id);
+// セレクターに合う要素をすべて取る (NodeList)
 const $$ = (sel) => document.querySelectorAll(sel);
 const el = NH.el; // DOM の要素を作る (core/base.js)
 
 // 右端などに置く、アイコンだけのボタン (label は読み上げ用の名前)。押しても下の行 (カード) は反応しない
 function iconBtn(name, label, fn, cls) {
   const b = el('button', 'icon-btn' + (cls ? ' ' + cls : ''));
-  b.innerHTML = svg(name); b.setAttribute('aria-label', label);
+  b.appendChild(svgNode(name)); b.setAttribute('aria-label', label);
   b.onclick = (e) => { e.stopPropagation(); fn(); };
   return b;
 }
 
 // 画面を移ったあとに出すお知らせ: 移る前に flashNext で控え、移った先で showFlash が出す (移るとお知らせが消えるため)
 function flashNext(text) { try { sessionStorage.setItem('nh-flash', text); } catch (e) { /* 出さない */ } }
+// 移ったあとに、控えておいたお知らせを 1 回だけ出す
 function showFlash() { try { const f = sessionStorage.getItem('nh-flash'); if (f) { sessionStorage.removeItem('nh-flash'); snack(f); } } catch (e) { /* 出さない */ } }
 
 // 見出し (section-label) と、その下の囲み (group) を box に足して、囲みを返す (設定・オフラインの画面で共通)
@@ -34,11 +37,13 @@ function openUrl(url, replace) {
 
 // スナックバー (#snack > #snackText, あれば #snackUndo)。undo を渡すと「元に戻す」を出す
 let snackTimer = 0;
+// スナックバーを隠す (表示の自動消去のタイマーも止める)
 function hideSnack() {
   clearTimeout(snackTimer);
   const s = $('snack');
   if (s) s.classList.remove('show');
 }
+// text を出す。undo があれば「元に戻す」を付けて 5 秒、無ければ 2.5 秒で隠す
 function snack(text, undo) {
   $('snackText').textContent = text;
   const u = $('snackUndo');
@@ -67,6 +72,7 @@ const ACCOUNTS = [
   ['hameln', 'ハーメルン', '', 'https://syosetu.org/?mode=login', ['hameln'], ['hameln']],
   ['kakuyomu', 'カクヨム', '', 'https://kakuyomu.jp/my', ['kakuyomu'], ['kakuyomu']],
 ];
+// サイトの id から点の色の class 名を返す (R18 の掲載サイトは narou18 の色)
 const siteDot = (k) => (WEB_SITES.some((s) => s.id === k && s.r18) ? 'narou18' : k); // 点の色の class
 
 // ---- 小さな道具 ----
@@ -95,8 +101,6 @@ function asButton(node, fn) {
 function setPressed(btn, on) { btn.setAttribute('aria-pressed', on ? 'true' : 'false'); return btn; }
 
 // ---- 設定のスイッチ ----
-// <input type="checkbox" data-setting="キー" [data-default="off"]>。data-default が無い (on) ものは「未設定 = オン」(S[キー] !== false)、
-// off は「未設定 = オフ」(!!S[キー])。getS() は設定の写しを返す関数 (差し替えられても追えるように)
 // スイッチの 1 行 (設定の「スイッチ」の行)。sub は 2 行目の小さい説明。
 // 切り替えると onChange(新しい値) を呼ぶ。スイッチ本体は row.cb (無効にする・値を読むときに使う)
 function switchRow(label, on, onChange, sub) {
@@ -109,9 +113,13 @@ function switchRow(label, on, onChange, sub) {
   row.cb = cb;
   return row;
 }
+// <input type="checkbox" data-setting="キー" [data-default="off"]>。data-default が無い (on) ものは「未設定 = オン」(S[キー] !== false)、
+// off は「未設定 = オフ」(!!S[キー])。getS() は設定の写しを返す関数 (差し替えられても追えるように)
+// data-setting のスイッチを、変えたら設定へ書き込んで commit() を呼ぶように結ぶ
 function bindToggles(getS, commit) {
   $$('[data-setting]').forEach((cb) => (cb.onchange = () => { getS()[cb.dataset.setting] = cb.checked; commit(); }));
 }
+// 設定の値をスイッチの checked に写す (data-default="off" は !!v、それ以外は v !== false)
 function paintToggles(S) {
   $$('[data-setting]').forEach((cb) => {
     const v = S[cb.dataset.setting];
@@ -129,6 +137,7 @@ function sheetShow(sh, name, onClose) {
   sh.setAttribute('role', 'dialog');
   sh.setAttribute('aria-modal', 'true');
   if (name) sh.setAttribute('aria-label', name);
+  // 閉じている間は inert で触れなくしていたので、開くときに戻す
   sh.inert = false;
   sh._close = onClose || (() => sheetHide(sh));
   const sc = $('scrim');
@@ -137,6 +146,7 @@ function sheetShow(sh, name, onClose) {
   sh.tabIndex = -1;
   try { sh.focus({ preventScroll: true }); } catch (e) { /* フォーカスできない */ }
 }
+// シートを閉じ、開く前にフォーカスしていた要素へ戻す (開いていなかったら戻さない)
 function sheetHide(sh) {
   const was = sh.classList.contains('show');
   sh.classList.remove('show');
@@ -146,6 +156,7 @@ function sheetHide(sh) {
   if (was && sheetOpener && sheetOpener.isConnected) { try { sheetOpener.focus({ preventScroll: true }); } catch (e) { /* 戻せない */ } }
   if (was) sheetOpener = null;
 }
+// 開いているシートの中だけで Esc (閉じる) と Tab (フォーカスを回す) を扱う
 document.addEventListener('keydown', (e) => {
   const sh = document.querySelector('.sheet.show');
   if (!sh) return;
@@ -163,6 +174,7 @@ document.addEventListener('keydown', (e) => {
 function ask(title, action, fn, text) {
   const sh = $('confirm') || $('sheet');
   sh.innerHTML = '';
+  // 説明なし = 画面下のアクションシート、説明あり = 見出しと説明つきのダイアログ
   if (text == null) {
     sh.appendChild(el('div', 'grip'));
     const g = el('div', 'group');
@@ -175,11 +187,12 @@ function ask(title, action, fn, text) {
     sh.append(el('div', 'grip'), el('h2', '', title), el('p', 'hint', text));
     const row = el('div', 'actions-row');
     const ok = el('button', 'btn danger', action); ok.onclick = () => { closeConfirm(); fn(); };
-    const no = el('button', 'btn', 'やめる'); no.onclick = closeConfirm;
+    const no = el('button', 'btn', 'キャンセル'); no.onclick = closeConfirm;
     row.append(ok, no); sh.appendChild(row);
   }
   sheetShow(sh, title, closeConfirm);
 }
+// 確認のシートを閉じる
 function closeConfirm() { sheetHide($('confirm') || $('sheet')); }
 // 2 つの行き先から選ぶシート (例: 今すぐ / 後で)。a・b = [文字, 押したとき]。キャンセルで閉じる
 function askChoice(title, text, a, b) {
@@ -246,10 +259,19 @@ const ICON_PATHS = {
   bug: 'M20 8h-2.81a5.985 5.985 0 0 0-1.82-1.96L17 4.41 15.59 3l-2.17 2.17a6.002 6.002 0 0 0-2.83 0L8.41 3 7 4.41l1.62 1.63C7.88 6.55 7.26 7.22 6.81 8H4v2h2.09c-.05.33-.09.66-.09 1v1H4v2h2v1c0 .34.04.67.09 1H4v2h2.81c1.04 1.79 2.97 3 5.19 3s4.15-1.21 5.19-3H20v-2h-2.09c.05-.33.09-.66.09-1v-1h2v-2h-2v-1c0-.34-.04-.67-.09-1H20V8zm-6 8h-4v-2h4v2zm0-4h-4v-2h4v2z',
   history: 'M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.95 8.95 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z',
 };
+// アイコン名 (ICON_PATHS のキー) から <svg> の文字列を作る。未知の名前だと path が無効になり描けない
 const svg = (name) => '<svg viewBox="0 0 24 24"><path d="' + ICON_PATHS[name] + '"/></svg>';
+// 同じアイコンの <svg> の要素。1 回だけ文字から作り、あとは写す (一覧を描き直すたびに、ボタンの数だけ SVG の文字を読み直さない)
+const SVG_NODES = new Map();
+function svgNode(name) {
+  let t = SVG_NODES.get(name);
+  if (!t) { t = document.createElement('template'); t.innerHTML = svg(name); SVG_NODES.set(name, t); }
+  return t.content.firstChild.cloneNode(true);
+}
 
 // 操作部分の大きさ (settings.uiSize = compact | standard | large)。ページの読み込み時と、設定で変えたときに <html data-ui> へ反映する
 const UI_SIZES = ['compact', 'standard', 'large'];
+// 操作部分の大きさを <html data-ui> に入れる (知らない値は standard)
 function applyUiSize(v) { document.documentElement.dataset.ui = UI_SIZES.includes(v) ? v : 'standard'; }
 applyUiSize((NH.load().settings || {}).uiSize);
 // サイトの点の色 (.dot.<サイト> の --<サイト>): 上部バーのタブと同じ色にする (設定の siteColors、無ければ SITE_DEFS の既定色)。
@@ -261,7 +283,7 @@ function applySiteColors(st) {
 applySiteColors(NH.load().settings);
 
 // ---- ヒント: 初めて開いた画面に、短い説明を 1 回だけ出す ----
-// 文章は tutorial/hints.js の HINTS (id で呼ぶ)。見たら settings.hintsSeen[id] に覚える。設定 hints (既定オン) がオフなら出さない。
+// 文章は hints.js の HINTS (id で呼ぶ)。見たら settings.hintsSeen[id] に覚える。設定 hints (既定オン) がオフなら出さない。
 // box の先頭に差し込む。「わかった」で閉じる (もう出さない)・「ヒントを出さない」で、ヒント全部をオフにする
 function showHint(box, id, text) {
   if (!box || !NH.hintDue(id)) return;
@@ -272,8 +294,8 @@ function showHint(box, id, text) {
   const row = el('div', 'hintcard-btns');
   const ok = el('button', 'btn primary', 'わかった');
   ok.onclick = () => { NH.hintDone(id); card.remove(); };
-  const off = el('button', 'btn', 'ヒントを出さない');
-  off.onclick = () => { NH.update((d) => { d.settings = d.settings || {}; d.settings.hints = false; }); if (typeof S !== 'undefined') S.hints = false; /* 設定の画面は S で丸ごと書き戻すので、S も合わせる */ card.remove(); snack('ヒントを出さないようにしました (設定の「使い方」で戻せます)'); };
+  const off = el('button', 'btn', 'ヒントを表示しない');
+  off.onclick = () => { NH.update((d) => { d.settings = d.settings || {}; d.settings.hints = false; }); if (typeof S !== 'undefined') S.hints = false; /* 設定の画面は S で丸ごと書き戻すので、S も合わせる */ card.remove(); snack('ヒントを表示しないようにしました (設定の「使い方」で戻せます)'); };
   row.append(ok, off);
   card.appendChild(row);
   box.insertBefore(card, box.firstChild);
@@ -294,26 +316,26 @@ function segPick(box, items, current, onPick) {
   });
   let thumb = box.querySelector('.seg-thumb');
   const first = !thumb;
-  if (first) { thumb = el('i', 'seg-thumb'); thumb.hidden = true; box.prepend(thumb); box.classList.add('slide'); }
-  const place = () => {
-    const on = box.querySelector('button.on');
+  // 印の動きは spring.js の pillMove (Tab pill。左右の端をバネで動かす)。CSS の滑りは使わない (instant)
+  if (first) { thumb = el('i', 'seg-thumb instant'); thumb.hidden = true; box.prepend(thumb); box.classList.add('slide'); box._pill = pillState(); }
+  // 選んでいるボタンの位置へ印を置く (snap = true なら滑らせない)
+  const place = (snap) => {
+    const bs = [...box.querySelectorAll('button')];
+    const i = bs.findIndex((b) => b.classList.contains('on'));
+    const on = bs[i];
     if (!on || !on.offsetWidth) return; // 隠れている画面では測れない (見えたときに ResizeObserver が置き直す)
-    thumb.style.width = on.offsetWidth + 'px';
-    thumb.style.transform = 'translateX(' + on.offsetLeft + 'px)';
-    thumb.hidden = false;
+    pillMove(box._pill, thumb, i, bs.length, on.offsetLeft, on.offsetLeft + on.offsetWidth, snap); // 最初の位置へは滑らず、すぐ置く
   };
-  if (first) thumb.classList.add('instant'); // 最初の位置へは滑らず、すぐ置く
-  place();
-  if (first) {
-    requestAnimationFrame(() => requestAnimationFrame(() => thumb.classList.remove('instant')));
-    let lastW = box.offsetWidth; // 幅が変わったとき (画面が見えた・回転した) だけ、滑らずに置き直す。高さだけ変わる (操作部分の大きさ) ときは滑らせる
-    if (window.ResizeObserver) new ResizeObserver(() => {
-      if (box.offsetWidth === lastW) return;
-      lastW = box.offsetWidth;
-      thumb.classList.add('instant'); place();
-      requestAnimationFrame(() => requestAnimationFrame(() => thumb.classList.remove('instant')));
-    }).observe(box);
-  }
+  if (!first) { place(false); return; }
+  // 最初の位置は ResizeObserver が置く (見えている箱は描く前に 1 回呼ばれる。隠れている画面の箱は、見えたときに呼ばれる)。
+  // ここで測ると、選択を 1 つ作るたびに配置の計算を待つことになり、設定の画面を開くのが遅くなる
+  if (!window.ResizeObserver) { place(true); return; }
+  let lastW = -1; // 幅が変わったとき (画面が見えた・回転した) だけ、滑らずに置き直す。高さだけ変わる (操作部分の大きさ) ときは滑らせる
+  new ResizeObserver(() => {
+    if (box.offsetWidth === lastW) return;
+    lastW = box.offsetWidth;
+    place(true);
+  }).observe(box);
 }
 const CHECK = '<svg class="check" viewBox="0 0 24 24"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>';
 // チェックマークで選ぶ 1 行 (選んでいる行に ✓ と aria-pressed を付ける)。sub は 2 行目の小さい説明。設定のどの選択の一覧もこれで作る
@@ -334,7 +356,7 @@ function pickList(box, items, current, onPick) {
     box.appendChild(checkRow(label, String(k) === String(current), () => onPick(k)));
   });
 }
-// バーの出し方の縦の一覧 (チェックつき + 説明)。設定の「バー」とチュートリアルで共通。pos = バーの置き場所。onChange はあとの描き直し用
+// バーの出し方の縦の一覧 (チェックつき + 説明)。設定の「バー」とチュートリアルで共通。st = 設定 (置き場所 barPos も見る)。onPick(選んだ値) は保存と描き直し用
 function paintBarModeList(box, st, onPick) {
   box.innerHTML = '';
   const cur = NH.barModeOf(st);

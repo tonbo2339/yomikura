@@ -133,6 +133,7 @@ class HeaderScroll(private val header: LinearLayout, private val dp: Float) {
         if (pushContent != null) (fullHeight + header.translationY).toInt()
         else header.layoutParams.height.takeIf { it >= 0 } ?: header.height
 
+    /** 隠れている所から、バーを出して伸ばし始める (px = 最初に伸ばす量) */
     private fun beginFollow(px: Float) {
         anim?.cancel()
         anim = null
@@ -143,6 +144,7 @@ class HeaderScroll(private val header: LinearLayout, private val dp: Float) {
         grow(px)
     }
 
+    /** バーの高さを px だけ伸ばす (全部伸びたら出し切る)。ずらす方式では、止めた所で止まる */
     private fun grow(px: Float) {
         val h = minOf(fullHeight, currentHeight() + px.toInt())
         if (h >= fullHeight) { showNow(); return }
@@ -176,6 +178,7 @@ class HeaderScroll(private val header: LinearLayout, private val dp: Float) {
         moveShown(-dy)
     }
 
+    /** 箱の高さを from から to へ ANIM_MS でなめらかに変える。終わったら onEnd を呼ぶ (途中で止まったら呼ばない) */
     private fun animateHeight(from: Int, to: Int, onEnd: () -> Unit) {
         anim?.cancel()
         if (pushContent == null) ignoreUntil = SystemClock.uptimeMillis() + ANIM_MS + 120 // 大きさが変わらないずらし方式は、無視しなくてよい
@@ -191,6 +194,7 @@ class HeaderScroll(private val header: LinearLayout, private val dp: Float) {
         }
     }
 
+    /** 伸ばし・残りの出しを止める (バーの位置はそのまま) */
     private fun stopFollow() {
         following = false
         header.removeCallbacks(settle)
@@ -228,6 +232,7 @@ class HeaderScroll(private val header: LinearLayout, private val dp: Float) {
         }
     }
 
+    /** 重ねるのをやめる: 本文の箱を、ふつうの並び (バーの下・残りの高さ) に戻す */
     private fun release(content: View) {
         header.removeOnLayoutChangeListener(keepOver)
         box?.removeOnLayoutChangeListener(keepOver)
@@ -370,6 +375,7 @@ class HeaderScroll(private val header: LinearLayout, private val dp: Float) {
         shiftChildren((h - fullHeight).toFloat())
     }
 
+    /** 箱の中の子の View を、全部 dy だけ縦にずらす */
     private fun shiftChildren(dy: Float) {
         for (i in 0 until header.childCount) header.getChildAt(i).translationY = dy
     }

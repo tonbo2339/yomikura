@@ -39,6 +39,7 @@ class SiteTabs(private val ctx: Context, private val theme: BarTheme) {
             setPadding(pad, 0, pad, 0)
             background = theme.ripple(theme.pill(Color.WHITE), if (tinted) theme.pill((dot and 0xFFFFFF) or BarTheme.TINT_ALPHA) else null)
             isClickable = true
+            theme.springPress(this)
             addView(View(ctx).apply { background = theme.pill(dot) },
                 LinearLayout.LayoutParams(dotSize, dotSize).apply { marginEnd = pad })
             val name = TextView(ctx).apply {
@@ -89,8 +90,10 @@ class SiteTabs(private val ctx: Context, private val theme: BarTheme) {
             setPadding(pad, (6 * dp).toInt(), pad, (6 * dp).toInt())
             background = theme.ripple(theme.pill(Color.WHITE), if (tinted) theme.pill((dot and 0xFFFFFF) or BarTheme.TINT_ALPHA) else null)
             isClickable = true
-            addView(View(ctx).apply { background = theme.pill(dot) }, LinearLayout.LayoutParams((7 * dp).toInt(), (7 * dp).toInt()).apply { bottomMargin = (3 * dp).toInt() })
+            theme.springPress(this)
+            addView(View(ctx).apply { background = theme.pill(dot); tag = RAIL_DOT_TAG }, LinearLayout.LayoutParams((7 * dp).toInt(), (7 * dp).toInt()).apply { bottomMargin = (3 * dp).toInt() })
             addView(TextView(ctx).apply {
+                tag = RAIL_LABEL_TAG // 畳むときに消す名前 (RailCollapse)
                 text = label
                 textSize = 11f
                 typeface = MEDIUM
@@ -126,6 +129,9 @@ class SiteTabs(private val ctx: Context, private val theme: BarTheme) {
     companion object {
         /** 左右のバーのタブの印 (View.tag)。このタブから開くメニューは、バーの横に出す (MainMenu.show / MenuPlacement) */
         const val RAIL_TAG = "rail-tab"
+        /** 左右のバーのタブの中の、色の点と名前 (RailCollapse が畳むときに動かす) */
+        const val RAIL_DOT_TAG = "rail-dot"
+        const val RAIL_LABEL_TAG = "rail-label"
         private val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 }

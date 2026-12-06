@@ -13,12 +13,12 @@ object AdultGate {
     enum class Gate(val cookieUrl: String, val openUrl: String, val message: String, val button: String) {
         NAROU(
             "https://syosetu.com/", "https://noc.syosetu.com/top/top/",
-            "なろうの成人向けの作品を調べるには、年齢確認に答える必要があります",
+            "なろうの成人向けの作品を調べるには、年齢確認を済ませる必要があります",
             "開く",
         ),
         HAMELN(
             "https://syosetu.org/", "https://h.syosetu.org/",
-            "ハーメルンの成人向けの作品を調べるには、年齢確認に答える必要があります",
+            "ハーメルンの成人向けの作品を調べるには、年齢確認を済ませる必要があります",
             "開く",
         ),
     }
@@ -27,5 +27,6 @@ object AdultGate {
     fun answered(cookies: String?): Boolean =
         cookies.orEmpty().split(";").any { it.substringBefore("=").trim() == "over18" }
 
+    /** そのサイトで年齢確認に答えた印 (over18 の Cookie) があるか */
     fun answered(gate: Gate): Boolean = answered(CookieManager.getInstance().getCookie(gate.cookieUrl))
 }

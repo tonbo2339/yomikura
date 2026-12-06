@@ -42,16 +42,7 @@ object ImageSaver {
      * 種類を中身の並び (先頭のバイト) で決める。配信元が種類を正しく返さないときにも取れるように、拡張子ではなく中身で見る。
      * 対応していない物 (SVG・HTML など) は null
      */
-    fun kindOf(b: ByteArray): String? {
-        fun at(vararg v: Int) = b.size >= v.size && v.indices.all { (b[it].toInt() and 0xff) == v[it] }
-        return when {
-            at(0xFF, 0xD8, 0xFF) -> "jpg"
-            at(0x89, 0x50, 0x4E, 0x47) -> "png"
-            at(0x47, 0x49, 0x46, 0x38) -> "gif"
-            at(0x52, 0x49, 0x46, 0x46) && b.size >= 12 && String(b, 8, 4, Charsets.US_ASCII) == "WEBP" -> "webp"
-            else -> null
-        }
-    }
+    fun kindOf(b: ByteArray): String? = OfflineStore.imageKind(b)
 
     /**
      * 取って保存する。referer = 挿絵を載せている話のページ。blocked(host) が true の配信元は取らない。
@@ -63,6 +54,7 @@ object ImageSaver {
         store: OfflineStore, site: String, id: String, url: String, referer: String,
         blocked: (String) -> Boolean = { false }, stillWanted: () -> Boolean = { true },
     ): String {
+        // 転送 (3xx) は手でたどる。各回で https・blocked・内側の名前でないかを確かめ直し、Cookie もその URL のものにする
         var cur = url
         val deadline = System.currentTimeMillis() + TOTAL_MS // 少しずつ送り続けるサーバーで、窓口を握られ続けない
         repeat(MAX_REDIRECTS + 1) {
@@ -85,6 +77,7 @@ object ImageSaver {
                     cur = try { URL(u, loc).toString() } catch (e: Exception) { return "{}" }
                     return@repeat
                 }
+                // 本文のサイトに止められた印なら、話ごと止めるため challenge を返す (ほかの失敗では止めない)
                 if (stopsSite(code, u.host)) return """{"error":"challenge"}"""
                 if (code !in 200..299) return "{}"
                 if (conn.contentLengthLong > OfflineStore.MAX_IMAGE_BYTES) return "{}"
@@ -103,9 +96,8 @@ object ImageSaver {
     private fun keep(store: OfflineStore, site: String, id: String, url: String, bytes: ByteArray, stillWanted: () -> Boolean): String {
         val ext = kindOf(bytes) ?: return "{}"
         val name = nameFor(url, ext) // 名前は元の URL で決める (話の本文の img と対応させるため)
-        val b64 = java.util.Base64.getEncoder().encodeToString(bytes)
         // 通信のあいだに作品が消されていたら、書き戻さない
-        return if (store.guarded(stillWanted) { store.putImage(site, id, name, b64) }) """{"name":"$name","bytes":${bytes.size}}""" else "{}"
+        return if (store.guarded(stillWanted) { store.putImageBytes(site, id, name, bytes) }) """{"name":"$name","bytes":${bytes.size}}""" else "{}"
     }
 
     /**

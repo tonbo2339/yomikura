@@ -13,19 +13,22 @@ import org.json.JSONObject
  * ここは「誰から受け付けるか」の確認と JS との受け渡しだけ。中身の処理は役割ごとのクラスにある:
  * 更新 = UpdateFlow / ログアウト = LogoutFlow / R18 の判別 = ListFill / 確認の進行 = host (MainActivity → CollectController)。
  */
-class StoreBridge(host: BridgeHost) : GuardedBridge(host) {
+class StoreBridge(host: StoreHost) : GuardedBridge<StoreHost>(host) {
     private val update = UpdateFlow(host)
     private val logout = LogoutFlow(host)
     private val listFill = ListFill(host)
 
     // ---- 保存データ: 合言葉 (NHData.token) を持つページ本体からだけ。対応サイトかアプリ内ページのときだけ (trustedPageNow) ----
 
+    /** 保存データの JSON を返す。合言葉が正しく、対応サイトかアプリ内ページのときだけ (違えば空)。 */
     @JavascriptInterface
     fun get(t: String?): String = if (trusted(t)) NHData.get(ctx) else ""
 
+    /** 保存データの版番号 (対応サイトかアプリ内ページのときだけ。違えば 0)。 */
     @JavascriptInterface
     fun version(): Long = if (host.trustedPageNow) NHData.version else 0L
 
+    /** 保存データを書き、画面へ知らせる。合言葉が違えば何もしない。 */
     @JavascriptInterface
     fun set(json: String, t: String?) {
         if (!trusted(t)) return
@@ -50,8 +53,15 @@ class StoreBridge(host: BridgeHost) : GuardedBridge(host) {
 
     /** 手動の「更新を確認」を押せるまで、あと何ミリ秒か (0 = 押せる。CollectCooldown)。リストのボタンの表示に使う。アプリ内ページだけ */
     @JavascriptInterface
-    fun collectWaitMs(): Long =
-        forApp(0L) { NHData.obj(ctx).let { d -> if (AppSettings.forceManualCheck(NHData.settingsOf(d))) 0L else CollectCooldown.remainingMs(CollectCooldown.lastOf(d), System.currentTimeMillis()) } }
+    fun collectWaitMs(): Long = forApp(0L) {
+        val v = NHData.version // 先に版を読む (読んでいる間に書かれたら、次の呼び出しで読み直す)
+        val b = waitBase?.takeIf { it.version == v }
+            ?: NHData.obj(ctx).let { d -> WaitBase(v, CollectCooldown.lastOf(d), AppSettings.forceManualCheck(NHData.settingsOf(d))) }.also { waitBase = it }
+        if (b.force) 0L else CollectCooldown.remainingMs(b.last, System.currentTimeMillis())
+    }
+    // 待ち時間の元 (前回の確認の時刻・待ちを無視するか)。保存データ全体の解析は数 ms かかり、リストを描くたびに呼ばれるので、版が変わったときだけ読む
+    private class WaitBase(val version: Long, val last: Long, val force: Boolean)
+    @Volatile private var waitBase: WaitBase? = null
 
     /** 更新を確認中か (リスト画面を開いたときに、更新ボタンを回すか決める)。アプリ内ページだけ */
     @JavascriptInterface
@@ -69,10 +79,16 @@ class StoreBridge(host: BridgeHost) : GuardedBridge(host) {
     @JavascriptInterface
     fun bgPlan(): String = forApp("") { BgCheck.plan(ctx) }
 
-    /** 通知の許可を求める (Android 13 以降)。結果は画面の nhPlanChanged() で知らせる。アプリ内ページからだけ受け付ける。 */
+    /**
+     * 通知の許可を求める (Android 13 以降)。結果は画面の nhPlanChanged() で知らせる。アプリ内ページからだけ受け付ける。
+     * 許可はあるのに端末の設定でアプリの通知がオフのとき (12 以下も) は、許可の画面では直せないので、通知の設定の画面を開く
+     */
     @JavascriptInterface
     fun requestNotify() = onUiForApp {
-        if (Build.VERSION.SDK_INT >= 33 && !Notices.allowed(ctx)) host.requestNotifyPermission()
+        when {
+            Build.VERSION.SDK_INT >= 33 && !Notices.permissionGranted(ctx) -> host.requestNotifyPermission()
+            !Notices.allowed(ctx) -> Notices.openSettings(ctx)
+        }
     }
 
     // ---- リストの作品の情報の補い (R18) ----
@@ -111,7 +127,7 @@ class StoreBridge(host: BridgeHost) : GuardedBridge(host) {
      * サイトのページから読まれないよう、アプリ内ページからだけ答える。
      */
     @JavascriptInterface
-    fun githubUser(): String = forApp("") { LoginCookies.githubUser() }
+    fun githubUser(): String = forApp("") { Edition.githubUser() }
 
     /**
      * 各サイトにログインしているか (Cookie の有無で見る。ログイン切れまでは分からない)。{"narou":true,"hameln":false,"kakuyomu":false}。
@@ -151,14 +167,14 @@ class StoreBridge(host: BridgeHost) : GuardedBridge(host) {
 
     /** ページの一時ファイル (キャッシュ) を消す。ログインや保存データは消えない。 */
     @JavascriptInterface
-    fun clearWebCache(): Boolean = forApp(false) { onUi { host.clearWebCache() }; true }
+    fun clearWebCache(): Boolean = forApp(false) { onUiForApp { host.clearWebCache() }; true } // 画面のスレッドでも確かめ直す (別のページへ移る途中で、窓口の扱いがまだ前のページのままのことがある)
 
     /**
      * 保存データ (リスト・設定・履歴・読書位置など) とオフライン保存をすべて消し、初回の画面に戻る。ログイン情報は消さない。
      * アプリ内ページからだけ。
      */
     @JavascriptInterface
-    fun wipeAll(): Boolean = forApp(false) { onUi { host.wipeAll() }; true }
+    fun wipeAll(): Boolean = forApp(false) { onUiForApp { host.wipeAll() }; true } // 画面のスレッドでも確かめ直す (clearWebCache と同じ)
 
     /**
      * バックアップを書き出す。mode = "one" (1 ファイル。files の先頭) / "many" (フォルダを選んで全部)。

@@ -4,10 +4,14 @@ import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
 
 /**
- * JS の窓口 (StoreBridge = NHStore、OfflineBridge = NHOffline) が画面 (MainActivity) に頼む操作。
+ * JS の窓口 (StoreBridge = NHStore、OfflineBridge = NHOffline など) が画面 (MainActivity) に頼む操作。
  * 窓口は JS のスレッドから呼ばれるので、画面に触るものは窓口の側で runOnUiThread してから呼ぶ (「UI」と書いたもの)。
+ * 窓口ごとに必要なものだけを小さな interface に分けてある (PageAccess・JsEmitter・StoreHost・OfflineHost・UpdateHost)。BridgeHost は、MainActivity が実装する全部入り。
  */
-interface BridgeHost {
+interface BridgeHost : StoreHost, OfflineHost
+
+/** 画面と、いま出ているページの状態を読む (どの窓口も使う。GuardedBridge の判定の元)。 */
+interface PageAccess {
     val activity: AppCompatActivity
     /** いま出ているのがアプリ内ページか (どのスレッドからでも読める) */
     val appPageNow: Boolean
@@ -15,24 +19,54 @@ interface BridgeHost {
     val trustedPageNow: Boolean
     /** いま出ているページの URL (どのスレッドからでも読める。信用しないページへ移る間は空) */
     val pageUrlNow: String
-    val collectingNow: Boolean
-    val collectProgressText: String
-    val updater: Updater
-    /** 新しい版の印 (⋮ / 歯車の点) の状態 */
-    val updateNotice: UpdateNotice
-    val launcherIcon: LauncherIcon
-
     /** UI: WebView の今の URL がアプリ内ページか */
     fun onAppPage(): Boolean
-    /** UI: WebView の User-Agent */
-    fun userAgent(): String
+}
+
+/** 画面の状態を読み、アプリ内ページの JS も動かす (ListFill・LogoutFlow が使う)。 */
+interface PageJs : PageAccess, JsEmitter
+
+/** アプリ内ページの JS を実行する・関数を呼ぶ。 */
+interface JsEmitter {
     /** どのスレッドからでも: アプリ内ページの JS を実行する (画面が無い・アプリ内ページでなければ何もしない) */
     fun evalJs(script: String)
     /** どのスレッドからでも: window.<fn>(JSON の文字列) を呼ぶ */
     fun emitJs(fn: String, json: JSONObject)
+}
+
+/** アプリの更新 (UpdateFlow が使う)。 */
+interface UpdateHost : PageJs {
+    val updater: Updater
+    /** 新しい版の印 (⋮ / 歯車の点) の状態 */
+    val updateNotice: UpdateNotice
+    /** UI: WebView の User-Agent */
+    fun userAgent(): String
+    /** UI */
+    fun launchInstaller(apk: java.io.File)
+}
+
+/** オフライン保存の窓口 (OfflineBridge = NHOffline) が頼む操作。 */
+interface OfflineHost : PageAccess {
+    /** 保存の待ち行列が変わったことを知らせる */
+    fun queueChanged()
+    /** どのスレッドからでも: 保存のサービスを始める */
+    fun startSaving()
+    /** UI: 読書画面の上部バーの出し入れ */
+    fun readerBar(hide: Boolean)
+    /** UI: サイトの話ページ (縦書き) の上部バーの出し入れ。保存した作品の読書画面 ([readerBar]) と同じ動き */
+    fun siteReaderBar(hide: Boolean)
+}
+
+/** 保存データ・端末の操作の窓口 (StoreBridge = NHStore)、フォント (FontBridge) が頼む操作。 */
+interface StoreHost : UpdateHost {
+    val collectingNow: Boolean
+    val collectProgressText: String
+    val launcherIcon: LauncherIcon
+    /** NSFW モードが入っているか */
     fun nsfwOn(): Boolean
     /** UI: 更新の確認を始める (手動) */
     fun collectNow()
+    /** 起動時に最初に開く URL */
     fun startUrl(): String
     /** UI */
     fun finishLaterBack(result: String)
@@ -49,17 +83,7 @@ interface BridgeHost {
     /** UI */
     fun startImport()
     /** UI */
-    fun launchInstaller(apk: java.io.File)
-    /** UI */
     fun onDataChanged()
-    fun queueChanged()
-    /** どのスレッドからでも: 保存のサービスを始める */
-    fun startSaving()
-    fun dropOfflineAll(): Boolean
-    /** UI: 読書画面の上部バーの出し入れ */
-    fun readerBar(hide: Boolean)
-    /** UI: サイトの話ページ (縦書き) の上部バーの出し入れ。保存した作品の読書画面 ([readerBar]) と同じ動き */
-    fun siteReaderBar(hide: Boolean)
 }
 
 /**
@@ -68,7 +92,7 @@ interface BridgeHost {
  *  - アプリ内ページだけ (端末の操作・設定・一覧): [forApp] / [onUiForApp]
  *  - 合言葉を持つ、対応サイトかアプリ内ページ (保存データ・オフライン保存の書き込み): [trusted]
  */
-abstract class GuardedBridge(protected val host: BridgeHost) {
+abstract class GuardedBridge<H : PageAccess>(protected val host: H) {
     protected val ctx get() = host.activity
 
     /** 合言葉 (NHData.token) を持つページ本体からで、対応サイトかアプリ内ページのとき */

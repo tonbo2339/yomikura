@@ -1,5 +1,6 @@
 // offline.html: 一覧 (保存した作品)
 // ---- 一覧 ----
+// 保存した作品の一覧を描く (作品の行・保存キューと保存の設定への入り口・すべて削除)
 function library() {
   const d0 = NH.load(); // NSFW モードがオンなら、R18 の作品は一覧に出さない (保存データは消さない)
   const works = NH.off.list().filter((w) => !NH.nsfwHides(d0, w)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
@@ -21,10 +22,11 @@ function library() {
     const list = el('div', 'list');
     works.forEach((w) => {
       const del = iconBtn('del', '削除', () => ask('「' + w.title + '」を削除', '削除', () => { NH.off.remove(w.site, w.id); snack('削除しました'); library(); }, 'この作品の保存データ (' + NH.fmtBytes(w.bytes || 0) + ') を端末から消します。サイトの作品や、リストの記録には影響しません。'));
-      list.appendChild(workRow(w, (w.eps || []).length + (w.total ? ' / ' + w.total : '') + '話', '', [...EXT.rowButtons(w), del]));
+      list.appendChild(workRow(w, (w.epCount ?? (w.eps || []).length) + (w.total ? ' / ' + w.total : '') + ' 話', '', [...EXT.rowButtons(w), del]));
     });
     root.appendChild(list);
   }
+  // 版ごとに足す欄 (無ければ何も出さない)
   const ext = EXT.section();
   if (ext) root.appendChild(ext);
 
@@ -42,6 +44,7 @@ function library() {
   sl.append(el('span', 'text', '保存の設定'), el('span', 'value', settings().offlineWifiOnly ? 'Wi-Fi のみ' : ''));
   sg.appendChild(sl);
   root.appendChild(sg);
+  // 保存した作品があるときだけ、「すべて削除」を出す
   if (works.length) {
     const g2 = el('div', 'group'); g2.style.marginTop = '16px';
     const b = el('button', 'cell danger', 'すべてのオフライン保存を削除…');

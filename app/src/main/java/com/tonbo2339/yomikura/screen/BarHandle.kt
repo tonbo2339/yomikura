@@ -50,6 +50,7 @@ class BarHandle(
 
     /** 目印の種類・置き場所・色・出し入れを、いまの設定とバーの状態に合わせる。 */
     fun update() {
+        // 置き場所 (top / left / right) と、ボタンか棒かを決めてから、大きさと位置を計算する
         val pos = cfg.barPos()
         val kind = if (pos == "top") "line" else cfg.barHidden() // 上のバーは、棒だけ
         val button = kind == "button"
@@ -67,9 +68,11 @@ class BarHandle(
         when (pos) { "left" -> lp.marginStart = gap; "right" -> lp.marginEnd = gap; else -> lp.topMargin = gap }
         if (pos != "top") lp.topMargin = HandleLayout.top(cfg.barButtonPos(), content.height, h)
         view.layoutParams = lp
+        // 色: ボタンは選んだ色、棒は文字色を薄くした色
         val tint = if (button) buttonColor(cfg.barButtonColor()) else (theme.pal.subtext and 0xFFFFFF) or 0xB0000000.toInt()
         val plain = button && cfg.barButtonShape() == "plain" // マークだけ (背景の丸なし)
         view.background = if (plain) null else theme.pill(tint)
+        // ボタンのマークと色 (プレーンのときは、マークに縁取りを重ねる)
         if (button) {
             icon.setImageResource(buttonIconRes(cfg.barButtonIcon(), pos))
             // 丸があるときは、丸の色に白 (灰色だけは、ページの文字色)。マークだけのときは、選んだ色をマークそのものの色にする
@@ -92,6 +95,7 @@ class BarHandle(
             }
         } else halo.visibility = View.GONE
         icon.visibility = if (button) View.VISIBLE else View.GONE
+        // 出し入れは、いまの状態 (shown) で決める。押せるのはボタンだけ
         view.isClickable = button
         view.contentDescription = if (button) "タブバーを出す (ドラッグで位置を動かせます)" else null
         view.setOnTouchListener(if (button) touch(size) else null)
@@ -131,6 +135,7 @@ class BarHandle(
         var startTop = 0
         var dragging = false
         var cancelled = false // 指が増えた・システムに触りを取られた: 押したことにも、動かしたことにもしない
+        // 指の動きで分ける: 押して離せばバーを出し、縦に動かせば位置を保存する
         return View.OnTouchListener { v, ev ->
             val lp = v.layoutParams as FrameLayout.LayoutParams
             when (ev.actionMasked) {

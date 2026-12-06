@@ -1,6 +1,8 @@
 // list.html: 一覧の並べ替え
+// 読む順の ▲▼ ボタンを出すか (設定の flag)
 const arrowsOn = (d) => NH.flag(d, 'listArrows');
-const swipeOn = (d) => NH.flag(d, 'listSwipe'); // 横スワイプで削除 (既定はオン)
+// 横スワイプで削除できるか (設定の flag。既定はオン)
+const swipeOn = (d) => NH.flag(d, 'listSwipe');
 
 // 一覧の並べ替え (表示の順だけ。手動の並び (▲▼ で動かした順) は残す)。手動以外のときは ▲▼ を出さない
 const SORTS = [['manual', '自分で並べた順'], ['updated', '更新が新しい順'], ['unread', '未読が多い順'], ['title', '名前順'], ['site', 'サイト順']];
@@ -11,6 +13,7 @@ const SORT_KEY = {
   site: (x) => NH.siteLabel(x),
 };
 const COLLATOR = new Intl.Collator('ja'); // 名前順・サイト順の文字比較 (比べるたびに localeCompare で照合の設定を作らない)
+// 保存データの並べ替えの種類を返す (知らない値や未設定なら、手動の並び)
 const sortMode = (d) => (SORT_KEY[d.settings && d.settings.listSort] ? d.settings.listSort : 'manual');
 // 同じ値の作品は手動の順のまま (Array.prototype.sort は安定)
 function sortItems(items, mode) {
@@ -22,5 +25,3 @@ function sortItems(items, mode) {
     .sort((a, b) => (typeof a[0] === 'string' ? COLLATOR.compare(a[0], b[0]) : a[0] - b[0]))
     .map((p) => p[1]);
 }
-
-// 読書位置が一番新しい作品 (途中まで、または読み終えた話の次がある作品)。無ければ null

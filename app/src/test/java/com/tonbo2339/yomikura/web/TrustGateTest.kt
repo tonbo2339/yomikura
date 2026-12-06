@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// TrustGate: 読み込むページの URL から、信用してよいか・どの画面か・部品を注入してよいかを判定する処理を検査する
 class TrustGateTest {
     @Test fun アプリ内ページは信用する() {
         val p = TrustGate.classify("https://yomikura.local/list.html")

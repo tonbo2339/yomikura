@@ -9,11 +9,14 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.util.TimeZone
 
+// DevLogStore: 診断ログのファイルへの追記・回転・掃除・前の形からの移行を検査する
 class DevLogStoreTest {
     @get:Rule val tmp = TemporaryFolder()
     private val utc = TimeZone.getTimeZone("UTC")
+    // テスト用: 指定の時刻の、net 種類の 1 行を作る
     private fun at(ms: Long, msg: String) = DevLogFormat.format(ms, "net", 'I', msg, "", utc)
 
+    // 上限を超えたら、いまのファイルを OLD に回し、いちばん古い分は捨てる
     @Test
     fun appendRotatesToOldWhenTooBig() {
         val dir = tmp.root
@@ -25,6 +28,7 @@ class DevLogStoreTest {
         assertEquals(listOf("second line", "third line"), DevLogStore.lines(dir))
     }
 
+    // 上限より小さいうちは、回さずに同じファイルへ追記する
     @Test
     fun appendDoesNotRotateWhileSmall() {
         val dir = tmp.root
@@ -33,6 +37,7 @@ class DevLogStoreTest {
         assertFalse(File(dir, DevLogStore.OLD).exists())
     }
 
+    // ファイルのサイズを数え、消すと空になる
     @Test
     fun sizeAndClear() {
         val dir = tmp.root
@@ -43,6 +48,7 @@ class DevLogStoreTest {
         assertTrue(DevLogStore.lines(dir).isEmpty())
     }
 
+    // 古い行を消すときだけファイルを書き直し、消す行が無ければ触らない
     @Test
     fun dropOlderThanRewritesOnlyWhatChanges() {
         val dir = tmp.root
@@ -59,6 +65,7 @@ class DevLogStoreTest {
         assertTrue(DevLogStore.lines(dir).isEmpty())
     }
 
+    // 前の形のログを 1 つにまとめ (古い分を先頭に)、元のファイルを消す。2 回目は何もしない
     @Test
     fun migrateLegacyPutsOldRecordFirstAndRemovesTheOriginals() {
         val dir = tmp.root

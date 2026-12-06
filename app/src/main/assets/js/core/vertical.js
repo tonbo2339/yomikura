@@ -7,18 +7,21 @@ window.NH.define('vertical', function (NH) {
   // その class の見た目 (text-combine-upright・text-orientation) は、使う側の CSS が決める (縦書きの箱の中だけに掛けるため)
   NH.uprightRuns = function (root) {
     const re = /[0-9]+(?:[,.][0-9]+)*|[A-Za-z]+/g;
+    // テキストの節点のうち、数字・英字を含み、ルビ・スクリプトなどの中でない物を集める
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const nodes = [];
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       if (!n.parentElement.closest('rt,rp,script,style') && re.test(n.nodeValue)) nodes.push(n);
       re.lastIndex = 0;
     }
+    // 集めた節点を、数字・英字だけ span に置き換える
     nodes.forEach((n) => {
       const text = n.nodeValue;
       const frag = document.createDocumentFragment();
       let last = 0;
       text.replace(re, (m, at) => {
         const digits = /^[0-9]/.test(m), len = digits ? m.replace(/[^0-9]/g, '').length : m.length;
+        // 字数で決める: 1 マスにまとめる (tcy)、立てる (upr)、そのまま (空)
         const cls = len <= 2 ? 'tcy' : digits || len <= 4 ? 'upr' : '';
         if (!cls) return m;
         if (at > last) frag.append(text.slice(last, at));

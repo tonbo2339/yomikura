@@ -35,6 +35,7 @@
 </main>
 <!--#scripts core-->
 <script src="app.js"></script>
+<script src="accent.js"></script>
 <script>
 // 使い方のスライド。初めて起動したとき (ようこそ画面のあと) と、設定の「使い方」から開く。
 // スキップ・最後まで進む、のどちらでも「見た」ことにして (settings.tutorialDone)、元の画面 (最初は起動ページ、設定から開いたときは設定) へ戻る。
@@ -53,10 +54,10 @@ TUTORIAL_SLIDES.forEach((s, i) => {
     slide.appendChild(seg);
   }
   if (s.guide) { // 体験型のガイド (guide.js・guide-bar.js) を始める。始めないときは、下の「はじめる」「閉じる」で、そのまま終える
-    const go = el('button', 'btn primary', 'やってみる');
-    go.style.marginTop = '24px';
-    go.onclick = () => { NH.update((d) => NH.guideStart(d)); finish(true); };
-    slide.appendChild(go);
+    const tryBtn = el('button', 'btn primary', 'やってみる'); // 名前を go にしない (下の go = スライドを送る関数と紛れる)
+    tryBtn.style.marginTop = '24px';
+    tryBtn.onclick = () => { NH.update((d) => NH.guideStart(d)); finish(true); };
+    slide.appendChild(tryBtn);
   }
   track.appendChild(slide);
   dots.appendChild(el('i'));

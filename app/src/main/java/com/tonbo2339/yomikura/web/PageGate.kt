@@ -46,6 +46,17 @@ class PageGate {
         if (!closedForNavigation) this.url = url.orEmpty()
     }
 
+    /**
+     * アプリ内ページから対応サイトへ移るとき (読み込みの前。NovelClient.shouldInterceptRequest)。移動先の扱い (対応サイト = 保存データは使える・アプリ内ページだけの窓口は使えない) に先に下げる。
+     * onPageStarted は画面のスレッドに遅れて届くので、それまでの間に新しいページの JS が、アプリ内ページの扱いで窓口を使えないようにする。
+     * 前のページの遅れて届いた onPageFinished で戻さないよう、closedForNavigation も立てる (開け直しは onPageStarted の set)
+     */
+    fun leaveApp(url: String?) {
+        page = TrustGate.classify(url).takeUnless { it.app } ?: TrustGate.Page.NONE
+        this.url = url.orEmpty()
+        closedForNavigation = true
+    }
+
     /** 窓口を閉じる (信用しないページへ移るとき)。 */
     fun close() {
         page = TrustGate.Page.NONE

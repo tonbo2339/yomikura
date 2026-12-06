@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// テストが読む assets/js の場所 (このファイルから見た相対)。
 export const JS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../main/assets/js');
+// scripts.json は 1 回だけ読んで、以降は使い回す。
 const manifest = JSON.parse(fs.readFileSync(path.join(JS_DIR, 'scripts.json'), 'utf8'));
 
 /** assets/js からの相対パス → 絶対パス */

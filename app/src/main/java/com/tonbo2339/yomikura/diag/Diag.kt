@@ -13,6 +13,7 @@ object Diag {
     private val buf = DiagBuffer()
     @Volatile private var file: File? = null
 
+    /** 初期化 (画面・裏のジョブ・保存のサービスが始まるとき)。前回の記録を読み込み、クラッシュの記録を仕込む */
     fun init(ctx: Context) {
         DevLog.init(ctx)
         installCrashRecorder()
@@ -36,16 +37,19 @@ object Diag {
         }
     }
 
+    /** 警告を記録する (Logcat にも出す) */
     fun w(tag: String, msg: String, tr: Throwable? = null) {
         if (tr == null) Log.w(tag, msg) else Log.w(tag, msg, tr)
         record('W', tag, msg, tr)
     }
 
+    /** エラーを記録する (Logcat にも出す) */
     fun e(tag: String, msg: String, tr: Throwable? = null) {
         if (tr == null) Log.e(tag, msg) else Log.e(tag, msg, tr)
         record('E', tag, msg, tr)
     }
 
+    /** 直近の記録に足し、診断情報のファイルを書き直す (開発用ログにも残す)。書くときは一時ファイルを経由する */
     @Synchronized
     private fun record(level: Char, tag: String, msg: String, tr: Throwable?) {
         val text = if (tr == null) msg else "$msg (${tr.javaClass.simpleName}: ${tr.message ?: ""})"
@@ -64,6 +68,7 @@ object Diag {
     /** 古い順 */
     fun entries(): List<DiagBuffer.Entry> = buf.entries()
 
+    /** 記録を消す (メモリと、ファイル) */
     fun clear() {
         buf.clear()
         file?.let { runCatching { it.delete() } }

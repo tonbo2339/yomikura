@@ -5,9 +5,10 @@
   <div class="hint" id="collectSiteHint"><ul>
     <li>ブックマーク・しおり・フォローの未読を取り込む</li>
     <li>ログイン中のサイトだけ選べる</li>
+    <li>「裏での確認と通知」と、オフライン保存の「新しい話を自動で保存する」も、ここで選んだサイトが対象</li>
   </ul></div>
-  <div class="hint" id="needLogin" hidden>ログイン中のサイトがありません。先にログインしてください (設定 → サイト → ログイン)。</div>
-  <div class="hint" id="collectNone" hidden>確認するサイトを選ぶまで、リストの更新ボタンと「更新」タブは出ません。</div>
+  <div class="hint" id="needLogin" hidden>確認するサイトにログインしていません。先にログインしてください (設定 → サイト → ログイン)。</div>
+  <div class="hint" id="collectNone" hidden>確認するサイトを選ぶまで、リストの更新ボタンと「更新」タブは表示されません。</div>
   <div id="autoBody">
   <div class="group" style="margin-top:16px">
     <label class="cell"><span class="text">起動時に自動で確認</span><input type="checkbox" class="switch" id="autoCheck" data-setting="autoCheck"></label>
@@ -15,7 +16,10 @@
   <div id="autoHoursBox">
     <div class="section-label">前回の確認から、この時間以上あいたとき</div>
     <div class="group" id="autoHoursList"></div>
-    <div class="hint">確認画面が出たサイトは、しばらく確認を休みます。</div>
+    <div class="hint"><ul>
+      <li>前回の確認には、手動や裏での確認も含む</li>
+      <li>確認画面やアクセス制限が出たサイトは、1 時間ほど確認を休む</li>
+    </ul></div>
   </div>
   <div class="section-label">なろうのブックマーク</div>
   <div class="group" id="catsNarou"></div>
@@ -24,7 +28,7 @@
     <div class="group" id="catsNarou18"></div>
   </div>
   <div class="hint"><ul>
-    <li>確認するカテゴリを 1 つ以上選ぶ</li>
+    <li>確認するカテゴリを 1 つ以上選ぶ (最初は 1 つ目のカテゴリだけ)</li>
     <li>名前と件数は、一度確認すると表示される</li>
   </ul></div>
   </div>

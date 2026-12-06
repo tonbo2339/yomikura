@@ -9,6 +9,7 @@ import java.net.HttpURLConnection
  * 種類: `native` = アプリ自身の通信 (HttpURLConnection)、`web:<場所>` = WebView の移動・HTTP エラー。
  */
 object NetLog {
+    /** 通信の 1 件を、分類 net の開発用ログに残す */
     private fun log(kind: String, method: String, code: Int?, url: String, fields: String) =
         DevLog.event(DevLog.Category.NET, "$kind $method ${code ?: "-"} $url", fields)
 

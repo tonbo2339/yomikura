@@ -15,6 +15,7 @@ window.NH_UI_WORK = function (ctx) {
     const it = NH.findItem(d0, w) || histOf(d0);
     // 読めたが全話数が分からなかったとき (作品情報に無い作品) も totalTry を残して、1 日は読み直さない。止められて休止中のサイトにも取りに行かない
     if (!it || NH.isResting(d0, adapter.id, true) || (it.totalAt && Date.now() - it.totalAt < DAY) || (it.totalTry && Date.now() - it.totalTry < DAY)) return;
+    // 作品情報をサイトから読む (失敗時の扱いは下の catch)
     let info = null;
     try {
       info = await adapter.workInfo(w);
@@ -25,6 +26,7 @@ window.NH_UI_WORK = function (ctx) {
       else if (/^http 4/.test(msg)) NH.update((d) => triedAt(d, Date.now()));
       return;
     }
+    // 読めた結果を、リストと履歴の両方に書く (読み直しの印 totalTry / totalAt も付ける)
     const total = info && info.total;
     NH.update((d) => {
       const x = NH.findItem(d, w);
@@ -36,7 +38,7 @@ window.NH_UI_WORK = function (ctx) {
       if (h && info.status) h.status = info.status; // 履歴にも連載状態 (連載中・完結・短編) を覚える。連載中 → 完結の変わりも拾う
       if (h && info.r18 !== undefined) h.r18 = !!info.r18; // NSFW モードで履歴から隠すため、履歴にも覚える
       if (!x) return;
-      x.r18 = !!info.r18; // R-18 のタグがあるか (NSFW モードで隠す)。未確認の作品は undefined のまま
+      if (info.r18 !== undefined) x.r18 = !!info.r18; // R-18 のタグがあるか (NSFW モードで隠す)。調べないサイト (なろう・カクヨム) と未確認の作品は undefined のまま
       if (info.status) x.status = info.status; // 作品情報が正。連載中 → 完結の変わりも拾う
       if (info.sub) x.sub = info.sub;
     });
@@ -45,6 +47,7 @@ window.NH_UI_WORK = function (ctx) {
 
   // ---- 公式の閲覧履歴ページ: 開いたときだけ読み取り、アプリの履歴と突き合わせる ----
   if (adapter.isHistoryPage && adapter.isHistoryPage(location) && NH.historyOn(NH.load())) {
+    // 履歴のページの作品を読み取る (1 件も無ければ何もしない)
     const items = adapter.parseHistory(document);
     if (items.length) {
       const added = NH.importSiteHistory(adapter.id, items);
@@ -61,7 +64,8 @@ window.NH_UI_WORK = function (ctx) {
           u.anchor.insertAdjacentElement('afterend', mk('div', 'nh-hist', label));
         }
       });
-      const bn = mk('button', 'nh-banner', '閲覧履歴をアプリと照合しました' + (added ? ' (新しく ' + added + ' 件)' : '') + ' ・ アプリの履歴を開く');
+      // 照合したことを 8 秒だけ出すお知らせ (押すとアプリの履歴へ)
+      const bn = mk('button', 'nh-banner', '閲覧履歴をアプリと照合しました' + (added ? ' (新規 ' + added + ' 件)' : '') + ' ・ アプリの履歴を開く');
       bn.addEventListener('click', () => (location.href = NH.HISTORY_URL));
       (document.body || document.documentElement).appendChild(bn);
       setTimeout(() => bn.remove(), 8000);

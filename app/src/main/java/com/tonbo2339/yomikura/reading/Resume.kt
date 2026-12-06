@@ -10,6 +10,7 @@ import org.json.JSONObject
  * - 読書位置が無ければ、履歴の url。https でなければ (壊れた記録) null
  */
 object Resume {
+    /** 「続きから読む」の行き先 URL。無ければ null。nsfw のときは R18 の作品を飛ばす */
     fun latestUrl(d: JSONObject, nsfw: Boolean): String? {
         val h = d.optJSONArray("history") ?: return null
         var best: JSONObject? = null
@@ -27,6 +28,7 @@ object Resume {
         return listOf(next, read, last).firstOrNull { it.startsWith("https://") }
     }
 
+    /** 作品が R18 か (サイトが narou18 か、r18 の印か、読みたいリストで R18 の印が付いているか) */
     private fun isR18(e: JSONObject, d: JSONObject): Boolean {
         if (e.optString("site") == "narou18" || e.optBoolean("r18")) return true
         val key = e.optString("key")

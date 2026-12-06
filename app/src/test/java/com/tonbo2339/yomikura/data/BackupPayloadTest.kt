@@ -5,7 +5,9 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+// BackupPayload: バックアップの中身 (書き出しの形・履歴) と、入れないものを検査する
 class BackupPayloadTest {
+    // テスト用: 保存データの見本 (リスト・読み進み・履歴を含む)
     private val data = JSONObject("""{
         "readLater": [{"key": "narou:n1"}],
         "progress": {"narou:n1": {"y": 0.5}},
@@ -20,6 +22,7 @@ class BackupPayloadTest {
         ]
     }""")
 
+    // 書き出しの形 (app・format・parts) と、無い項目の扱いを検査する
     @Test
     fun snapshotsHaveTheExportShape() {
         val s = JSONObject(BackupPayload.snapshot(data, "settings", "any-app", "9.9", 0))
@@ -39,6 +42,7 @@ class BackupPayloadTest {
         assertEquals(0, JSONObject(BackupPayload.snapshot(JSONObject(), "data", "x", "", 0)).getJSONObject("parts").getJSONArray("list").length())
     }
 
+    // 履歴は指定の時刻より新しいものを古い順に出し、送った分と公式のみを除く。読んだ位置は入れない
     @Test
     fun historyIsNewerThanSinceInOrderWithoutPositions() {
         val h: JSONArray = BackupPayload.history(data, 100)

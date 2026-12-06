@@ -7,8 +7,10 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
+// 確かめる対象の JS (site/login-totp.js) の中身。
 const SRC = fs.readFileSync(fileURLToPath(new URL('../../main/assets/js/site/login-totp.js', import.meta.url)), 'utf8');
 
+// linkedom を候補の場所から探して読み込む。見つからなければ null。
 function findLinkedom() {
   const bases = [process.env.NH_TEST_DEPS, fileURLToPath(new URL('../../../../', import.meta.url)), process.cwd()].filter(Boolean);
   for (const b of bases) {
@@ -16,12 +18,14 @@ function findLinkedom() {
   }
   return null;
 }
+// linkedom が無ければ、このテストは飛ばす (終了コードは 0)。
 const linkedom = findLinkedom();
 if (!linkedom) {
   console.log('skip login-totp.test.mjs: linkedom が見つかりません (npm i --no-save linkedom)');
   process.exit(0);
 }
 
+// 仮のログイン (authtoken) と、選択画面・コード入力画面の見本 HTML。
 const TOKEN = 'AbCdEfGhIjK';
 const CHOOSER = `https://syosetu.com/user2stepauth/input/authtoken/${TOKEN}/`;
 const INPUT = `https://syosetu.com/user2stepauth/totpinput/authtoken/${TOKEN}/`;
@@ -35,15 +39,19 @@ const SECRET_HTML = '<main><div class="p-codecopy"><div class="p-codecopy__code"
 // 窓口 (NHTotp) は、合言葉 (ここでは TK) を添えた呼び出しにだけ答える (Kotlin の TotpBridge と同じ)。storageThrows = sessionStorage が使えない画面
 function open({ href, html, has = true, code = '123456', nowSec = 1000 * 30 + 10, session = new Map(), noBridge = false, storageThrows = false, typed = '' }) {
   const u = new URL(href);
+  // HTML を解析して、ページの document を作る。
   const { document, window } = linkedom.parseHTML(html);
   Object.defineProperty(window.HTMLInputElement.prototype, 'form', { get() { return this.closest('form'); }, configurable: true });
+  // 結果の記録先 (移動・タイマー・保存・送信回数)。
   const out = { navigated: [], timers: [], saved: [], clicks: 0, session };
   const TOKEN_OK = 'TK';
+  // 窓口の仮の物。合言葉 TOKEN_OK が一致するときだけ答える。
   const bridge = {
     has: (t) => t === TOKEN_OK && has,
     code: (t) => (t === TOKEN_OK ? code : ''),
     save: (k, t) => { if (t !== TOKEN_OK) return false; out.saved.push(k); return true; },
   };
+  // スクリプトの大域 (location・sessionStorage・setTimeout・Date) の仮の物。
   const ctx = {
     document, window: null, location: {
       hostname: u.hostname, pathname: u.pathname,
@@ -55,20 +63,26 @@ function open({ href, html, has = true, code = '123456', nowSec = 1000 * 30 + 10
     setTimeout: (fn, ms) => { out.timers.push({ fn, ms }); return out.timers.length; },
     Date: Object.assign(function () {}, { now: () => nowSec * 1000 }),
   };
+  // window を自分自身にして、ページと同じ大域の形にする。
   ctx.window = ctx;
   ctx.NH = { define: (name, fn) => fn(ctx.NH, TOKEN_OK) }; // 合言葉は NH.define の第 2 引数で渡る (core/base.js)
+  // 窓口を置くのは noBridge でないときだけ (窓口の無い画面の確認用)。
   if (!noBridge) ctx.NHTotp = bridge;
+  // 送信ボタンの押下を数える (自動送信されたかの確認用)。
   document.querySelectorAll('input[type="submit"]').forEach((b) => b.addEventListener('click', () => { out.clicks++; }));
   out.document = document;
   out.input = document.querySelector('input[name="totp_code"]');
   if (out.input && typed) out.input.value = typed;
+  // 対象の JS を、仮の大域の中で動かす。
   vm.runInContext(SRC, vm.createContext(ctx));
   return out;
 }
 
+// テストの一覧 (名前と関数の組)。末尾でまとめて実行する。
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
+// 認証の選択画面。1 回のログインにつき 1 回だけ進み、戻ってきても進まないか。
 test('「認証」: 登録済みなら認証アプリへ進み、同じログインの 2 回目 (戻るで来たとき) は進まない', () => {
   const first = open({ href: CHOOSER, html: CHOOSER_HTML });
   assert.deepEqual(first.navigated, [`https://syosetu.com/user2stepauth/totpinput/authtoken/${TOKEN}/`]);
@@ -104,9 +118,10 @@ test('コード入力: コードを入れて 1 回だけ送信し、2 回目 (�
   const second = open({ href: INPUT, html: INPUT_HTML, session: first.session });
   assert.equal(second.timers.length, 0);
   assert.equal(second.input.value, '');
-  assert.match(second.document.querySelector('main').textContent, /手で入れて/);
+  assert.match(second.document.querySelector('main').textContent, /手動で入力して/);
 });
 
+// 残り時間が少ないときは、古いコードで送らないよう次のコードが出るまで待つ。
 test('コード入力: コードが切り替わる直前 (残り 5 秒未満) は、次のコードまで待ってから送る', () => {
   const r = open({ href: INPUT, html: INPUT_HTML, nowSec: 1000 * 30 + 27 }); // 残り 3 秒
   assert.equal(r.timers.length, 1);
@@ -147,6 +162,7 @@ test('sessionStorage が使えない画面では、自動では進まず、偽�
   assert.doesNotMatch(input.document.querySelector('main').textContent, /通りませんでした/);
 });
 
+// セットアップキーの画面の登録ボタン。キーの前後の空白を除いて窓口へ渡すか。
 test('セットアップキーの画面: 登録ボタンが出て、押すとキー (前後の空白なし) を窓口へ渡す', () => {
   const r = open({ href: SECRET, html: SECRET_HTML });
   const btn = r.document.querySelector('button');
@@ -159,6 +175,7 @@ test('なろう以外のサイトでは、何もしない', () => {
   assert.deepEqual(open({ href: 'https://kakuyomu.jp/user2stepauth/input/authtoken/x/', html: CHOOSER_HTML }).navigated, []);
 });
 
+// 結果の集計。失敗は名前と理由を表示し、終了コードを 1 にする。
 let failed = 0;
 for (const [name, fn] of tests) {
   try { fn(); console.log('ok  ', name); } catch (e) { failed++; console.log('FAIL', name, '\n    ', e.message); }

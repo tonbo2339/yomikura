@@ -17,8 +17,10 @@ class LauncherIcon(private val ctx: Context) {
     // 別名のクラス名は、マニフェストの名前空間 (MainActivity と同じパッケージ) から作る。debug 版はパッケージ名に .debug が付くので、アプリの packageName は名前空間に使えない。
     // 注意: この LauncherIcon 自身のパッケージは使わない。リリース版は R8 でクラスのパッケージ名が変わる (s0 など) ため、存在しない別名を探して例外になる。
     // MainActivity はマニフェストが指すので、R8 でも名前が変わらない。
+    /** キー (ICONS のキー) から、マニフェストの activity-alias の ComponentName を作る */
     private fun component(key: String) = ComponentName(ctx.packageName, "$ALIAS_PACKAGE.${ICONS.getValue(key)}")
 
+    /** その別名が有効か。読めなかったときは無効として扱う */
     private fun isEnabled(key: String): Boolean =
         try {
             ctx.packageManager.getComponentEnabledSetting(component(key)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED

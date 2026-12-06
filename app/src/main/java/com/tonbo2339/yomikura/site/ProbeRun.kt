@@ -21,11 +21,13 @@ object ProbeRun {
         finished: (List<String>) -> Unit,
     ) {
         val main = MainThread.handler
-        val probe = try { PageProbe(ctx, stopHosts) } catch (e: Exception) { Diag.w(TAG, "failed", e); finished(ids); return }
+        val probe = PageProbe(ctx, stopHosts) // WebView は最初の load の中で作る (作れなかったときは、下の try が受ける)
+        /** 後始末 (WebView を片付け) をして、from 以降の開けなかった分を finished へ渡す */
         fun end(from: Int) {
             main.post { probe.destroy() } // WebView 自身のコールバックの中で壊さないよう、あとで
             finished(ids.subList(from.coerceAtMost(ids.size), ids.size))
         }
+        /** i 番目の作品を開く (1 件目以外は間隔をあける)。結果で次へ進むか、ここでやめるかを決める。 */
         fun step(i: Int) {
             if (i >= ids.size) return end(ids.size)
             main.postDelayed({

@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { runGroup, readJs } from './scripts.mjs';
 
+// linkedom を候補の場所から探して読み込む。見つからなければ null。
 function findLinkedom() {
   const bases = [process.env.NH_TEST_DEPS, fileURLToPath(new URL('../../../../', import.meta.url)), process.cwd()].filter(Boolean);
   for (const b of bases) {
@@ -13,12 +14,14 @@ function findLinkedom() {
   }
   return null;
 }
+// linkedom が無ければ、このテストは飛ばす (終了コードは 0)。
 const linkedom = findLinkedom();
 if (!linkedom) {
   console.log('skip ui-next.test.mjs: linkedom が見つかりません (npm i --no-save linkedom)');
   process.exit(0);
 }
 
+// NHStore の代わり (版付きの置き場)。initial を最初の中身にする。
 function makeStore(initial) {
   const s = { raw: JSON.stringify(initial), v: 0 };
   s.api = {
@@ -28,30 +31,39 @@ function makeStore(initial) {
   return s;
 }
 
+// 読みかけの作品 1 件の仮の値 (リストの 1 項目)。extra で一部を上書きできる。
 const item = (n, extra = {}) => ({ key: 'narou:n' + n, site: 'narou', id: 'n' + n, title: 'T' + n, url: 'https://ncode.syosetu.com/n' + n + '/', done: false, kind: 'update', ...extra });
 
 // 最終話 (次の話が無い) を開いた状態で、カードを作る。next = リストの次の作品 (n2)
 function setup(data) {
+  // 話ページの見本 (終わりのカードを置く場所つき) を作る。
   const { document, window } = linkedom.parseHTML('<html><body><div id="end"></div></body></html>');
+  // リスト (readLater) の初期状態を作る。data の項目で上書きできる。
   const store = makeStore(Object.assign({ readLater: [item(1), item(2)] }, data));
   const href = 'https://ncode.syosetu.com/n1/5/';
+  // ページの大域 (NHStore・location・document など) の仮の物。
   const ctx = {
     __nhT: 'tok', NHStore: store.api, localStorage: { getItem: () => null, setItem: () => {} },
     location: { href, hostname: 'ncode.syosetu.com', pathname: '/n1/5/', search: '', hash: '', origin: 'https://ncode.syosetu.com' },
     document, setTimeout, clearTimeout, URL, console,
     MutationObserver: class { observe() {} },
   };
+  // window を自分自身にして、ページと同じ大域の形にする。
   ctx.window = ctx;
   vm.createContext(ctx);
+  // core (共通部品) を読んでから、ui-next.js を読み込む。
   runGroup(vm, ctx, 'core');
   vm.runInContext(readJs('ui/ui-next.js'), ctx, { filename: 'ui/ui-next.js' });
   const NH = ctx.NH;
+  // 作品の情報を返すアダプターの仮の物 (次の話は無い。終わりのカードの置き場を返す)。
   const adapter = { id: 'narou', nextUrl: () => null, workTitle: () => '作品 1', pageStatus: () => 'ongoing', endCardAfter: () => document.getElementById('end') };
   ctx.NH_UI_NEXT({ adapter, mk: NH.el, cur: { site: 'narou', id: 'n1', episode: 5 } });
+  // クリックを発生させる。押したときの動きを、テストが確かめる。
   const click = (el) => el.dispatchEvent(new window.Event('click', { bubbles: true, cancelable: true }));
   return { document, ctx, click, data: () => JSON.parse(store.raw) };
 }
 
+// テストの一覧 (名前と関数の組)。末尾でまとめて実行する。
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
@@ -145,6 +157,7 @@ test('「次の小説へ」: 作品をリストから外す前に、読書位置
   assert.equal(ctx.__nhNoPosWrite, true); // このあとの書き込みは止める
 });
 
+// 結果の集計。失敗は名前と理由を表示し、終了コードを 1 にする。
 let failed = 0;
 for (const [name, fn] of tests) {
   try { fn(); console.log('ok  ', name); } catch (e) { failed++; console.log('FAIL', name, '\n    ', e.message); }

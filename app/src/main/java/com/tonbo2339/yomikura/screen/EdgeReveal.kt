@@ -5,7 +5,7 @@ import android.view.MotionEvent
 /**
  * 隠したバーを、置いてある端から内側へ「しゅっ」とスワイプして出す動きを見つける。触りの知らせを見るだけで、ページへの操作は横取りしない。
  * 端 = 上のバーなら上の余白 (状態バー) のすぐ下、左右のバーなら画面の左右の端。左右の端は OS の「戻る」ジェスチャーと重なるので、
- * MainActivity が root の systemGestureExclusionRects で、端の中ほどを戻るジェスチャーから外している。
+ * BarController (updateGestureExclusion) が root の systemGestureExclusionRects で、端の中ほどを戻るジェスチャーから外している。
  */
 class EdgeReveal(private val dp: Float, private val onReveal: () -> Unit) {
     private var startX = 0f

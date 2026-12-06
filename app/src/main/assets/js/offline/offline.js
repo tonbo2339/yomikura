@@ -13,6 +13,8 @@
 
   // なろうの話の番号は「目次の何番目か」なので、途中の話の削除・挿入でずれる。番号が同じでも題名が変わっていたら、別の話として取り直す
   const byPosition = (adapter) => /^narou/.test(adapter.id);
+  // 目次から消えた話を並びから外す上限 (これより多く外れるのは、目次を読み損ねたとみなす)
+  const STALE_MAX = 3;
 
   // 目次のリンクから話の一覧を作る (作品の話ページへのリンクだけを、出てきた順に)。アダプターが listEpisodes を持っていればそちら
   NH.linkEpisodes = function (adapter, w, doc) {
@@ -35,6 +37,7 @@
   // 保存の計画: 話の一覧 (eps) から、保存済みの話を除いた「これから保存する話」を求める。
   // total は作品の全話数 (目次の全部)。キューからは選んだ話だけが来るので、そのときは total を別に渡す
   NH.offlinePlanFrom = function (adapter, w, eps, title, total, images) {
+    // 保存済みの作品の情報 (あれば。話の一覧と保存日時に使う)
     const meta = NH.off.meta(adapter.id, w.id);
     const saved = new Map(((meta && meta.eps) || []).map((e) => [e.ep, e]));
     return {
@@ -44,9 +47,10 @@
       total: total || eps.length,
       images: images !== false, // 挿絵も保存する (既定)
       saved,
+      // これから保存する話 (保存していない話・挿絵を取り損ねた話 (挿絵も保存するとき)。なろうは、題名が変わった話も取り直す)
       todo: eps.filter((e) => {
         const s = saved.get(e.ep);
-        return !s || (byPosition(adapter) && e.title && s.title && s.title !== e.title);
+        return !s || (images !== false && s.imgMissing > 0 && s.imgMissing < 3) || (byPosition(adapter) && e.title && s.title && s.title !== e.title);
       }),
       meta,
       dirty: false, // 今回の実行で話を保存したか (保存していなければ、更新日時を変えない)
@@ -67,15 +71,18 @@
   // 本文と同じサイトにある挿絵は、ページの中で fetch して取る (WebView の通信なので、Cloudflare に止められない。アプリ自身の通信は 403 になる)。
   // ほかのサイトにある挿絵は、ページからは CORS で読めないので、アプリが取る
   const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // OfflineStore.MAX_IMAGE_BYTES と同じ
+  // Blob を base64 の文字列にする (大きいので、分けて文字列にする)
   const toBase64 = async (blob) => {
     const buf = new Uint8Array(await blob.arrayBuffer());
     let s = '';
     for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
     return btoa(s);
   };
+  // 挿絵を、このページの通信で取って保存する (本文と同じサイトの挿絵)
   async function fetchImageHere(site, id, url) {
     let res;
     try { res = await fetch(url, { credentials: 'include' }); } catch (x) { return null; }
+    // 確認画面・アクセス制限なら、話と同じく止める (呼び出し側で休止にする)
     if ([403, 429, 503].includes(res.status)) throw new Error(NH.CHALLENGE);
     if (!res.ok) return null;
     const blob = await res.blob();
@@ -83,6 +90,7 @@
     const got = NH.off.saveImageData(site, id, url, await toBase64(blob));
     return got.name ? got : null;
   }
+  // 挿絵の取り方を振り分ける (同じサイトはページから、別のサイトはアプリが取る)
   async function fetchImage(site, id, url) {
     if (new URL(url).origin === location.origin) return fetchImageHere(site, id, url);
     const got = await NH.off.saveImage(site, id, url, location.href);
@@ -101,6 +109,7 @@
       ...b.querySelectorAll('img'),
       ...(adapter.imageLinkSel ? [...b.querySelectorAll(adapter.imageLinkSel)].filter((a) => !a.querySelector('img')) : []),
     ]);
+    // 挿絵の数と容量 (保存できたものだけ数える)
     let imgBytes = 0, saved = 0;
     if (want) {
       const seen = new Map(); // 同じ話の中で同じ挿絵は 1 回だけ取る
@@ -122,9 +131,12 @@
         if (!counted.has(url)) { counted.add(url); imgBytes += got.bytes; saved++; }
       }
     }
-    const html = NH.cleanBody(doc, adapter);
+    // 本文を安全な HTML にする (本文が無ければ失敗にする)。挿絵だけの話で、挿絵を保存しない (設定でオフ・取れなかった) ときは、空にならないよう、その旨の 1 行にする
+    // (保存しない <img> は cleanNode が落とすので、そのままだと「本文が見つかりません」になり、続けて 3 話あると作品ごと止まっていた)
+    const html = NH.cleanBody(doc, adapter) || (imgs.length ? '<p>(挿絵だけの話です。挿絵は保存されていません)</p>' : '');
     if (!html) throw new Error('本文が見つかりません');
     e.rec = { ep: e.ep, title: e.title, url: e.url, html, at: Date.now(), withImages: want, imgCount: imgs.length, imgSaved: saved };
+    // 容量の見積もり: 本文 (JSON) の大きさと、保存した挿絵のバイト数
     e.bytes = new Blob([JSON.stringify(e.rec)]).size + imgBytes;
     return e.rec;
   };
@@ -132,7 +144,10 @@
   // 取り込んだ 1 話を端末に保存する
   NH.offlineStore = function (adapter, w, plan, e) {
     if (!NH.off.putEpisode(adapter.id, w.id, e.ep, e.rec)) throw new Error('保存できません');
-    plan.saved.set(e.ep, { ep: e.ep, title: e.title, url: e.url });
+    // imgMissing = 挿絵を保存する設定なのに、取れなかった挿絵がある回数 (次の保存で取り直す。3 回までで諦める = 消えた挿絵を毎回取りに行かない。offlinePlanFrom の todo)
+    const missing = e.rec.withImages && e.rec.imgSaved < e.rec.imgCount;
+    const tries = missing ? ((plan.saved.get(e.ep) || {}).imgMissing || 0) + 1 : 0;
+    plan.saved.set(e.ep, { ep: e.ep, title: e.title, url: e.url, ...(tries ? { imgMissing: tries } : {}) });
     plan.dirty = true;
     delete e.rec; // 保存したぶんはメモリから手放す
   };
@@ -162,7 +177,9 @@
         st.failedTotal++;
         if (++st.fails >= 3) break; // 続けて失敗するなら、ログイン切れなどなのでやめる
       }
+      // 1 話ぶんの進みを知らせる (画面・通知の表示に使う)
       if (hooks.onEpisode) hooks.onEpisode(e, st);
+      // 通信した話のあとは間をあける (サイトに続けてアクセスしない)
       if (net && i < chosen.length - 1 && !stopped()) await NH.pause();
     }
     NH.offlineCommit(adapter, w, plan);
@@ -180,10 +197,18 @@
     } else {
       order = plan.eps.filter((e) => plan.saved.has(e.ep)).map((e) => plan.saved.get(e.ep));
       const known = new Set(order.map((e) => e.ep));
-      plan.saved.forEach((e) => { if (!known.has(e.ep)) order.push(e); });
+      const gone = all.filter((e) => !known.has(e.ep));
+      // なろうは話の番号 = 目次の位置なので、作者が話を消すと、最後の番号の話が古い写しのまま残る (99 話になったのに 100 が残る)。
+      // 目次の最後より後ろの番号の話だけ並びから外す (ファイルは消さない)。目次を読み損ねたとき (大量に外れる) は外さない
+      const last = Math.max(0, ...plan.eps.map((e) => (/^\d+$/.test(e.ep) ? +e.ep : 0)));
+      const stale = byPosition(adapter) && last > 0 ? gone.filter((e) => /^\d+$/.test(e.ep) && +e.ep > last) : [];
+      const drop = stale.length && stale.length <= STALE_MAX ? new Set(stale) : new Set();
+      gone.forEach((e) => { if (!drop.has(e)) order.push(e); });
     }
     const now = Date.now();
+    // 更新日時: 今回保存したときだけ新しくする (そうでなければ前のまま)
     const at = plan.dirty || !(plan.meta && plan.meta.updatedAt) ? now : plan.meta.updatedAt;
+    // 作品の情報を書く (sub は、あれば引き継ぐ)
     return NH.off.putMeta(adapter.id, w.id, NH.withSub({
       site: adapter.id, id: w.id, title: plan.title, url: plan.workUrl,
       savedAt: (plan.meta && plan.meta.savedAt) || now, updatedAt: at, total: plan.total, eps: order,

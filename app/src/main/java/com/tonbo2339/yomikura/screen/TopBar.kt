@@ -117,6 +117,7 @@ class TopBar(
     var railCompact = false
         set(v) { field = v; applyRailCompact() }
 
+    /** 左右のバーを railCompact (ボタンの分だけ / 縦いっぱい) に合わせて、大きさと余白を直す */
     private fun applyRailCompact() {
         railScroll.isFillViewport = !railCompact // 縦を埋めると、ボタンの分だけにならない
         applyTopInset() // ボタンの分だけのときは、中ほどに置くので、カメラの分の余白は要らない
@@ -170,13 +171,13 @@ class TopBar(
             if (oneRow) (specs.maxOfOrNull { tabs.need(it.label, compact) } ?: 0f) * specs.size
             else specs.sumOf { tabs.need(it.label, compact).toDouble() }.toFloat()
         }
+        // 1 段に収まるか: そのまま → ▾ と余白を削る (compact) → だめなら 2 段目へ、の順に試す
         val compact = total(false) > avail
         val twoRows = compact && !oneRow && total(true) > avail
         val tinted = cfg.settings().optBoolean("tabsTinted")
         val tabParent = if (twoRows) tabRow else bar
         // 左端は「再読み込み」(ブラウザと同じ)。更新の確認は、リスト画面の更新アイコンから。設定 showReload (既定オン)。オフでもメニュー (⋮) から再読み込みできる
-        reloadButton = if (cfg.showReload()) iconButton(R.drawable.ic_refresh, "再読み込み") { reload() }.also { bar.addView(it) } else null
-        updateButtons()
+        reloadButton = newReloadButton()?.also { bar.addView(it) }
         if (twoRows) bar.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f)) // タブは 2 段目。1 段目は左右のアイコンだけ
         // 幅: 1 段に固定ならそろえる。そうでなければ名前の文字の幅に比例させる (余った幅も、足りない分も、長い名前ほど多く受け持つ)
         val (fixedSp, texts) = if (oneRow && compact) tabs.oneRowText(specs.map { it.label }, avail / specs.size) else 0f to specs.map { it.label }
@@ -184,9 +185,9 @@ class TopBar(
             val weight = if (oneRow) 1f else tabs.need(sp.label, compact)
             tabParent.addView(tabs.tab(texts[i], sp.color, weight, compact, tinted, fixedSp).also(sp.setup))
         }
-        bar.addView(iconButton(R.drawable.ic_book, "リスト", badge = true) { navigate(LIST_URL) })
-        menuButton = iconButton(R.drawable.ic_more, "メニュー", dot = true) { if (useGear()) navigate(SETTINGS_URL) else openMainMenu(it) }.also { bar.addView(it) }
-        updateButtons()
+        bar.addView(newListButton())
+        menuButton = newMenuButton().also { bar.addView(it) }
+        updateButtons() // 再読み込み・⋮ を作り終えてから、いまのページに合わせる
         tabRow.visibility = if (twoRows) View.VISIBLE else View.GONE
         if (scroll.displaced) scroll.showNow() // 段数が変わるかもしれないので、作り直したときは出して測り直す (途中で止まったバーも)
         updateListCount()
@@ -199,18 +200,34 @@ class TopBar(
         divider.visibility = View.GONE
         rail.removeAllViews()
         val centered = { v: View -> (v.layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER_HORIZONTAL; v }
-        // ⋮ は、いちばん上。そのすぐ下に再読み込み (メニューも上から下へ開く)
-        menuButton = iconButton(R.drawable.ic_more, "メニュー", dot = true) { if (useGear()) navigate(SETTINGS_URL) else openMainMenu(it) }.also { it.tag = SiteTabs.RAIL_TAG; rail.addView(centered(it)) } // 印: メニューをバーの横に出す (MainMenu)
-        reloadButton = if (cfg.showReload()) iconButton(R.drawable.ic_refresh, "再読み込み") { reload() }.also { rail.addView(centered(it)) } else null
-        val tinted = cfg.settings().optBoolean("tabsTinted")
-        specs.forEach { sp ->
-            rail.addView(tabs.railTab(sp.label, sp.color, tinted).also(sp.setup), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = (4 * dp).toInt() })
+        // いちばん上: 畳む / 広げるボタン (名前の出る広い形 ⇄ 色の点だけの細い形。動きは RailCollapse)
+        val arrow = ImageView(ctx).apply { setImageResource(R.drawable.ic_chevron_left); imageTintList = ColorStateList.valueOf(theme.pal.text) }
+        val collapseButton = FrameLayout(ctx).apply {
+            contentDescription = if (cfg.railCollapsed()) "タブバーを広げる" else "タブバーを畳む"
+            background = theme.ripple(theme.pill(Color.WHITE), theme.pill(theme.pal.ripple))
+            isClickable = true
+            theme.springPress(this)
+            setOnClickListener { railCollapse.toggle(); contentDescription = if (railCollapse.collapsed) "タブバーを広げる" else "タブバーを畳む" }
+            addView(arrow, FrameLayout.LayoutParams((20 * dp).toInt(), (20 * dp).toInt(), Gravity.CENTER))
+            layoutParams = LinearLayout.LayoutParams((36 * dp).toInt(), (36 * dp).toInt())
         }
+        rail.addView(centered(collapseButton))
+        // ⋮ は、その下。そのすぐ下に再読み込み (メニューも上から下へ開く)
+        menuButton = newMenuButton().also { it.tag = SiteTabs.RAIL_TAG; rail.addView(centered(it)) } // tag: メニューをバーの横に出す (MainMenu)
+        reloadButton = newReloadButton()?.also { rail.addView(centered(it)) }
+        val tinted = cfg.settings().optBoolean("tabsTinted")
+        val railTabs = specs.map { sp ->
+            tabs.railTab(sp.label, sp.color, tinted).also(sp.setup).also {
+                rail.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = (4 * dp).toInt() })
+            }
+        }
+        // 畳んだ状態は保存された値から引き継ぎ、タブ (名前・点) を RailCollapse に渡す
+        railCollapse.attach(arrow, railTabs, cfg.barPos() == "left", cfg.railCollapsed())
         rail.addView(View(ctx), LinearLayout.LayoutParams(1, 0, 1f)) // 余った高さは、リストを下へ押しやる
-        rail.addView(centered(iconButton(R.drawable.ic_book, "リスト", badge = true) { navigate(LIST_URL) }))
+        rail.addView(centered(newListButton()))
         railBox.removeAllViews()
         val line = (railDivider.apply { setBackgroundColor(theme.pal.divider) })
-        val railW = (RAIL_DP * dp).toInt()
+        val railW = railCollapse.widthPx(if (cfg.railCollapsed()) 0f else 1f).toInt().also { railPx = it.toFloat() }
         if (cfg.barPos() == "left") {
             railBox.addView(railScroll, LinearLayout.LayoutParams(railW, MATCH_PARENT))
             railBox.addView(line, LinearLayout.LayoutParams(maxOf(1, (0.5f * dp).toInt()), MATCH_PARENT))
@@ -296,7 +313,21 @@ class TopBar(
     }
 
     private var railAnim: ValueAnimator? = null
-    private fun railFullPx() = (RAIL_DP * dp).toInt() + maxOf(1, (0.5f * dp).toInt())
+    /** 左右のバーの箱の、広い形のときの幅 (px。境目の線の分を含む) */
+    private fun railFullPx() = railPx.toInt() + maxOf(1, (0.5f * dp).toInt())
+
+    /** 左右のバーの中身の幅 (px)。広い形・細い形の切り替えのバネで、少しずつ変わる */
+    private var railPx = RailCollapse.FULL_DP * dp
+    private val railCollapse = RailCollapse(
+        dp = dp,
+        reduced = !theme.animationsOn,
+        onWidth = { px ->
+            railPx = px
+            val lp = railScroll.layoutParams
+            if (lp != null && lp.width != px.toInt()) { lp.width = px.toInt(); railScroll.layoutParams = lp }
+        },
+        save = { v -> NHData.update(ctx) { d -> NHData.settingsForWrite(d).put("railCollapsed", v) } },
+    )
 
     /** 左右のバーの箱の幅を w にし、中身を (その分だけ) 画面の外側へずらす。w = WRAP_CONTENT なら元の大きさ・ずらしなし。 */
     private fun setRailWidth(w: Int, full: Int) {
@@ -329,6 +360,14 @@ class TopBar(
         specs.sortBy { sp -> order.indexOf(sp.key).let { if (it < 0) Int.MAX_VALUE else it } }
         return specs
     }
+
+    // 上のバーと左右のバーで共通のボタン (置き場所と並びだけが違う)
+    /** ⋮ (設定の画面のあいだは歯車。updateButtons が切り替える)。押すとメニューか設定を開く */
+    private fun newMenuButton(): View = iconButton(R.drawable.ic_more, "メニュー", dot = true) { if (useGear()) navigate(SETTINGS_URL) else openMainMenu(it) }
+    /** 再読み込み。設定 showReload がオフなら作らない (null) */
+    private fun newReloadButton(): View? = if (cfg.showReload()) iconButton(R.drawable.ic_refresh, "再読み込み") { reload() } else null
+    /** リストを開く (件数のバッジつき) */
+    private fun newListButton(): View = iconButton(R.drawable.ic_book, "リスト", badge = true) { navigate(LIST_URL) }
 
     /** 右端などに置くアイコンボタン。badge = true ならリストの件数バッジを重ねる。 */
     private fun iconButton(icon: Int, desc: String, badge: Boolean = false, dot: Boolean = false, onClick: (View) -> Unit): View {
@@ -371,7 +410,7 @@ class TopBar(
         return frame
     }
 
-    private companion object { const val RAIL_DP = 76; const val RAIL_ANIM_MS = 180L } // 左右の縦のバーの幅・出し入れの時間
+    private companion object { const val RAIL_ANIM_MS = 180L } // 左右の縦のバーの出し入れの時間 (幅は RailCollapse)
 
     /** 歯車にするか: リストなどアプリ内の画面で、設定の画面そのものではないとき (メニューに出す項目が少ないので、設定へ直接行ける)。 */
     private fun useGear() = onAppPage() && !onSettingsPage()

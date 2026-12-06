@@ -13,6 +13,7 @@ import java.io.File
  */
 class SaveQueue(private val file: File) {
 
+    /** 作品の保存の状態。active なものだけ、キューに残して順番に進める */
     enum class Status {
         WAITING,      // 順番待ち
         RUNNING,      // いま保存している
@@ -27,8 +28,10 @@ class SaveQueue(private val file: File) {
         val active: Boolean get() = this == WAITING || this == RUNNING || this == WAIT_WIFI || this == PAUSED
     }
 
+    /** 保存する 1 話 (話番号・URL・題名) */
     data class Ep(val ep: String, val url: String, val title: String)
 
+    /** キューに入る 1 作品。選んだ話 (eps) と、保存の状態・設定を持つ */
     data class Job(
         val site: String,
         val id: String,
@@ -108,6 +111,7 @@ class SaveQueue(private val file: File) {
     /** キューに作品があるか (保存を消した作品に、サービスが書き戻さないための確認) */
     fun contains(key: String): Boolean = all().any { it.key == key }
 
+    /** 作品をキューから外す。書けたら true */
     fun remove(key: String): Boolean = synchronized(LOCK) { write(all().filter { it.key != key }) }
 
     /** キューを空にする (オフライン保存をすべて消すとき) */
@@ -185,8 +189,19 @@ class SaveQueue(private val file: File) {
         /** 画面とサービスは別の SaveQueue を作るので、ロックも (インスタンスごとではなく) 共有する。cache もこのロックで守る */
         private val LOCK = Any()
 
+        /**
+         * 作品の保存が終わった (止まった) ときに、お知らせ (通知) を出すか。
+         * 保存中の作品を消した・キューから外したために止まったときは、黙って止める (利用者が「中止」を押したときは知らせる)。
+         * [again] = 話が足されたので順番待ちに戻す、[quiet] = 自動更新で新しい話が無かった、
+         * [cancelled] = 利用者が中止した、[removed] = 保存中にキューから外された、[inQueue] = 終わった時点でキューに残っている
+         */
+        fun notifiesFinish(again: Boolean, quiet: Boolean, cancelled: Boolean, removed: Boolean, inQueue: Boolean): Boolean =
+            !again && !quiet && !(removed && !cancelled && !inQueue)
+
+        /** 名前が安全な形か (英数字・_・- の 1〜40 字。フォルダ名に使える) */
         fun isSafe(s: String): Boolean = SAFE.matches(s)
 
+        /** 作品の一覧を、保存する形の JSON 文字列にする */
         fun encode(jobs: List<Job>): String {
             val arr = JSONArray()
             jobs.forEach { j ->

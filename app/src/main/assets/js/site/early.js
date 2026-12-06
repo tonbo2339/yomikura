@@ -18,7 +18,7 @@
   const siteKey = window.NH_siteKeyOf(h);
   const site = SITES[siteKey];
   if (site) {
-    css = site.hide;
+    css = site.hide + (site.dark || '');
     // still は複数のセレクター (カンマ区切り) でもよい。子孫にも効かせるため、1 つずつに ' *' を付ける
     if (site.still) css += site.still + ',' + site.still.split(',').map((x) => x + ' *').join(',') + '{animation:none!important}';
     body = site.body;
@@ -30,6 +30,7 @@
   // 短編 (なろう。URL は連載の目次と同じ形) は、ページが読めて本文の囲みがあると分かったとき、読書ページとして扱う (watchShort)
   let shortPage = false;
   const syncs = []; // 読書ページかどうかで切り替える物の、切り替えの関数 (putReadingOnly)
+  // いまのページが読書ページか (話ページ、または短編として確かめたページ)
   const isReading = () => !!(site && ((site.episode && site.episode.test(location.pathname)) || shortPage));
 
   // オフライン保存 (#nh-save): ページの中身を描かずに、保存の画面 (ui.js の .nh-ov) と同じ地色で覆う。
@@ -52,6 +53,7 @@
   let size = null; // {want: 設定の倍率, ratio: 控えてあった比, mode: 'font' | 'zoom'}
   const SIZE_KEY = 'nh-size-ratio';
   const MODE_KEY = 'nh-size-mode';
+  // 文字サイズの CSS を作る (倍率 1 なら空。font か zoom のどちらかの方法で)
   const sizeCss = () => {
     const z = Math.round(size.want * size.ratio * 1000) / 1000;
     if (z === 1) return '';
@@ -62,12 +64,16 @@
   try {
     const raw = window.NHStore && window.NHStore.get(T);
     const s = (raw && JSON.parse(raw).settings) || {};
+    // 畳む欄: 設定がオンで、前に開いたままでないものを隠す CSS を作る
     if (fold) {
-      const hide = (sel) => sel.split(',').map((x) => x + ':not([data-nh-open])').join(',') + '{display:none!important}';
+      // 欄の要素のうち、開いていないものだけを隠す CSS を作る。読書ページ (html[data-nh-reading]。下の put) だけで効かせる
+      // (目次・トップに同じ作りの欄があっても畳まない)。ui/ui-fold.js の ensureFoldHide も同じ形
+      const hide = (sel) => sel.split(',').map((x) => 'html[data-nh-reading] ' + x + ':not([data-nh-open])').join(',') + '{display:none!important}';
       // 「開き具合を覚える」(foldRemember、既定オン) のとき、前に開いたままにした欄は畳まない
       const kept = (s.foldRemember !== false && s.foldOpen && s.foldOpen[foldSite]) || {};
       (window.NH_FOLDS || []).forEach((f) => { if (fold[f.key] && s[f.flag] !== false && !kept[f.key]) css += hide(fold[f.key]); });
     }
+    // 本文の CSS: 書体・行間・背景色 (文字サイズは下の size で扱う)
     if (body) {
       let ratio = 1, mode = 'font';
       try {
@@ -82,8 +88,11 @@
     }
   } catch (e) { /* 設定なし */ }
 
+  // 入れるものが何も無ければ、ここで終わる
   if (!css && !bars && !readBgCss && !cover && !size) return;
+  // <style> を入れる場所 (head が無ければ html)
   const head = () => document.head || document.documentElement;
+  // <style> を作って head に入れる (id があれば付ける)
   const add = (text, id) => {
     const el = document.createElement('style');
     if (id) el.id = id;
@@ -108,6 +117,7 @@
     checkMode(box);
     watchMode(box);
   };
+  // 文字サイズの <style id="nh-size"> の中身を作り直す (無ければ作る)
   const applySize = () => { (document.getElementById('nh-size') || add('', 'nh-size')).textContent = sizeCss(); };
   // font-size が効いているか: 本文の囲みの文字の大きさが、親の大きさ × 倍率になっているか (2% まで許す)。効いていなければ zoom にする
   const checkMode = (box) => {
@@ -122,6 +132,7 @@
   // サイトの JS が、ページが読めたあとで本文の囲みに大きさを付ける (なろうの「表示調整」は style 属性に font-size: 100%) ので、
   // 読み込みが終わったとき・囲みの style / class が変わったときにも確かめる
   let watching = false;
+  // 本文の囲みを見張る (1 回だけ登録する)
   const watchMode = (box) => {
     if (watching) return;
     watching = true;
@@ -131,7 +142,7 @@
   // カクヨムは話から目次へ、ページを読み込み直さずに移る (Next.js)。history の書き換えと戻る操作のたびに切り替える。onSync(読書ページか) は切り替えのたびに呼ぶ
   const putReadingOnly = (text, id, onSync) => {
     const el = add(text, id);
-    const sync = () => { const on = isReading(); el.media = on ? 'all' : 'not all'; if (onSync) onSync(on); };
+    const sync = () => { const on = isReading(); const m = on ? 'all' : 'not all'; if (el.media !== m) el.media = m; /* 変わったときだけ書く (カクヨムは history を頻繁に書き換える) */ if (onSync) onSync(on); };
     sync();
     syncs.push(sync);
     hookHistory();
@@ -155,26 +166,37 @@
     const check = () => { if (!shortPage && document.querySelector(body.box)) { shortPage = true; syncs.forEach((f) => f()); } };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', check); else check();
   };
+  // 描画前に入れるもの (CSS・読書ページ用の色・文字サイズ・保存の覆い) を入れる
   const put = () => {
     if (css) add(css);
+    // 読書ページかどうかを <html data-nh-reading> に出す (畳む欄の CSS・ui-fold.js・ui-style.js の .nh-fold が見る)。カクヨムのページ内の移動・短編の判定でも付け直す
+    if (site) {
+      const mark = () => { const de = document.documentElement, on = isReading(); if (de.hasAttribute('data-nh-reading') !== on) de.toggleAttribute('data-nh-reading', on); };
+      mark();
+      syncs.push(mark);
+      hookHistory();
+    }
     if (bars) putReadingOnly(bars, 'nh-bars');
     if (readBgCss) {
       // アプリの自動ダークモード (ダークテーマ) は、選んだ色も暗くしてしまう。「ライトとダークの両方に対応」と宣言したページは、変換されない
       // (読書ページにいる間だけ。meta は読書ページを離れたら外す)
       let meta = null;
       putReadingOnly(readBgCss, 'nh-readbg', (on) => {
-        if (on && !meta) { meta = document.createElement('meta'); meta.name = 'color-scheme'; meta.content = 'light dark'; head().appendChild(meta); }
+        // 先頭に入れる (color-scheme の meta は、文書の中で最初のものだけが効く。サイトが自分の meta を持っていても、こちらを効かせる)
+        if (on && !meta) { meta = document.createElement('meta'); meta.name = 'color-scheme'; meta.content = 'light dark'; head().prepend(meta); }
         else if (!on && meta) { meta.remove(); meta = null; }
         document.documentElement.toggleAttribute('data-nh-readbg', on); // ui/ui-readbg.js が、読書ページかどうかをここで見る
       });
     }
     watchShort();
+    // 文字サイズ: 控えた比で描画前に当て、読めたあとに測り直す
     if (size) {
       const sc = sizeCss();
       if (sc) add(sc, 'nh-size');
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fitSize);
       else fitSize();
     }
+    // 保存の画面の覆い: 入れて、25 秒たったら外す (ui.js が外せなかったとき用)
     if (cover) {
       add(cover, 'nh-cover');
       setTimeout(() => {
@@ -183,6 +205,7 @@
       }, 25000);
     }
   };
+  // html がまだ無いとき (document-start より前) は、読み込み後に入れる
   if (document.documentElement) put();
   else document.addEventListener('DOMContentLoaded', put);
 })();

@@ -8,9 +8,13 @@ window.NH.define('favorites', function (NH) {
   NH.need('list-model'); // NH.workKey / NH.findItem
   NH.need('siteinfo'); // NH.withSub
   NH.FAV_POS_MAX = 100;
+  // 読んだ場所を守る作品数の上限 (設定 favoritePosMax。0 = 無制限。未設定や不正な値は既定値)
   NH.favPosMaxOf = (d) => { const v = d && d.settings && d.settings.favoritePosMax; return typeof v === 'number' && v >= 0 ? v : NH.FAV_POS_MAX; };
+  // お気に入り機能が有効か
   NH.favOn = (d) => NH.flag(d, 'favOn'); // 設定「お気に入りを使う」(既定オン)。オフでも、お気に入りのデータは消さない
+  // お気に入りの一覧 (配列。無ければ空の配列)
   NH.favsOf = (d) => (Array.isArray(d.favorites) ? d.favorites : []);
+  // 作品がお気に入りに入っているか
   NH.isFav = (d, work) => NH.favsOf(d).some((x) => x.key === NH.workKey(work));
   // 読んだ場所の記録を守るお気に入りの作品のキー: 記録のある作品を新しく読んだ順に並べ、最大数まで
   NH.favProtected = (d) => {
@@ -23,12 +27,14 @@ window.NH.define('favorites', function (NH) {
   NH.addFav = (d, work, title, status) => {
     const key = NH.workKey(work);
     if (NH.isFav(d, work)) return 'exists';
+    // 作品名・連載状態は、リスト・履歴に覚えた物を引き継ぐ
     const it = NH.findItem(d, work) || (d.history || []).find((x) => x.key === key) || {};
     const fav = NH.withSub({
       key, site: work.site, id: work.id, url: work.url || it.url, title: title || it.title || work.id, addedAt: Date.now(),
       ...(status || it.status ? { status: status || it.status } : {}),
       ...(it.r18 !== undefined ? { r18: !!it.r18 } : {}),
     });
+    // 掲載サイトは、リストなどで分かっていれば引き継ぐ
     if (it.sub && !fav.sub) fav.sub = it.sub;
     d.favorites = [fav].concat(NH.favsOf(d));
     return 'added';
@@ -40,6 +46,7 @@ window.NH.define('favorites', function (NH) {
     if (i < 0) return null;
     return { item: d.favorites.splice(i, 1)[0], at: i };
   };
+  // removeFav で外した作品を、元の位置に戻す (もう入っていれば何もしない)
   NH.restoreFav = (d, removed) => {
     if (NH.isFav(d, removed.item)) return;
     d.favorites = NH.favsOf(d).slice();

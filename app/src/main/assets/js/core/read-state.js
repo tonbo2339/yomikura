@@ -58,11 +58,14 @@ window.NH.define('read-state', function (NH) {
   //   started: 読み始めているか / finished: 最後の話まで読み終えたか / fromSite: 位置はサイトのしおりから (アプリでは読んでいない)
   //   unread: 未読の話数 (分からなければ null) / complete: 完結した作品か
   // 読書位置は NH.progressOf (更新の確認のあとに読んだものだけ)
+  // 0〜1 の範囲に収める
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
   NH.readState = (d, it) => {
     const p = NH.progressOf(d, it);
     const short = it.status === 'short' || (!!p && String(p.ep) === '0');
+    // 全話数: 短編は 1、ほかは覚えた全話数と最終話の大きいほう
     let total = short ? 1 : Math.max(Number(it.total) || 0, Number(it.lastEp) || 0);
+    // 読書位置があればそこから、無ければサイトの行き先から、いま読んでいる話と進みを求める
     let ep = null, epPct = 0, readEps = null, started = false, fromSite = false;
     if (p) {
       started = true;
@@ -81,6 +84,7 @@ window.NH.define('read-state', function (NH) {
     // 全話数より先を読んでいるのに終わっていない: 全話数が古い (新しい話が出た) か、話番号が飛ぶ作品 (ハーメルン)。全話数は使わない
     if (!finished && total && !short && readEps != null && (readEps >= total || (ep && ep > total))) total = 0;
     if (total && ep && ep > total) ep = total;
+    // 作品全体の進み (workPct) と、未読の数の計算 (calc) の元になる残りの話数
     const workPct = total && readEps != null ? clamp01(readEps / total) : short ? epPct : null;
     const calc = total && readEps != null ? Math.max(0, total - Math.floor(readEps)) : null;
     const unread = calc != null && it.unread != null ? Math.min(calc, it.unread) : calc != null ? calc : it.unread != null ? it.unread : null;

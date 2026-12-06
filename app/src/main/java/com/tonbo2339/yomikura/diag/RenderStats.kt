@@ -10,12 +10,14 @@ object RenderStats {
         /** ほぼ一色 (ばらつきが小さい) */
         val flat: Boolean get() = stddev < FLAT_STDDEV
 
+        /** 開発用ログに渡す、key と値の組 */
         fun fields(): List<Pair<String, Any?>> = listOf("avgLuma" to avgLuma, "stddev" to stddev, "blackPct" to blackPct, "colors" to colors, "flat" to flat)
     }
 
     private const val FLAT_STDDEV = 3
     private const val BLACK_LUMA = 8
 
+    /** 点の並びから、明るさの平均・ばらつき・ほぼ黒の割合・色の種類を出す (点が無ければ黒一色として扱う) */
     fun analyze(pixels: IntArray): Stats {
         if (pixels.isEmpty()) return Stats(0, 0, 100, 0)
         var sum = 0L

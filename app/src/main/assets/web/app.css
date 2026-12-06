@@ -38,14 +38,17 @@ html[data-ui="compact"] { --seg-h: 32px; --chip-h: 32px; --btn-h: 30px; --move-w
 html[data-ui="large"] { --seg-h: 40px; --chip-h: 38px; --btn-h: 40px; --move-w: 48px; --move-h: 40px; --hadd-w: 56px; --hadd-h: 52px; --hadd-label: block; }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #000000;
-    --surface: #1c1c1e;
+    /* 黒地の文字は、ユニバーサルデザインに配慮して、真っ白 (#fff) + 真っ黒 (#000) の組を避ける。
+       明暗の差が大きすぎると、文字がにじんで見える (ハレーション。乱視・弱視・ディスレクシアの人に読みにくい)。
+       地は黒に近い濃い灰色、文字は少し落とした白 (地との比は約 14:1。AAA の 7:1 を十分に超え、まぶしすぎない) */
+    --bg: #121214;
+    --surface: #1f1f23;
     --surface-2: rgba(118, 118, 128, .24);
     --surface-3: rgba(120, 120, 128, .36);
-    --line: rgba(84, 84, 88, .6);
-    --fg: #ffffff;
-    --sub: rgba(235, 235, 245, .6);
-    --muted: rgba(235, 235, 245, .3);
+    --line: rgba(110, 110, 118, .55);
+    --fg: #e6e6ea;
+    --sub: rgba(230, 230, 236, .72);          /* 補助の文字 (地との比は約 7:1) */
+    --muted: rgba(230, 230, 236, .4);
     --accent: #30d158;
     --accent-text: #30d158;
     --accent-fill: #30d158;
@@ -169,6 +172,15 @@ button.cell:active, a.cell:active, label.cell:active { background: var(--surface
 .switch:checked::after { transform: translateX(20px); }
 /* 行の中では右端に寄せる (ラベルは最大 72% までしか伸びないので、残りの幅はスイッチの左に空く) */
 .cell > .switch { margin-left: auto; }
+/* ゴムのような動き (DesignBookmark の Jelly slider・Rubber dock を参考): 押すと丸が横に伸び、離すとバネで戻る。オンのときは伸びた分だけ左へ戻す */
+.switch::after { transition: transform .38s cubic-bezier(.34, 1.56, .5, 1), width .38s cubic-bezier(.34, 1.56, .5, 1); }
+.switch:active::after { width: 34px; }
+.switch:checked:active::after { transform: translateX(13px); }
+/* 押すとへこみ、離すとバネで戻る (ボタン・チップ・セグメント) */
+.btn, .chip, .seg button { transition: transform .35s cubic-bezier(.34, 1.56, .5, 1), opacity .15s, background .2s; }
+.btn:active, .chip:active { transform: scale(.94); transition-duration: .08s; }
+.seg button:active { transform: scale(.95); transition-duration: .08s; }
+@media (prefers-reduced-motion: reduce) { .switch::after, .btn, .chip, .seg button { transition: none; } .switch:active::after { width: 27px; } .switch:checked:active::after { transform: translateX(20px); } .btn:active, .chip:active, .seg button:active { transform: none; } }
 
 /* セグメント (iOS の Segmented Control) */
 .seg { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--surface-2); }

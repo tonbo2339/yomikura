@@ -6,7 +6,9 @@ const { load } = NH;
 const q = new URLSearchParams(location.search);
 const wkey = q.get('w');
 const root = $('app');
+// 時刻 t を「M/D」の短い日付の文字にする
 const date = (t) => new Date(t).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric' });
+// 指定の URL へ移る (履歴に残さず、このページを置き換える)
 const go = (url) => location.replace(url);
 // 一覧へ移ってからお知らせを出す (移るとお知らせが消えるので、控えて移った先で出す)
 const goWithFlash = (url, text) => { flashNext(text); go(url); };
@@ -19,13 +21,17 @@ const SRC = EXT.srcName && q.get('src') === EXT.srcName ? EXT.srcName : '';
 // 読む元。どちらも Promise を返す
 const source = SRC && EXT.source ? EXT.source
   : { meta: async (site, id) => NH.off.meta(site, id), episode: async (site, id, ep) => NH.off.episode(site, id, ep) };
+// 作品 (w)・話 (ep)・読む元 (src) から offline.html の URL を作る
 const here = (w, ep, src = SRC) => 'offline.html?w=' + encodeURIComponent(w) + (ep != null ? '&ep=' + encodeURIComponent(ep) : '') + (src ? '&src=' + src : '');
 
 // 目次のスクロール位置: 本文へ移る前に控え、本文から目次へ戻って作り直すとき (戻る・本文の「目次」ボタン) に 1 回だけ戻す。
 // 一覧から目次を開くときは控えを捨てて、先頭から表示する (古い控えで途中から始まらないように)
 const LIB_Y = '#library'; // 作品の一覧の位置は、目次と同じ仕組みで控える (w の代わりにこの名前)
+// 目次のスクロール位置を控えておく sessionStorage のキー名を作る
 const tocYKey = (w) => 'nh-toc-y:' + w;
+// 目次のスクロール位置を控える (保存できない環境では何もしない)
 function rememberTocY(w) { try { sessionStorage.setItem(tocYKey(w), String(Math.round(window.scrollY))); } catch (e) { /* 保存できなくても動く */ } }
+// 控えた位置を 1 回だけ取り出して消す (無ければ 0)
 function takeTocY(w) {
   try {
     const v = Number(sessionStorage.getItem(tocYKey(w))) || 0;
@@ -33,6 +39,7 @@ function takeTocY(w) {
     return v;
   } catch (e) { return 0; }
 }
+// 控えた目次の位置を消す
 function forgetTocY(w) { try { sessionStorage.removeItem(tocYKey(w)); } catch (e) { /* 無視 */ } }
 
 // 上の帯の「‹ オフライン」(一覧へ戻る)
@@ -48,6 +55,7 @@ function showError(text) {
   const e = el('div', 'empty'); e.append(el('h2', '', '開けませんでした'), el('p', '', text));
   root.append(backNav(), e);
 }
+// 保存データの設定の写しを返す (無ければ空のオブジェクト)
 const settings = () => load().settings || {};
 const setSetting = NH.setSetting;
 

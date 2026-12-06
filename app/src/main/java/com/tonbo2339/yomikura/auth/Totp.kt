@@ -34,6 +34,7 @@ object Totp {
     /** 今のコードが切り替わるまでの秒数 (1〜30)。 */
     fun secondsLeft(unixSec: Long): Long = PERIOD_SEC - unixSec % PERIOD_SEC
 
+    /** Base32 の文字列をバイト列にする */
     private fun decode(b32: String): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         var buf = 0

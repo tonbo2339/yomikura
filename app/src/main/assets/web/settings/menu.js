@@ -8,6 +8,7 @@ function paintMenuItems() {
   box.textContent = '';
   let group = null, g = null;
   items.forEach((it) => {
+    // 見出し (グループ) が変わったところで、新しいグループを作る
     if (it.group !== group) {
       group = it.group;
       g = addGroup(box, group);

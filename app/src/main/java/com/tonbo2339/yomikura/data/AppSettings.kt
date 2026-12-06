@@ -36,10 +36,13 @@ class AppSettings(private val ctx: Context) {
     /** 上部バーを置く位置: "top" (既定) / "left" / "right"。左右は縦のバーになる (主に広い画面向け) */
     fun barPos(): String = settings().optString("barPos", "top").let { if (it == "left" || it == "right") it else "top" }
 
-    /** 上部バー: 普段は隠し、置いてある端から内側へスワイプしたときだけ出すか (既定オフ) */
     /** 左右のバーを、隠れているときに端からのスワイプで出すか (既定オン。隠れているバーの目印は、スワイプの設定に関係なく出る) */
     fun barSwipe(): Boolean = settings().optBoolean("barSwipe", true)
 
+    /** 左右のバーを、色の点だけの細い形に畳んでいるか (バーの畳むボタンで切り替える。既定は広い形) */
+    fun railCollapsed(): Boolean = settings().optBoolean("railCollapsed", false)
+
+    /** 上部バーを端から出すか (settings.barEdge)。上に置くときは使わない */
     fun barEdge(): Boolean = settings().optBoolean("barEdge", false) && barPos() != "top" // 上に置くときは、「端から出す」は使わない (棒が状態バーと重なるため)
 
     /** バー (上・左右) の背景色 (settings.barBg。"#RRGGBB")。選んでいなければ null (テーマの既定)。形が正しくない値も null */
@@ -77,7 +80,7 @@ class AppSettings(private val ctx: Context) {
 
     /**
      * 全画面にしなくても、状態バー (時計・電池・通知のアイコン) を残したまま、ページをその下まで広げるか (既定オン)。
-     * 使わないとき: 全画面 (全画面の設定の時計を使う)、上のバーを「いつも表示」で上に固定しているとき (ページはバーの下から始まるので、広げる意味がない)
+     * 使わないとき: 全画面 (全画面の設定の時計を使う)、上のバーを「常に表示」で上に固定しているとき (ページはバーの下から始まるので、広げる意味がない)
      */
     fun statusOverlay(): Boolean = !fullscreen() && settings().optBoolean("statusOverlay", true) && !(barPos() == "top" && !hideBarOnScroll())
 
@@ -102,7 +105,7 @@ class AppSettings(private val ctx: Context) {
     /** 画面 (サイト・アプリ内ページ) の文字を、Android の「文字サイズ」の設定に合わせるか (既定オン。オフなら、その設定にかかわらず標準の大きさ) */
     fun followSystemTextSize(): Boolean = settings().optBoolean("followSystemTextSize", true)
 
-    /** 画面に戻ったとき、WebView の描画を促す (スクロール位置を 1px 動かして戻す) か (既定オン。切り分けのため、診断情報のページの差し込みでオフにできる版がある) */
+    /** 画面に戻ったとき、WebView の描画を促す (ページの <html> の透明度を一瞬だけ変えて戻す。MainActivity の NUDGE) か (既定オン。切り分けのため、診断情報のページの差し込みでオフにできる版がある) */
     fun repaintOnResume(): Boolean = settings().optBoolean("repaintOnResume", true)
 
     /** 開発用ログ ([DevLog]) を取るか (既定オフ。Edition.DEBUG_TOOLS が true の版の、設定の「デバッグ」のスイッチ。設定名 `netLog` は前の名前のまま) */
@@ -112,7 +115,7 @@ class AppSettings(private val ctx: Context) {
     fun devLogCategory(key: String): Boolean = settings().optBoolean(key, true)
 
     /** 開発用ログを残す大きさ (MB。この大きさを超えたら、古い分を 1 つ前のファイルに回す。最大で 2 倍まで使う) */
-    fun devLogMaxMb(): Int = settings().optInt("devLogMaxMb", 2).coerceIn(1, 50)
+    fun devLogMaxMb(): Int = settings().optInt("devLogMaxMb", 2).coerceIn(1, 20) // 設定の画面で選べるのは 1〜20
 
     /** 開発用ログを残す日数 (これより古い行は、起動のときに捨てる) */
     fun devLogDays(): Int = settings().optInt("devLogDays", 7).coerceIn(1, 365)
@@ -148,15 +151,21 @@ class AppSettings(private val ctx: Context) {
     /** ランキングの行き先を設定してあるか (settings.rankings[サイト])。 */
     fun hasRankingSetting(key: String): Boolean = rankingSetting(key) != null
 
+    /** サイトのランキングの設定 (settings.rankings[サイト])。無ければ null */
     private fun rankingSetting(key: String): JSONObject? = settings().optJSONObject("rankings")?.optJSONObject(key)
 
-    /** 上部バーを作り直すかどうかの判定に使う、「表示するサイト」「タブの名前」ほかの設定をまとめた文字列。 */
+    /**
+     * 上部バーを作り直すかどうかの判定に使う、バーの見た目に関わる設定をまとめた文字列 (中身は比べるだけ)。
+     * **バーの見た目に効く設定を足したら、ここに 1 行足す** (抜けると、設定を変えてもバーが作り直されない)。
+     */
     fun barSignature(): String {
         val st = settings()
-        return listOf("sites", "siteNames", "siteColors").joinToString("|") { st.optJSONObject(it)?.toString() ?: "" } +
-            "|nsfw=" + nsfwOn() +
-            "|" + (st.optJSONArray("tabOrder")?.toString() ?: "") +
-            "|" + st.optBoolean("tabsOneRow") + "|" + st.optBoolean("tabsTinted") + "|" + st.optString("r18Mode") + "|" + showReload() + "|" + barPos() + "|" + barEdge() + "|" + railHeight() + "|" + barCardAlpha() + "|" + settings().optString("barBg") + "|" + barHidden()
+        val parts: List<Any?> = listOf(
+            st.optJSONObject("sites"), st.optJSONObject("siteNames"), st.optJSONObject("siteColors"), // 表示するサイト・タブの名前・色
+            nsfwOn(), st.optJSONArray("tabOrder"), st.optBoolean("tabsOneRow"), st.optBoolean("tabsTinted"), st.optString("r18Mode"),
+            showReload(), barPos(), barEdge(), railHeight(), barCardAlpha(), st.optString("barBg"), barHidden(),
+        )
+        return parts.joinToString("|") { it?.toString() ?: "" }
     }
 
     /** 裏での確認の設定をまとめた文字列 (変わったらアラームを掛け直す)。 */
@@ -165,6 +174,7 @@ class AppSettings(private val ctx: Context) {
     /** 起動時の自動チェックの判断と、その中身 (開発用ログに残す)。sinceMin = 前回の確認 (始めた時刻も数える) から何分か (一度も無ければ -1) */
     data class AutoCheck(val enabled: Boolean, val anySite: Boolean, val sinceMin: Long, val hours: Int, val due: Boolean)
 
+    /** 自動チェックを今するかを決める材料 (設定・対応サイトの有無・前回からの時間) を集める */
     fun autoCheck(): AutoCheck {
         val enabled = settings().optBoolean("autoCheck", true)
         val anySite = SiteConfig.collectAnyActive(data())

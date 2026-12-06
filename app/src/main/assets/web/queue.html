@@ -50,6 +50,7 @@
 
 <!--#scripts core-->
 <script src="app.js"></script>
+<script src="accent.js"></script>
 <script src="hints.js"></script>
 <script>
 // オフライン保存のキュー: いま保存している作品の進み (一時停止・再開・中止) と、順番待ちの作品 (並べ替え・外す・もう一度)。
@@ -60,23 +61,24 @@ $('back').onclick = () => (history.length > 1 ? history.back() : (location.href 
 
 const STATUS = {
   WAITING: ['順番待ち', ''], RUNNING: ['保存中', ''], WAIT_WIFI: ['Wi-Fi 待ち', 'warn'], PAUSED: ['一時停止', 'warn'],
-  DONE: ['完了', 'done'], STOPPED: ['止まった', 'warn'], NEEDS_CHECK: ['確認が必要', 'warn'],
+  DONE: ['完了', 'done'], STOPPED: ['停止', 'warn'], NEEDS_CHECK: ['確認が必要', 'warn'],
 };
 const active = NH.queueActive;
 // 残り時間の目安: 1 話あたり約 3 秒 (1.5〜3 秒の間隔 + 取り込み)
-const eta = (n) => (n <= 0 ? '' : n * 3 < 60 ? 'あと 1 分以内' : 'あと約 ' + Math.ceil((n * 3) / 60) + ' 分');
-const btn = (cls, text, fn, label) => { const b = el('button', cls, text); if (label) b.setAttribute('aria-label', label); b.onclick = fn; return b; };
+const eta = (n) => (n <= 0 ? '' : n * 3 < 60 ? 'あと 1 分未満' : 'あと約 ' + Math.ceil((n * 3) / 60) + ' 分');
+const btn = (cls, text, fn, label) => { const b = el('button', cls, text); if (label) b.setAttribute('aria-label', label); b.dataset.act = text; b.onclick = fn; return b; };
 const done = (msg) => { snack(msg); paint(); };
 
 // いま保存している作品のカード
 function nowCard(j, live) {
   const g = el('div', 'group now');
+  g.dataset.key = j.key;
   const paused = !!live.paused, wifi = !!live.waitingWifi;
   const total = live.total || 0, ok = live.ok || 0;
   g.appendChild(el('div', 'name', live.title || j.title));
   g.appendChild(el('div', 'state' + (paused || wifi ? ' warn' : ''),
     (paused ? '一時停止中 ・ ' : wifi ? 'Wi-Fi を待っています ・ ' : '保存中 ・ ') + ok + ' / ' + total + ' 話'
-      + (total ? ' (' + Math.round((ok / total) * 100) + '%)' : '') + (paused || wifi ? '' : '　' + eta(total - ok))));
+      + (total ? ' (' + Math.round((ok / total) * 100) + '%)' : '') + (paused || wifi ? '' : ' ・ ' + eta(total - ok))));
   const m = el('div', 'meter' + (paused || wifi ? ' warn' : ''));
   const i = el('i'); i.style.width = (total ? Math.round((ok / total) * 100) : 0) + '%';
   m.appendChild(i); g.appendChild(m);
@@ -120,18 +122,32 @@ function jobRow(j, i, jobs, live) {
     // 保存待ちを押し間違えても戻せるように (戻すとキューの末尾に入る。保存済みの話は飛ばすので、続きから)。
     // 終わった作品は記録を消すだけなので戻さない (戻すと順番待ちとして保存し直してしまう)
     if (active(j)) snack('キューから外しました', () => { NH.off.queueAdd(j); NH.off.queueStart(); paint(); });
-    else snack('消しました');
+    else snack('削除しました');
     paint();
   }, active(j) ? '「' + j.title + '」をキューから外す' : '「' + j.title + '」の記録を消す'));
   r.appendChild(acts);
   const wrap = el('div');
+  wrap.dataset.key = j.key;
   wrap.appendChild(r);
   if (j.note && !active(j) && j.status !== 'DONE') wrap.appendChild(el('div', 'note', j.note));
   return wrap;
 }
 
 let last = '';
+// 描き直す。作り直すので、ボタンにあったフォーカスは、同じ作品の同じボタン (無ければ同じ種類のボタン) へ戻す
+// (保存中は 1 話ごとに作り直すので、TalkBack・キーボードの位置が毎回ページの先頭へ飛んでいた)
 function paint() {
+  const a = document.activeElement;
+  const box = a && root.contains(a) && a.dataset.act ? a.closest('[data-key]') : null;
+  const keep = box ? { key: box.dataset.key, act: a.dataset.act, cls: a.className } : null;
+  paintNow();
+  if (!keep || (document.activeElement && document.activeElement !== document.body)) return;
+  const at = [...root.querySelectorAll('[data-key]')].find((x) => x.dataset.key === keep.key);
+  const bs = at ? [...at.querySelectorAll('button')] : [];
+  const b = bs.find((x) => x.dataset.act === keep.act) || bs.find((x) => x.className === keep.cls);
+  if (b) b.focus({ preventScroll: true });
+}
+function paintNow() {
   const d0 = NH.load();
   const jobs = NH.off.queueList().filter((j) => !NH.nsfwHides(d0, j)); // NSFW モードがオンなら、R18 の作品は出さない
   const live = NH.off.queueLive();
@@ -141,7 +157,7 @@ function paint() {
   root.textContent = '';
   if (!jobs.length) {
     const e = el('div', 'empty');
-    e.append(el('h2', '', '保存キューは空です'), document.createTextNode('作品の ⋮ メニューの「この作品をオフライン保存」から、保存を始められます。画面を消しても、ほかのアプリに移っても、保存は続きます'));
+    e.append(el('h2', '', '保存キューは空です'), document.createTextNode('作品の ⋮ メニューの「この作品をオフライン保存」から、保存を始められます。画面をオフにしても、ほかのアプリに切り替えても、保存は続きます。'));
     const b = el('button', 'btn block', '保存した作品を見る');
     b.style.marginTop = '16px';
     b.onclick = () => (location.href = 'offline.html');
@@ -151,7 +167,7 @@ function paint() {
   }
   // 初めて、キューに作品があるときだけ 1 回出す説明 (空のときは、この画面の説明がある)。1.5 秒おきに描き直す #app の外の箱に置く。出ている間は作り直さない
   if (!$('hintBox').firstChild) showHint($('hintBox'), 'queue-about');
-  const cur =live.running && live.key ? jobs.find((j) => j.key === live.key) : null;
+  const cur = live.running && live.key ? jobs.find((j) => j.key === live.key) : null;
   if (cur) { root.appendChild(el('div', 'section-label', 'いま保存している作品')); root.appendChild(nowCard(cur, live)); }
   const rest = jobs.filter((j) => j !== cur);
   const waiting = rest.filter(active);

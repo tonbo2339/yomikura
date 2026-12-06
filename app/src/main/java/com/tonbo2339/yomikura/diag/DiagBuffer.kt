@@ -15,6 +15,7 @@ class DiagBuffer(private val max: Int = 60) {
 
     private val items = ArrayDeque<Entry>()
 
+    /** 1 件を足す (URL はホスト名だけに、長い文は切る)。上限 (max) を超えたら、古いものから捨てる */
     @Synchronized
     fun add(at: Long, level: Char, tag: String, message: String) {
         items.addLast(Entry(at, level, sanitize(tag, 40), sanitize(message)))
@@ -25,9 +26,11 @@ class DiagBuffer(private val max: Int = 60) {
     @Synchronized
     fun entries(): List<Entry> = items.toList()
 
+    /** 全部消す */
     @Synchronized
     fun clear() = items.clear()
 
+    /** 保存用の文字列にする (1 件 1 行。時刻・レベル・タグ・メッセージをタブで区切る) */
     @Synchronized
     fun toText(): String = items.joinToString("\n") { "${it.at}\t${it.level}\t${it.tag}\t${it.message}" }
 

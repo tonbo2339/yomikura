@@ -14,19 +14,23 @@ import android.webkit.JavascriptInterface
  *  - [save]: アプリ内ページか、なろうの認証アプリの設定画面 ([TotpPages.canRegisterFrom])
  *  - [clear]: アプリ内ページだけ
  */
-class TotpBridge(host: BridgeHost) : GuardedBridge(host) {
+class TotpBridge(host: PageAccess) : GuardedBridge<PageAccess>(host) {
     private val vault by lazy { TotpVault(ctx) }
 
+    /** 認証アプリの鍵が登録済みか (ページに合った範囲だけ答える) */
     @JavascriptInterface
     fun has(t: String?): Boolean = (host.appPageNow || (trusted(t) && TotpPages.isNarou(host.pageUrlNow))) && vault.has()
 
+    /** いまのコード (なろうの 2 段階認証の入力画面のときだけ。ほかのページでは空) */
     @JavascriptInterface
     fun code(t: String?): String = if (trusted(t) && TotpPages.isLoginInput(host.pageUrlNow)) vault.code().orEmpty() else ""
 
+    /** 鍵を登録する (登録してよい画面からだけ)。登録できたら true */
     @JavascriptInterface
     fun save(key: String?, t: String?): Boolean =
         (host.appPageNow || trusted(t)) && TotpPages.canRegisterFrom(host.pageUrlNow, host.appPageNow) && vault.save(key)
 
+    /** 登録した鍵を消す (アプリ内ページだけ) */
     @JavascriptInterface
     fun clear(): Boolean = forApp(false) { vault.clear(); true }
 }

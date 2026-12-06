@@ -2,6 +2,7 @@
 // ---- 本文 ----
 // 書体の表は site/fonts.js (NH_FONTS)。自分で入れたフォントの一覧は NHFonts (アプリ側)
 const READER_FONTS = [['site', '標準'], ['gothic', 'ゴシック'], ['mincho', '明朝']];
+// 読む画面で選べる書体の一覧 (標準・ゴシック・明朝と、入れたフォント) を作る
 function readerFonts() {
   let custom = [];
   try { custom = JSON.parse(window.NHFonts ? NHFonts.list() : '[]'); } catch (e) { /* 入れたフォントなし */ }
@@ -13,6 +14,17 @@ function setFontFace(font) {
   if (!st) { st = el('style'); st.id = 'nhFontFace'; document.head.appendChild(st); }
   st.textContent = NH_FONTS.face(font);
 }
+// 読書位置を保存データ d に書く (NH.update の fn の中で呼ぶ)。p = {url, ep, no, y, done, next}。
+// chars = この話を初めて最後まで読んだときの本文の文字数 (読書の統計に 1 話として数える。サイトの ui-readpos.js と同じ単位)。数えないときは null
+function putReadPos(d, key, p, chars) {
+  d.progress = d.progress || {};
+  const prev = d.progress[key]; // 同じ話なら、カクヨムの目次の番号 (no) を引き継ぐ (サイトで読んだときに控えたもの)
+  const no = prev && prev.ep === p.ep && prev.no ? prev.no : p.no;
+  d.progress[key] = { url: p.url, ep: p.ep, no, y: p.y, done: p.done, next: p.next, at: Date.now() };
+  if (chars != null) NH.noteRead(d, key, chars); // 記録するかどうか (設定 stats) は NH.noteRead が見る
+  NH.pruneProgress(d);
+}
+// 本文の画面を描く (保存した話を読み、書式・縦書き・読書位置の記録・バーの出し入れを組み立てる)
 async function reader(key, ep) {
   const { site, id } = NH.splitKey(key);
   let meta, rec, i;
@@ -30,6 +42,7 @@ async function reader(key, ep) {
   const prev = eps[i - 1], next = eps[i + 1];
 
   root.innerHTML = '';
+  // 上のバー (目次・表示の設定) と下のバー (前後の話・話数) を作る
   const top = el('div', 'rbar top');
   const bk = iconBtn('back', '目次', () => go(here(key)));
   const st = iconBtn('text', '表示の設定', openSettings);
@@ -40,12 +53,13 @@ async function reader(key, ep) {
   const pos = el('div', 'pos', (i + 1) + ' / ' + eps.length);
   bottom.append(pv, pos, nx);
 
+  // 本文を作る (保存した html を、安全な要素だけにしてから入れる)
   const article = el('div'); article.id = 'text';
   article.innerHTML = NH.cleanHtml(rec.html); // 保存した物でも、表示の前にもう一度安全な要素だけにする
+  const chars = NH.readChars(article.textContent); // 読書の統計用の文字数 (挿絵の代わりの文字・書式の部品を足す前に数える)
   // 挿絵: 保存した名前 (img/<名前>) を、アプリの配信の場所に書き換える。取れていなければ文字で知らせる
-  const imgAt = NH.splitKey(key);
   article.querySelectorAll('img[src^="img/"]').forEach((img) => {
-    img.src = 'https://yomikura.local/offline-img/' + imgAt.site + '/' + imgAt.id + '/' + img.getAttribute('src').slice(4);
+    img.src = NH.APP_ORIGIN + '/offline-img/' + site + '/' + id + '/' + img.getAttribute('src').slice(4);
     img.onerror = () => img.replaceWith(el('span', 'img-missing', '[挿絵が見つかりません]'));
   });
   article.classList.toggle('no-img', !NH.flagOf(S, 'offlineImages')); // 挿絵の表示 (既定は表示)
@@ -53,10 +67,14 @@ async function reader(key, ep) {
   // 本文の端のナビゲーション (なろうの話ページの、上と下にある「前の話・目次・次の話」と同じ): 横書きは本文の上と下、縦書きは右の端 (読み始め) と左の端 (読み終わり)
   const endBtn = (label, to, off) => { const b = el('button', 'endbtn', label); if (off) b.disabled = true; else b.onclick = () => go(to); return b; };
   const toc = () => endBtn('目次', here(key));
-  const endNav = (...btns) => { const d = el('div', 'endnav'); d.append(...btns); return d; };
+  // 本文の端のナビゲーションの欄を作る (ボタンを並べる)
+  // 1 話だけの作品 (短編) は、前後の話が無いので欄ごと出さない (サイトの縦書き ui-vertical.js の短編と同じ)。目次へは上のバーから戻れる
+  const endNav = (...btns) => { if (eps.length < 2) return ''; const d = el('div', 'endnav'); d.append(...btns); return d; };
+  // 文字の大きさ・行間・書体を、本文に入れる css の文字にまとめる
   const fs = 17 * ((S.size || 100) / 100);
   setFontFace(S.font);
   const css = 'font-size:' + fs + 'px;line-height:' + (S.lh || 1.9) + ';' + (NH_FONTS.family(S.font) ? 'font-family:' + NH_FONTS.family(S.font) + ';' : '');
+  // 縦書きと横書きで、本文を入れる箱の組み立てを分けて行う (縦書きは右から左へ進む)
   let scroller;
   if (vertical) {
     scroller = el('div'); scroller.id = 'vwrap';
@@ -79,42 +97,47 @@ async function reader(key, ep) {
   const metrics = () => vertical
     ? { pos: -scroller.scrollLeft, max: scroller.scrollWidth - scroller.clientWidth }
     : { pos: window.scrollY, max: document.documentElement.scrollHeight - window.innerHeight };
+  // 進み具合 y (0〜1) の位置へ本文を動かす
   const seek = (y) => { const m = metrics(); if (vertical) scroller.scrollLeft = -y * m.max; else window.scrollTo(0, y * m.max); };
+  // 現在の進み具合 (0〜1) を求める。動かせない短い話は、最後まで見たものとして 1 にする
   const ratio = (m) => (m.max <= 8 ? 1 : Math.max(0, Math.min(1, m.pos / m.max)));
   let armed = false, timer = 0;
   const saved = (load().progress || {})[key];
   let lastY = saved && saved.ep === ep ? saved.y : null, lastDone = saved && saved.ep === ep ? !!saved.done : null; // 最後に書いた位置 (変わっていなければ書き直さない)
+  let doneSticky = !!(saved && saved.ep === ep && saved.done); // 同じ話では、一度読み終えたら外さない (読み返しで上へ戻っても、読みかけに戻さない。サイトの ui-readpos.js と同じ)
+  // この話は、開いているあいだ 1 回だけ、読書の統計に数える。前に最後まで読んだ話 (サイトで読んだ話も含む) を開き直したときは、もう一度数えない (サイトの ui-readpos.js と同じ)
+  const firstRead = NH.readOnce(doneSticky);
   // 一部の話だけ保存した作品では、順番は保存した中でのもの (2 話目しか無いのに「1 / 2」と出て紛らわしいので「保存 1 / 2」)
   const partial = !!meta.total && eps.length < meta.total;
   // 「次の話」の行き先。保存した次の話が、目次の次の話とは限らない (一部だけ保存・飛びがある) ので、そのときは作品のページへ。null (= 読了) にしない
   const contiguous = !next || !/^(narou|hameln)/.test(site) || Number(next.ep) === Number(ep) + 1; // なろう・ハーメルンの番号は、目次の位置
   const nextUrl = next && contiguous ? next.url : (partial || next ? meta.url : null);
+  // 読書位置を保存する (変わっていなければ書かない。画面の下の進み具合の表示も更新する)
   const write = () => {
     if (!armed) return;
     const m = metrics();
     const y = ratio(m);
-    const done = y >= 0.98;
-    pos.textContent = (partial ? '保存 ' : '') + (i + 1) + ' / ' + eps.length + ' ・ ' + Math.round(y * 100) + '%';
+    const done = y >= 0.98 || doneSticky;
+    if (done) doneSticky = true;
+    pos.textContent = (partial ? '保存分 ' : '') + (i + 1) + ' / ' + eps.length + ' ・ ' + Math.round(y * 100) + '%';
     if (lastY !== null && Math.abs(y - lastY) < 0.005 && done === lastDone) return;
     lastY = y; lastDone = done;
-    NH.update((d) => {
-      d.progress = d.progress || {};
-      const prev = d.progress[key]; // 同じ話なら、カクヨムの目次の番号 (no) を引き継ぐ (サイトで読んだときに控えたもの)。全話を保存していれば、目次の位置が番号
-      const no = prev && prev.ep === ep && prev.no ? prev.no : (meta.total && eps.length === meta.total ? i + 1 : undefined);
-      d.progress[key] = { url: rec.url, ep: ep, no, y, done, next: nextUrl, at: Date.now() };
-      NH.pruneProgress(d);
-    });
+    const read = firstRead(done); // 最後まで読んだ (初めて)
+    // 全話を保存していれば、目次の位置が話の番号
+    NH.update((d) => putReadPos(d, key, { url: rec.url, ep, no: meta.total && eps.length === meta.total ? i + 1 : undefined, y, done, next: nextUrl }, read ? chars : null));
   };
   const target = vertical ? scroller : window;
   // 進む向きへ動かすと上部バーを隠し、戻すと出す (サイトのページと同じ)。進む = 縦書きは左へ、横書きは下へ
   let lastPos = metrics().pos, acc = 0, barHidden = false, mute = 0;
+  // 上部バーの出し入れをまとめて行う (隠すかどうか・スクロール判定の初期化・一時的な無視)
   const setBar = (h) => { barHidden = h; acc = 0; mute = Date.now() + 450; document.body.classList.toggle('bars-hidden', h); NH.off.readerBar(h); }; // バーの出入りで画面の広さが変わり、スクロールの知らせが出るので、しばらく無視する
-  // バーを隠す設定 (スクロールで隠す・普段は隠しておく) のときは、Kindle のように、本文を画面いっぱいに置いて、バーは本文の上に半透明で重ねる。
+  // バーを隠す設定 (スクロールで隠す・端から表示) のときは、Kindle のように、本文を画面いっぱいに置いて、バーは本文の上に半透明で重ねる。
   // 横書きでバーを隠す設定: 出すのは本文のタップだけ (スクロールでは出さない)。出ているバーは、スクロールし始めると隠す。縦書き: 出すのはタップだけ (戻す向きでは出さない)。出ているバーは、進む向きで隠す。
   // どちらも、本文の広さは変わらないので、文字は動かない (上のタブバーも、縦書きでは本文に重ねる = アプリ側 MainActivity.applyBarOverlay)
-  const overlay = vertical || NH.barModeOf(S) !== 'always'; // 縦書きは、タブバーの設定に関わらず、本文のバーを重ねる (タブバーを隠す設定なら、タブバーも同時に出し入れ。「いつも表示」なら出したまま)
+  const overlay = vertical || NH.barModeOf(S) !== 'always'; // 縦書きは、タブバーの設定に関わらず、本文のバーを重ねる (タブバーを隠す設定なら、タブバーも同時に出し入れ。「常に表示」なら出したまま)
   document.body.classList.toggle('bars-overlay', overlay);
   document.body.classList.toggle('bars-opaque', NH.flagOf(S, 'readerBarOpaque', false)); // バーを不透明にする設定
+  // スクロールの向きに合わせて上部バーを隠す・出す (サイトのページと同じ動き)
   const barScroll = () => {
     const m = metrics(), p = m.pos, dy = p - lastPos; lastPos = p;
     if (Date.now() < mute) return;
@@ -142,28 +165,41 @@ async function reader(key, ep) {
     // 初回だけ、バーの出し方を知らせる (本文だけが出ていて、気づきにくいため)。一度出したら、もう出さない
     if (!NH.flagOf(S, "readerTapHintShown", false)) setTimeout(() => { snack("本文をタップすると、バーが出ます (もう一度タップで隠れます)"); setSetting("readerTapHintShown", true); }, 1800);
   }
+  // 画面を離れるとき・隠すときに、読書位置を保存する
   window.addEventListener('pagehide', write);
   document.addEventListener('visibilitychange', () => { if (document.hidden) write(); });
   ['touchstart', 'wheel'].forEach((ev) => target.addEventListener(ev, () => { armed = true; }, { passive: true }));
 
+  // 前回の位置へ戻す (利用者が動かし始めたら、戻す処理は止める)。
+  // 自分で入れたフォント (数 MB) と挿絵は、読み込み終わると配置が変わる。終わってからもう一度戻し、位置の保存はそのあとで始める
+  // (先に保存すると、ずれた位置で前回の位置を上書きし、開き直すたびにずれていった)。長く待ちすぎないよう 3 秒まで
+  const settled = Promise.race([
+    Promise.all([
+      document.fonts ? document.fonts.ready : null,
+      ...[...document.querySelectorAll('img')].map((im) => (im.complete ? null : new Promise((r) => { im.addEventListener('load', r, { once: true }); im.addEventListener('error', r, { once: true }); }))),
+    ]),
+    new Promise((r) => setTimeout(r, 3000)),
+  ]);
   if (saved && saved.ep === ep && !saved.done && saved.y > 0.005) {
     [0, 200, 600].forEach((ms) => setTimeout(() => { if (!armed) seek(saved.y); }, ms));
+    settled.then(() => { if (!armed) seek(saved.y); });
     setTimeout(() => { if (!armed) snack('前回の位置から再開'); }, 300);
   }
   // 読み終えた話を開き直しただけでは、位置を書き換えない (読了が外れる)
-  setTimeout(() => { armed = true; if (!(saved && saved.ep === ep && saved.done)) write(); }, 1200);
+  Promise.all([settled, new Promise((r) => setTimeout(r, 1200))]).then(() => setTimeout(() => { armed = true; if (!(saved && saved.ep === ep && saved.done)) write(); }, 200));
 
   // 表示の設定 (本文の文字は、サイトを読むときの設定と共通)
   function openSettings() {
     const sh = $('sheet'); sh.innerHTML = '';
     sh.append(el('div', 'grip'), el('h2', '', '表示'));
     const g = el('div', 'group');
+    // 数値を − と ＋ で増減する行を作る (範囲内に収めて設定へ保存する)
     const stepper = (label, k, def, min, max, stepBy, fmt) => {
       const r = el('div', 'setrow');
       const val = el('span', 'val');
-      const cur = () => { const v = settings()[k]; return v == null || v < min ? def : v; }; // 設定の画面の「標準」(行間 0) などは既定の値として扱う
+      const cur = () => { const v = Number(settings()[k]); return v >= min ? v : def; }; // 設定の画面の「標準」(行間 0)・未設定・数でない値は既定の値として扱う (文字の "120" も数にする。＋が文字のつなぎにならないように)
       const paint = () => (val.textContent = fmt(cur()));
-      const mk = (txt, dir) => { const b = el('button', 'step', txt); b.setAttribute('aria-label', label + (dir < 0 ? 'を小さく' : 'を大きく')); b.onclick = () => { setSetting(k, Math.round(Math.max(min, Math.min(max, cur() + dir * stepBy)) * 100) / 100); paint(); }; return b; };
+      const mk = (txt, dir) => { const b = el('button', 'step', txt); b.setAttribute('aria-label', label + (dir < 0 ? (k === 'lh' ? 'を狭く' : 'を小さく') : (k === 'lh' ? 'を広く' : 'を大きく'))); b.onclick = () => { setSetting(k, Math.round(Math.max(min, Math.min(max, cur() + dir * stepBy)) * 100) / 100); paint(); }; return b; };
       r.append(el('span', 'lbl', label), mk('−', -1), val, mk('＋', 1)); paint();
       return r;
     };
@@ -180,20 +216,20 @@ async function reader(key, ep) {
         b.onclick = () => { setSetting('font', v); seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); };
         seg.appendChild(b);
       });
-      fr.append(el('span', 'lbl', '書体'), seg);
+      fr.append(el('span', 'lbl', 'フォント'), seg);
     } else {
       // 入れたフォントがあるときは、並べきれないので選ぶ形にする
       const sel = el('select', 'picker');
       fonts.forEach(([v, t]) => { const o = el('option', '', t); o.value = v; o.selected = (S.font || 'site') === v; sel.appendChild(o); });
       sel.onchange = () => setSetting('font', sel.value);
-      fr.append(el('span', 'lbl', '書体'), sel);
+      fr.append(el('span', 'lbl', 'フォント'), sel);
     }
     const ir = el('label', 'setrow');
     const isw = el('input', 'switch'); isw.type = 'checkbox'; isw.checked = NH.flagOf(S, 'offlineImages');
     isw.onchange = () => setSetting('offlineImages', isw.checked);
     ir.append(el('span', 'lbl', '挿絵を表示する'), isw);
-    g.append(vr, fr, stepper('文字の大きさ', 'size', 100, 80, 250, 10, (v) => v + '%'), stepper('行の間隔', 'lh', 1.9, 1.2, 3, 0.1, (v) => v.toFixed(1)), ir);
-    sh.append(g, el('p', 'hint', '閉じると反映します'));
+    g.append(vr, fr, stepper('文字サイズ', 'size', 100, 80, 250, 10, (v) => v + '%'), stepper('行間', 'lh', 1.9, 1.2, 3, 0.1, (v) => v.toFixed(1)), ir);
+    sh.append(g, el('p', 'hint', '閉じると反映されます'));
     sheetShow(sh, '表示', () => { sheetHide(sh); location.reload(); });
   }
 }

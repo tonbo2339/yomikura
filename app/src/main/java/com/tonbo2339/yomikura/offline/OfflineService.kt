@@ -8,15 +8,11 @@ import android.os.Build
 import android.os.IBinder
 import android.net.Uri
 import android.webkit.JavascriptInterface
-import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayInputStream
 import java.io.File
 
 /**
@@ -182,6 +178,7 @@ class OfflineService : Service() {
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
+    /** 作品 j の保存を始める (作品のページを開く WebView を作る)。サイトが休止中・WebView を作れないときは、始めずに止めるか戻す */
     private fun startJob(j: SaveQueue.Job) {
         // 更新の確認など、ほかでアクセスを止められたばかりのサイトには、続けて取りに行かない (「もう一度」で、少し待ってから保存できる)
         if (SiteRest.isResting(this, j.site, auto = false)) {
@@ -220,50 +217,28 @@ class OfflineService : Service() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.loadsImagesAutomatically = false
+            // JS の窓口を入れる: 保存データの書き込み (NHStore) と、保存の進み・終わりの窓口 (NHOffline。この作品に結びつける)
             addJavascriptInterface(BgStore(this@OfflineService) { main.post { BgCheck.onDataChanged?.invoke() } }, "NHStore")
             addJavascriptInterface(Bridge(j), "NHOffline")
-            val client = object : WebViewClient() {
+            // 読み込みの見張り・挿絵の通信の止め方・対応サイト以外への移動の禁止は、この client で行う
+            // 安全のための決まり (対応サイトの https だけ・止める通信・表示用プロセスの落ち) は HeadlessClient
+            val client = object : HeadlessClient(TAG, "offline", blocker, { ready }) {
                 private var injected = false
                 var failed = false // 読み込みに失敗して、やり直しを待っている
                 private var tries = 0
 
-                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) =
-                    NetLog.webError("offline", request, response.statusCode, response.responseHeaders)
-
-                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                    NetLog.page("offline", request)
-                    // 対応サイト以外のページは開かせない (保存の窓口とトークンを、保存する作品の外へ渡さないため)
-                    if (request.isForMainFrame && !SiteUrls.isSupportedHost(request.url.host.orEmpty())) {
-                        Diag.w(TAG, "off-site request: ${request.url.scheme}://${request.url.host}") // どの URL で止まったかを残す (「対応していない URL です」の原因の切り分け用)
-                        // WebView の別のスレッドから呼ばれるので、作品の後始末は画面のスレッドで行う
-                        main.post { if (web === view) finishJob(JSONObject().put("error", "対応していない URL です").toString()) }
-                        return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
-                    }
-                    return if (blocker.shouldBlock(request.url.host)) WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) else null
-                }
-
-                // 作品のページの中から別のページへは行かせない (保存の窓口を、保存する作品の外へ広げないため)
-                // 作品のページの中から、対応サイト以外へは行かせない。対応サイト内の https への移動 (リダイレクトなど) は通す
-                // (一律に止めると、作品のページが移動するときに読み込みが止まり、10 分後に「応答がない」で終わっていた)
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
-                    !(request.url.scheme == "https" && SiteUrls.isSupportedHost(request.url.host.orEmpty()))
-
-                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { ready?.started(url) }
-
-                override fun onPageFinished(view: WebView, url: String?) {
-                    if (ready?.finished(url) == true) return // 見張り (PageReady) がもう入れた
-                    inject(view, url)
-                }
+                // WebView の別のスレッドから呼ばれるので、作品の後始末は画面のスレッドで行う
+                override fun onOffSite(view: WebView, url: Uri) { main.post { if (web === view) finishJob(JSONObject().put("error", "対応していない URL です").toString()) } }
+                override fun onCrash(view: WebView) { main.post { if (web === view) finishJob(JSONObject().put("error", "ブラウザの処理が止まりました").toString()) } }
 
                 /** 作品のページに保存の JS を入れる (onPageFinished か、完了の来ないときの見張りから) */
-                fun inject(view: WebView, url: String?) {
+                override fun inject(view: WebView, url: String?) {
                     if (injected || failed) return
-                    // 対応サイトの https のページにだけ入れる (別のページへ飛ばされていたら、合言葉を渡さず打ち切る)
-                    val u = Uri.parse(url.orEmpty())
                     // 読み込みの途中 (最初のページが切られて about:blank になったなど) は、まだ入れず、本当のページが終わるのを待つ。
                     // これまでは、ここで「対応していない URL」として作品ごと止めていた (保存中に別のページを開いたときなどに起きた)
                     if (url.isNullOrEmpty() || url == "about:blank") return
-                    if (u.scheme != "https" || !SiteUrls.isSupportedHost(u.host.orEmpty())) {
+                    // 対応サイトの https のページにだけ入れる (別のページへ飛ばされていたら、合言葉を渡さず打ち切る)
+                    if (!allowed(url)) {
                         Diag.w(TAG, "off-site page: $url")
                         injected = true
                         main.post { if (web === view) finishJob(JSONObject().put("error", "対応していない URL です").toString()) }
@@ -271,13 +246,8 @@ class OfflineService : Service() {
                     }
                     injected = true
                     jsStarted = true
-                    try { view.evaluateJavascript(js, null) } catch (e: Exception) { Diag.e(TAG, "inject", e); finishJob(JSONObject().put("error", "保存の準備ができませんでした").toString()) }
-                }
-
-                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                    Diag.w(TAG, "render process gone")
-                    main.post { if (web === view) finishJob(JSONObject().put("error", "ブラウザの処理が止まりました").toString()) }
-                    return true
+                    // 失敗したときの後始末 (WebView を消す) は、onPageFinished などのコールバックを抜けてから行う
+                    try { view.evaluateJavascript(js, null) } catch (e: Exception) { Diag.e(TAG, "inject", e); main.post { if (web === view) finishJob(JSONObject().put("error", "保存の準備ができませんでした").toString()) } }
                 }
 
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -293,7 +263,7 @@ class OfflineService : Service() {
                         failed = false
                         view.loadUrl(j.url)
                     }, LOAD_RETRY_MS)
-                    else if (web === view) finishJob(JSONObject().put("error", "ページを開けませんでした").toString())
+                    else main.post { if (web === view) finishJob(JSONObject().put("error", "ページを開けませんでした").toString()) } // WebView を消すので、このコールバックを抜けてから
                 }
             }
             webViewClient = client
@@ -304,7 +274,7 @@ class OfflineService : Service() {
                 return@apply
             }
             loadUrl(url)
-            // 公開版は広告を止めないので、広告の枠が終わらず onPageFinished が来ないことがある。本文が読めたら入れる
+            // 広告の枠が終わらず onPageFinished が来ないことがある (公開版は広告を止めない) ので、本文が読めた時点で JS を入れる見張りも付ける
             ready = PageReady(main, { v -> if (web === v && !client.failed && !cancelRequested && !removedRequested) v.loadUrl(url) }) { v, u -> if (web === v) client.inject(v, u) }.also { it.watch(this) }
         }
     }
@@ -322,6 +292,7 @@ class OfflineService : Service() {
             pump()
             return
         }
+        // 結果 (JS の終わり方) から、作品の状態とお知らせの文を決める
         val status: SaveQueue.Status
         val note: String
         when {
@@ -329,16 +300,16 @@ class OfflineService : Service() {
             cancelRequested || removedRequested -> { status = SaveQueue.Status.STOPPED; note = "中止しました。保存した話はそのまま残ります" }
             r.optBoolean("blocked") -> {
                 status = SaveQueue.Status.NEEDS_CHECK
-                note = "確認画面が出たので止めました。アプリでサイトを開いて通してから、もう一度保存してください"
+                note = "確認画面が出たので止めました。アプリでサイトを開いて確認を済ませてから、もう一度保存してください"
             }
             r.optInt("fails") >= 3 -> {
                 status = SaveQueue.Status.STOPPED
-                note = "続けて取り込めなかったので止めました (${r.optString("lastErr")})"
+                note = "続けて保存できなかったので止めました (${r.optString("lastErr")})"
             }
             else -> {
                 status = SaveQueue.Status.DONE
                 val failed = r.optInt("failed")
-                note = if (failed > 0) "$failed 話は取り込めませんでした。もう一度保存すると、取り込めなかった話だけ続けて保存します" else ""
+                note = if (failed > 0) "$failed 話は保存できませんでした。もう一度保存すると、保存できなかった話だけ続けて保存します" else ""
             }
         }
         // 保存の途中で話が足された (同じ作品をもう一度キューに入れた) ときは、終わらせず順番待ちに戻す
@@ -355,7 +326,8 @@ class OfflineService : Service() {
         val done = status == SaveQueue.Status.DONE
         // 自動更新で新しい話が無かった (または 1 話も保存しなかった) ときは、通知しない
         val quiet = cur.refresh && ok == 0 && done
-        if (!again && !quiet) notifier.done(
+        // 作品を消した・キューから外したために止まったときも、通知しない (「保存を止めました」は、利用者が中止したときと、失敗で止まったときだけ)
+        if (SaveQueue.notifiesFinish(again, quiet, cancelRequested, removedRequested, latest != null)) notifier.done(
             if (done) "保存しました: ${cur.title}" else "保存を止めました: ${cur.title}",
             "$ok 話を保存しました。$note".trimEnd(),
             cur.title,
@@ -391,6 +363,7 @@ class OfflineService : Service() {
     @Volatile private var wifiOnlyAt = 0L
     @Volatile private var wifiOnlyValue = false
 
+    /** 「Wi-Fi のときだけ保存する」の設定。保存データ全体を読むので、数秒は前の値を使う */
     private fun wifiOnlySetting(): Boolean {
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - wifiOnlyAt > WIFI_ONLY_CACHE_MS) {
@@ -423,6 +396,7 @@ class OfflineService : Service() {
         false
     }
 
+    /** 保存中の通知と、アプリ内の保存の帯 (OfflineStatus) を、いまの様子に合わせて出し直す */
     private fun refreshNotice() {
         if (destroyed || stopping) return // 閉じたあとに届いた回線の知らせで、保存中の通知を出し直さない
         notifier.refresh(progressNow())
@@ -448,6 +422,7 @@ class OfflineService : Service() {
      * forJob = この WebView が保存している作品。前の作品の遅れて届いた知らせ (進み・終わり) で、次の作品を動かさないため。
      */
     private inner class Bridge(private val forJob: SaveQueue.Job) {
+        /** 合言葉 (t) が、このプロセスの合言葉と合うか */
         private fun authed(t: String?) = t != null && t == NHData.token
 
         /** いま保存している作品の話・目録だけ書ける (保存を消された作品を、書き戻さない) */
@@ -457,14 +432,17 @@ class OfflineService : Service() {
         }
 
         // 確認と書き込みは、削除と同じロックの中で一続きに行う (確認のあとに消された作品へ、書き戻さない)
+        /** 1 話を書く。今保存中の作品だけ (削除された作品には書かない)。合言葉が合わなければ false */
         @JavascriptInterface
         fun putEpisode(site: String, id: String, ep: String, json: String, t: String?): Boolean =
             authed(t) && store.guarded({ mine(site, id) }) { store.putEpisode(site, id, ep, json) }
 
+        /** 作品の目録 (meta.json) を書く。今保存中の作品だけ。合言葉が合わなければ false */
         @JavascriptInterface
         fun putMeta(site: String, id: String, json: String, t: String?): Boolean =
             authed(t) && store.guarded({ mine(site, id) }) { store.putMeta(site, id, json) }
 
+        /** 作品の目録 (meta.json) の中身を読む。合言葉が合うときだけ */
         @JavascriptInterface
         fun meta(site: String, id: String, t: String?): String = if (authed(t)) store.meta(site, id) else ""
 
@@ -481,6 +459,7 @@ class OfflineService : Service() {
             }
         }
 
+        /** 挿絵の結果を、JS の NH.off.imageDone へ画面のスレッドで返す */
         private fun replyImage(req: Int, result: String) {
             main.post {
                 if (job !== forJob) return@post // 前の作品の遅れた返事 (その WebView はもう無い)
@@ -494,6 +473,7 @@ class OfflineService : Service() {
         fun saveImageData(site: String, id: String, url: String, base64: String, t: String?): String =
             if (authed(t) && mine(site, id)) ImageSaver.saveData(store, site, id, url, base64, { blocker.shouldBlock(it) }, { mine(site, id) }) else "{}"
 
+        /** 止めるべきか (中止された・キューから外された)。合言葉が無いときは止める */
         @JavascriptInterface
         fun stopRequested(t: String?): Boolean {
             if (!authed(t)) return true
@@ -545,7 +525,7 @@ class OfflineService : Service() {
         private const val TAG = "Yomikura.offline"
         private const val STALL_MS = 10 * 60_000L
         private const val LOW_SPACE_NOTE = "端末の空き容量が足りないので止めました。空きを作ってから「もう一度」で保存してください"
-        private const val REST_NOTE = "このサイトにアクセスを止められたばかりなので、止めました。サイトを開いて確認画面を通し、少し待ってから、もう一度保存してください"
+        private const val REST_NOTE = "このサイトへのアクセスが制限されたばかりなので、中断しました。サイトを開いて確認を済ませ、少し待ってから、もう一度保存してください"
         private const val WIFI_ONLY_CACHE_MS = 3_000L
         private const val LOAD_TRIES = 3
         private const val LOAD_RETRY_MS = 4_000L

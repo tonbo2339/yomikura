@@ -16,10 +16,12 @@
   note.textContent = 'このチェックを入れないと、アプリがログイン状態を確認できず、正常に動作しません。';
   note.style.cssText = 'margin:8px 0 0;padding:10px 12px;border-radius:10px;background:#fff4e5;color:#8a4b00;' +
     'font:600 13px/1.5 sans-serif;border:1px solid #f0c27a;';
+  // 最初は隠しておき、チェックを外したときだけ出す
   note.hidden = true;
   const field = box.closest('label') || box.parentElement;
   field.insertAdjacentElement('afterend', note);
 
+  // チェックの状態に合わせて、注意を出す・隠す
   const paint = () => { note.hidden = box.checked; };
   box.addEventListener('change', paint);
   paint();

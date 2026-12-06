@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+// Totp: TOTP コードの計算 (RFC 6238)・鍵の正規化・切り替わりまでの秒数を検査する
 class TotpTest {
     // RFC 6238 付録 B の SHA-1 の鍵 "12345678901234567890" の Base32
     private val rfcKey = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"

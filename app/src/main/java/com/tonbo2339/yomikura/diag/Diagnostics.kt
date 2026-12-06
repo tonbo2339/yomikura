@@ -17,6 +17,7 @@ object Diagnostics {
         }
     }
 
+    /** 診断情報の全文を作る (アプリ・端末・通知と省電力・データの件数・直近のエラー)。中身の要らない情報だけを載せる */
     fun report(ctx: Context): String {
         val app = ctx.applicationContext
         val pkg = app.packageManager.getPackageInfo(app.packageName, 0)
@@ -28,8 +29,9 @@ object Diagnostics {
         val net = Connectivity.label(app)
         val sections = listOf(
             "アプリ" to listOf(
-                "${BuildConfig.APP_NAME} ${pkg.versionName} ($code)",
-                "版: ${Edition.ID}${if (BuildConfig.DEBUG) " (debug)" else ""} / ${app.packageName}",
+                // どの版かは、アプリ名 (BuildConfig.APP_NAME) とパッケージ名で分かるので、別の行にしない
+                "${BuildConfig.APP_NAME} ${pkg.versionName} ($code)${if (BuildConfig.DEBUG) " debug" else ""}",
+                app.packageName,
             ),
             "端末" to listOf(
                 "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) / ${Build.MANUFACTURER} ${Build.MODEL}",

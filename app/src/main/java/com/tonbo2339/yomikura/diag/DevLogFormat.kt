@@ -17,7 +17,9 @@ object DevLogFormat {
     private const val TIME_LENGTH = 23
     private val BREAKS = Regex("""[\r\n\t]+""")
 
+    /** 時刻の書式 (行の時刻と同じ形)。指定した時刻帯で作る */
     private fun formatter(zone: TimeZone) = SimpleDateFormat(TIME_PATTERN, Locale.JAPAN).apply { timeZone = zone }
+    /** 改行・タブを空白にして、前後の空白を取る (1 行に収めるため) */
     private fun flat(s: String) = BREAKS.replace(s, " ").trim()
 
     /** ログに出す時刻の文 (行の時刻と同じ形) */
@@ -27,6 +29,7 @@ object DevLogFormat {
     fun fieldsOf(vararg pairs: Pair<String, Any?>): String =
         pairs.filter { it.second != null }.joinToString(" ") { "${it.first}=${it.second}" }
 
+    /** 1 件ぶんの行 (タブ区切り) を作る */
     fun format(at: Long, category: String, level: Char, message: String, fields: String = "", zone: TimeZone = TimeZone.getDefault()): String =
         listOf(formatter(zone).format(Date(at)), flat(category), level.toString(), flat(message), flat(fields)).joinToString("\t")
 

@@ -22,10 +22,13 @@ object NHData {
     @Volatile var version = 0L
         private set
 
+    /** 保存データを入れた SharedPreferences */
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(Edition.PREFS_NAME, Context.MODE_PRIVATE)
 
+    /** 保存データの生の文字列 (JSON)。無ければ空 */
     fun get(ctx: Context): String = prefs(ctx).getString(KEY, "") ?: ""
 
+    /** 保存データを解析して返す (読むだけ。書き換えても保存されない) */
     fun obj(ctx: Context): JSONObject = get(ctx).toJsonOrEmpty()
 
     /**
@@ -50,6 +53,7 @@ object NHData {
         runCatching { Diag.w("Yomikura.data", "stored data unreadable; kept a copy") }
     }
 
+    /** 保存データ全体を書く (読めない中身は写しに残す)。版を 1 つ進める */
     fun set(ctx: Context, json: String) = synchronized(lock) {
         keepUnreadable(ctx, json)
         prefs(ctx).edit().putString(KEY, json).apply()

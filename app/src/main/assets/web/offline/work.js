@@ -1,5 +1,6 @@
 // offline.html: 作品の目次
 // ---- 作品の目次 ----
+// 作品の目次を描く (続きから・最初からのボタン、保存した話の一覧、戻ったときのスクロール位置の復元)
 async function work(key) {
   const { site, id } = NH.splitKey(key);
   let meta;
@@ -38,11 +39,12 @@ async function work(key) {
   }
   root.appendChild(row);
 
+  // 保存した話の一覧。読書位置の話には、読了か読んだ割合を出す
   const g = addGroup(root, '保存した話');
   eps.forEach((e, i) => {
     const c = el('button', 'cell ep');
     const t = (e.title || '').normalize('NFKC').trim();
-    c.append(el('span', 'text ep-title', !t ? (i + 1) + '話' : /^\d+$/.test(t) ? t + '話' : e.title)); // 題名が番号だけ (「２」) の作品は「2話」
+    c.append(el('span', 'text ep-title', !t ? (i + 1) + ' 話' : /^\d+$/.test(t) ? t + ' 話' : e.title)); // 題名が番号だけ (「２」) の作品は「2 話」
     if (p && p.ep === e.ep) c.appendChild(el('span', 'state', p.done ? '読了' : Math.round(p.y * 100) + '%'));
     c.onclick = () => { rememberTocY(key); location.href = here(key, e.ep); };
     g.appendChild(c);

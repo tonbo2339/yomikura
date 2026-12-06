@@ -3,6 +3,7 @@ window.NH.define('history', function (NH) {
   NH.need('store');
   NH.need('siteinfo');
   NH.need('list-model');
+  NH.need('stats'); // NH.dayKey
   // ---- 閲覧履歴 ----
   // history: [{key, site, id, title, url, ep, at, appAt, siteAt, siteUrl, total, totalAt, status, r18, sub, epNo, epNoEp, pr, reads}] 新しい順。
   //   appAt  = アプリで最後に開いた時刻 (url / ep はそのときの話。短編・目次は ep = null)
@@ -11,6 +12,7 @@ window.NH.define('history', function (NH) {
   //   reads = 日ごとに読んだ話 (NH.noteEpisodeRead)
   // 公式の履歴はユーザーがそのページを開いたときだけ取り込む (こちらから取りに行かない)。
   NH.HISTORY_MAX = 300; // 保存する作品数の既定 (settings.historyMax。0 = 無制限)
+  // 閲覧履歴を記録するか (設定 history が false でなければ true)
   NH.historyOn = (d) => NH.flag(d, 'history');
   // 1.0.x の不具合 (ログインしていない話ページで、なろうの作品名を「ログイン」と取った) で残った作品名を片付ける。
   // リストは ID を仮の名前に (開いたときに直る)、履歴はリストの名前か空 (「作品名不明」と出て、開いたときに直る) にする。直した数を返す
@@ -57,15 +59,18 @@ window.NH.define('history', function (NH) {
     const fixTitle = !!pageTitle && d.readLater.some((x) => x.key === key && (!x.title || x.title === x.id));
     const h = d.history || [];
     const i = h.findIndex((x) => x.key === key);
+    // 作品名: 引数 → 履歴 → リストの順に探す
     title = title || (i >= 0 && h[i].title) || (NH.findItem(d, w) || {}).title || '';
     const track = NH.historyOn(d) && !!title;
     if (!fixSub && !fixTitle && !track) return;
     NH.update((d) => {
+      // リストの作品の掲載サイト・作品名を直す
       if (fixSub) d.readLater.forEach((x) => { if (x.key === key) x.sub = sub; });
       if (fixTitle) d.readLater.forEach((x) => { if (x.key === key && (!x.title || x.title === x.id)) x.title = pageTitle; });
       if (!track || !NH.historyOn(d)) return;
       const h = (d.history = d.history || []);
       const i = h.findIndex((x) => x.key === key);
+      // 同じ作品は履歴の中から外して、先頭に入れ直す
       const e = i >= 0 ? h.splice(i, 1)[0] : { key, site: w.site, id: w.id };
       e.title = title;
       if (i >= 0 && e.url && w.episode == null && !short) { h.splice(i, 0, e); return; } // 目次を開いただけなら、読んだ時刻も順番も変えない
@@ -83,13 +88,14 @@ window.NH.define('history', function (NH) {
 
   // ---- 日ごとに読んだ話の記録 (履歴の行に「今日 3〜5・7話」と出す)。history[].reads = {'2026-10-17': [3, 5, ...]} (話番号の昇順) ----
   NH.READ_LOG_DAYS = 30; // 何日前の日まで残すか
-  NH.dayKey = (t) => { const x = new Date(t); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  // 日付の形 'YYYY-MM-DD' は NH.dayKey (stats.js。こちらより先に読み込まれる)
   // key の履歴に、その日読んだ話 n を足す。足したら true (履歴に無い作品・すでに足した話は false)。NH.update の fn の中で呼ぶ
   NH.noteEpisodeRead = (d, key, n, now = Date.now()) => {
     const h = (d.history || []).find((x) => x.key === key);
     if (!h || !n) return false;
-    const reads = (h.reads = h.reads || {});
-    const day = (reads[NH.dayKey(now)] = reads[NH.dayKey(now)] || []);
+    const reads = (h.reads = h.reads && typeof h.reads === 'object' && !Array.isArray(h.reads) ? h.reads : {});
+    const k = NH.dayKey(now);
+    const day = (reads[k] = Array.isArray(reads[k]) ? reads[k] : []); // 配列でない (手で直した・古いバックアップ) ときは作り直す (includes で落ちて、同じ NH.update の書き込みごと消えないように)
     if (day.includes(n)) return false;
     day.push(n);
     day.sort((a, b) => a - b);
@@ -127,7 +133,7 @@ window.NH.define('history', function (NH) {
         }
         // 公式にしか無い作品 (別の端末で読んだものなど) は時刻が分からない。
         // at を負の値 (公式の並び順) にして、アプリで読んだ作品より後ろに並べる
-        if (!e.appAt) e.at = -(idx + 1);
+        if (!e.appAt && !(e.at > 0)) e.at = -(idx + 1); // アプリで読んだ時刻 (at > 0) を持つものは消さない (古い版・バックアップの、appAt の無いもの)
         Object.assign(e, { siteAt: now, siteUrl: u.url, title: e.title || u.title });
         if (u.total) e.total = u.total;
       });

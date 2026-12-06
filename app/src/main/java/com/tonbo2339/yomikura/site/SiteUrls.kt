@@ -44,6 +44,7 @@ object SiteUrls {
     }
 
     private fun normHost(host: String) = host.lowercase().removeSuffix(".")
+    /** URL のクエリから name の値を取る (読めなければ空) */
     private fun queryParam(url: String, name: String): String =
         try { URI(url).rawQuery.orEmpty().split('&').firstOrNull { it.substringBefore('=') == name }?.substringAfter('=', "").orEmpty() } catch (e: Exception) { "" }
 
@@ -59,13 +60,14 @@ object SiteUrls {
         return if (pattern.startsWith("*.")) host.endsWith(pattern.removePrefix("*")) else host == pattern
     }
 
-    /** R18 のサイトのホスト (ノクターン・ムーンライト・ミッドナイト・R18 の作品と感想・ハーメルンの R18)。NSFW モードで通信を止める対象 */
-    internal val R18_HOSTS = setOf("noc.syosetu.com", "mnlt.syosetu.com", "mid.syosetu.com", "novel18.syosetu.com", "novelcom18.syosetu.com", "h.syosetu.org")
+    /** R18 のサイトのホスト (ノクターン・ムーンライト・ミッドナイト・R18 の作品と感想・R18 の作者ページ・ハーメルンの R18)。NSFW モードで通信を止める対象 */
+    internal val R18_HOSTS = setOf("noc.syosetu.com", "mnlt.syosetu.com", "mid.syosetu.com", "novel18.syosetu.com", "novelcom18.syosetu.com", "h.syosetu.org", "xmypage.syosetu.com")
 
     /** R18 のサイトの URL か (R18 のブックマーク /favnovelmain18/ も含む)。 */
     fun isR18Url(url: String?): Boolean {
         val host = hostOf(url)
-        return host in R18_HOSTS || (host == "syosetu.com" && pathOf(url).startsWith("/favnovelmain18"))
+        return host in R18_HOSTS || (host == "syosetu.com" && pathOf(url).startsWith("/favnovelmain18")) ||
+            (host == "nl.syosetu.com" && pathOf(url).startsWith("/redirect/ageauth")) // R18 の年齢確認の入口 (R18 の作者ページ xmypage も含め、NSFW オンでは行かない)
     }
 
     /** R18 の作品 (リストに入れるための最小限の情報)。サイトへアクセスしなくても URL だけで作れる範囲。 */

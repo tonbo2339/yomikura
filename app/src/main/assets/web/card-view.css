@@ -1,0 +1,114 @@
+/* 作品カード (見た目 A〜E)。作りは card-view.js。リストと、設定の見本の両方が読む。
+   どの見た目も、カードを押すと続きから開く (目次・1 話から読むは ⋯ のメニュー) */
+:root {
+  /* カードの地 (アプリの緑をごく薄く足した色)。ライトは淡く濃い文字、ダークは暗すぎない色 */
+  --tonal: #ecf7ef; --on-tonal: #0a2a1a; --tonal-edge: #c4d7c7;
+  --star: #c98a00;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --tonal: #1b281d; --on-tonal: #e7ede8; --tonal-edge: #3c4c3f;
+    --star: #f5c04a;
+  }
+}
+
+/* ---- 共通 ---- */
+.item { position: relative; overflow: hidden; background: var(--tonal); color: var(--fg); border: 1px solid var(--tonal-edge); border-radius: 16px; padding: 14px 14px 14px 16px; }
+.item:active { background-image: linear-gradient(var(--surface-2), var(--surface-2)); }
+.item.has-move { padding-right: 60px; }
+.item .title { font-size: 15px; font-weight: 700; line-height: 1.45; word-break: break-all;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.item .memo { font-size: 13px; color: var(--sub); margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
+.clamp1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-site { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.badge { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
+.badge.tag { background: var(--surface-2); color: var(--sub); }
+.badge.status, .item .badge.st { background: var(--surface-2); color: var(--sub); }
+.badge.status.serial, .item .badge.st.serial { background: var(--st-serial-bg); color: var(--st-serial); }
+.badge.status.complete, .item .badge.st.complete { background: var(--st-complete-bg); color: var(--st-complete); }
+.badge.status.short, .item .badge.st.short { background: var(--st-short-bg); color: var(--st-short); }
+/* 右上の ☆ と ⋯ */
+.cv-tools { display: inline-flex; align-items: center; flex: none; margin: -6px -6px -6px 0; }
+.cv-tools .icon-btn { width: 36px; height: 36px; color: var(--sub); }
+.cv-tools .icon-btn svg { width: 20px; height: 20px; }
+.cv-tools .cv-fav.faved { color: var(--star); }
+/* 読む順番の上下 (手で並べているとき): 右端に重ねる */
+.item .move { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
+/* 読み具合 (A と上のカード): 「45 / 120話」と割合、その下に進みの棒 */
+.pg { margin-top: 10px; }
+.pg-row { display: flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 1.4; }
+.pg-main { font-weight: 800; color: var(--fg); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pg-main.short { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); }
+.pg-note { font-size: 12px; color: var(--sub); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-pct { margin-left: auto; font-size: 12px; font-weight: 800; color: var(--accent-text); font-variant-numeric: tabular-nums; }
+.pg-bar { height: 6px; border-radius: 3px; background: var(--surface-2); margin-top: 6px; overflow: hidden; }
+.pg-bar i { display: block; height: 100%; min-width: 3px; border-radius: 3px; background: var(--accent); }
+/* 丸い進み */
+.cv-ring { position: relative; width: 44px; height: 44px; flex: none; }
+.cv-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.cv-ring circle { fill: none; stroke-width: 4; }
+.cv-ring .t { stroke: color-mix(in oklab, currentColor 16%, transparent); }
+.cv-ring .a { stroke: var(--accent); stroke-linecap: round; }
+.cv-ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sp { flex: 1; }
+
+/* ---- A: 上の列にサイト・連載状態・タグ ---- */
+.cs-a .cv-top { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 4px; }
+.cs-a .cv-meta { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: 12px; color: var(--sub); }
+
+/* ---- B: トーナル + 丸い進み ---- */
+.cs-b { display: grid; gap: 10px; padding: 14px; border-radius: 20px; color: var(--on-tonal); }
+.cs-b .cv-top { display: flex; align-items: center; gap: 12px; }
+.cs-b .tx { flex: 1; min-width: 0; }
+.cs-b .title { font-size: 16px; font-weight: 700; line-height: 1.4; }
+.cs-b .sub { font-size: 12px; opacity: .8; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.cs-b .memo { color: inherit; opacity: .85; margin: 0; line-height: 1.45; }
+.cs-b .cv-rowc { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cs-b .cv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cs-b .cv-chip { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 8px; border: 1px solid color-mix(in oklab, var(--on-tonal) 28%, transparent); }
+.cs-b .cv-ring b { color: var(--on-tonal); }
+.cs-b .cv-tools .icon-btn { color: var(--on-tonal); }
+.cs-b .cv-tools .cv-fav.faved { color: var(--star); }
+
+/* ---- C: 線で囲んだ平らなカード ---- */
+.cs-c { display: grid; gap: 10px; padding: 14px 8px 14px 16px; }
+.cv-hd { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--sub); }
+.cv-hd .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-hd .cv-tools { margin-block: -8px; }
+.cs-c .title { line-height: 1.4; padding-right: 8px; }
+.cv-bar { position: relative; margin-right: 8px; }
+.cv-bar i { display: block; height: 100%; background: var(--accent); }
+.cv-pl { display: flex; justify-content: space-between; margin: 6px 8px 0 0; font-size: 12px; color: var(--sub); font-variant-numeric: tabular-nums; }
+.cv-pl b { color: var(--fg); }
+.cs-c { border-radius: 12px; }
+.cs-c .title { font-size: 16px; font-weight: 500; }
+.cs-c .cv-bar { height: 4px; border-radius: 2px; background: var(--surface-2); }
+.cs-c .cv-bar i { border-radius: 2px; }
+.cs-c .cv-bar:not(.z)::after { content: ""; position: absolute; right: 0; top: 0; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+.cs-c .cv-pl b { font-weight: 700; }
+
+/* ---- D・E: 一覧を 1 枚の面にまとめ、行を区切り線で分ける ---- */
+.cv-group { display: flex; flex-direction: column; background: var(--tonal); border: 1px solid var(--tonal-edge); border-radius: 16px; overflow: hidden; }
+.cv-group:has(.dragging) { overflow: visible; }
+.cv-group .item { background-color: transparent; border: 0; border-radius: 0; }
+.cv-group .item.dragging { background-color: var(--tonal); border-radius: 12px; }
+.cv-group .item + .item::before { content: ""; position: absolute; top: 0; left: 14px; right: 0; border-top: 1px solid var(--line); }
+.cs-d { display: flex; align-items: center; gap: 8px; padding: 10px 4px 10px 14px; }
+.cs-d .tx { flex: 1; min-width: 0; }
+.cs-d .title { font-size: 15px; font-weight: 500; line-height: 1.4; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-d .sub { font-size: 12px; color: var(--sub); display: flex; align-items: center; gap: 6px; margin-top: 1px; font-variant-numeric: tabular-nums; }
+.cs-d .sub .clamp1 { min-width: 0; }
+.cs-d .cv-ring { width: 36px; height: 36px; }
+.cs-d .cv-ring b { font-size: 10px; }
+.cs-d .cv-tools { margin-block: 0; }
+.cs-e { --sf: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Hiragino Sans", "Noto Sans JP", sans-serif; font-family: var(--sf);
+  display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-items: start; padding: 11px 6px 11px 12px; }
+.cs-e .tx { min-width: 0; }
+.cs-e .l1 { display: flex; align-items: flex-start; gap: 8px; }
+.cs-e .title { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; line-height: 1.4; }
+.cs-e .when { font-size: 13px; color: var(--sub); white-space: nowrap; padding-top: 2px; font-variant-numeric: tabular-nums; }
+.cs-e .l2 { font-size: 14px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.cs-e .l3 { font-size: 14px; line-height: 1.4; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-e .cv-tools { margin-top: -2px; }
+/* D・E は 1 行が低いので、読む順の矢印 (手で並べているとき) も低くする */
+.cs-d .move .icon-btn, .cs-e .move .icon-btn { height: 30px; }

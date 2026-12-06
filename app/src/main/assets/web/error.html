@@ -21,13 +21,14 @@
   <div class="actions">
     <button class="btn primary block" id="retry">もう一度読み込む</button>
     <button class="btn block" id="list">リストを開く</button>
-    <button class="btn block" id="offline">オフライン保存を開く</button>
+    <button class="btn block" id="offline">保存した作品を見る</button>
     <button class="btn block" id="back">前のページへ戻る</button>
   </div>
   <p style="margin-top:20px">機内モードや電波の状態、サイトの一時的な不具合などで読み込めないことがあります。</p>
 </main>
 <!--#scripts core-->
 <script src="app.js"></script>
+<script src="accent.js"></script>
 <script>
 // 読み込みに失敗したページの代わりに出す画面 (NovelClient の onReceivedError が u= に元の URL、m= に理由を付けて開く)
 const q = new URLSearchParams(location.search);
@@ -36,8 +37,8 @@ const ok = /^https?:\/\//.test(u); // 元の URL が http(s) のときだけ使�
 // よくある理由は日本語にする (元の符号はかっこで残す。報告のときに役立つ)
 const WHY = [
   [/INTERNET_DISCONNECTED|NETWORK_CHANGED|ADDRESS_UNREACHABLE/, '通信できません'],
-  [/NAME_NOT_RESOLVED|NAME_RESOLUTION_FAILED/, 'サイトの場所が分かりませんでした (通信の状態を確かめてください)'],
-  [/TIMED_OUT/, '時間がかかりすぎたので、やめました'],
+  [/NAME_NOT_RESOLVED|NAME_RESOLUTION_FAILED/, 'サイトが見つかりませんでした (通信の状態を確認してください)'],
+  [/TIMED_OUT/, '応答に時間がかかりすぎたため、中断しました'],
   [/CONNECTION_(REFUSED|RESET|CLOSED|FAILED)/, 'サイトにつながりませんでした'],
   [/^HTTP 5\d\d$/, 'サイト側で問題が起きています'],
   [/^HTTP 4\d\d$/, 'ページが見つからないか、開けません'],

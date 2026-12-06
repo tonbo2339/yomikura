@@ -27,7 +27,7 @@ class FindBar(private val ctx: Context, private val webView: WebView, bg: Int, f
 
     val isShowing: Boolean get() = view.visibility == View.VISIBLE
 
-    /** 出た・隠れたときに呼ぶ (本文を、検索バーの下へ下げる・戻すため。MainActivity.layoutFindArea) */
+    /** 出た・隠れたときに呼ぶ (本文を、検索バーの下へ下げる・戻すため。BarController.layoutFindArea) */
     var onToggle: (() -> Unit)? = null
 
     init {
@@ -38,6 +38,7 @@ class FindBar(private val ctx: Context, private val webView: WebView, bg: Int, f
             elevation = 6 * dp
             setPadding((14 * dp).toInt(), (2 * dp).toInt(), (4 * dp).toInt(), (2 * dp).toInt())
         }
+        // 入力欄: 文字が変わるたびに検索し、Enter で次の一致へ進む
         input.apply {
             hint = "ページ内を検索"
             setSingleLine()
@@ -59,6 +60,7 @@ class FindBar(private val ctx: Context, private val webView: WebView, bg: Int, f
         view.addView(button(R.drawable.ic_keyboard_arrow_up, "前へ") { webView.findNext(false) })
         view.addView(button(R.drawable.ic_keyboard_arrow_down, "次へ") { webView.findNext(true) })
         view.addView(button(R.drawable.ic_close, "閉じる") { hide() })
+        // 件数の表示は、WebView の検索結果 (FindListener) を受けて更新する
         webView.setFindListener { active, total, _ ->
             count.text = when {
                 input.text.isNullOrEmpty() -> ""
@@ -78,6 +80,7 @@ class FindBar(private val ctx: Context, private val webView: WebView, bg: Int, f
         icons.forEach { it.imageTintList = ColorStateList.valueOf(fg) }
     }
 
+    /** 検索バーのアイコンボタン (押すと onClick を呼ぶ。desc は読み上げ用の説明) */
     private fun button(icon: Int, desc: String, onClick: () -> Unit): View {
         val size = (44 * dp).toInt()
         return FrameLayout(ctx).apply {
@@ -92,10 +95,12 @@ class FindBar(private val ctx: Context, private val webView: WebView, bg: Int, f
         }
     }
 
+    /** 空なら印と件数を消し、入力があれば WebView で全件を探して印を付ける */
     private fun search(q: String) {
         if (q.isEmpty()) { webView.clearMatches(); count.text = "" } else webView.findAllAsync(q)
     }
 
+    /** 検索バーを出して、入力欄にフォーカスを移し、キーボードを出す */
     fun show() {
         view.visibility = View.VISIBLE
         onToggle?.invoke()
@@ -103,6 +108,7 @@ class FindBar(private val ctx: Context, private val webView: WebView, bg: Int, f
         (ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
     }
 
+    /** 検索バーを閉じて、印・入力・件数を消し、キーボードを隠す (出ていないときは何もしない) */
     fun hide() {
         if (!isShowing) return
         webView.clearMatches()

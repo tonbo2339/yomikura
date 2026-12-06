@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 通信・署名の確認そのものは Updater。ここは、画面とのやり取りと、同時に 2 つ走らせない決まりだけを持つ。
  * 呼ぶ側 (StoreBridge) が、アプリ内ページからだけ受け付ける確認を済ませてから呼ぶ (どちらも画面のスレッドから)。
  */
-class UpdateFlow(private val host: BridgeHost) {
+class UpdateFlow(private val host: UpdateHost) {
     private val ctx get() = host.activity
     /** アプリの更新のダウンロード・インストールを同時に 2 つ走らせない (ボタンの連打対策) */
     private val installing = AtomicBoolean(false)
@@ -63,6 +63,7 @@ class UpdateFlow(private val host: BridgeHost) {
                     }
                 }
                 val apk = host.updater.download(ua) { pct -> emit(progress(pct)) }
+                // 署名と版を確かめて、通ったものだけインストーラーへ渡す
                 val problem = host.updater.verify(apk)
                 if (problem != null) {
                     emit(error(problem))
@@ -78,8 +79,11 @@ class UpdateFlow(private val host: BridgeHost) {
         }
     }
 
+    /** 確認の結果 (Updater.Check) を、画面に渡す形にする */
     private fun checkJson(c: Updater.Check) = JSONObject().put("state", c.state).put("latest", c.latest).put("message", c.message)
+    /** エラーの結果 (state = error) の形 */
     private fun error(message: String) = JSONObject().put("state", "error").put("message", message)
+    /** 進み具合 (0〜100) の結果 (state = progress) の形 */
     private fun progress(pct: Int) = JSONObject().put("state", "progress").put("pct", pct)
 
     /** 更新の結果や進み具合を、開いている画面 (設定) の nhUpdate(JSON) へ渡す。どのスレッドからでも呼べる。 */

@@ -9,6 +9,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
 
+// FontNames: フォントファイルの name テーブルから英語名と日本語名を取り出す処理を検査する
 class FontNamesTest {
     @get:Rule
     val tmp = TemporaryFolder()
@@ -29,9 +30,12 @@ class FontNamesTest {
     }
 
     private val win = 3
+    // テスト用: 英語 (en-US) の名前の記録を作る
     private fun en(id: Int, s: String) = Triple(win to 0x409, id, s)
+    // テスト用: 日本語 (ja-JP) の名前の記録を作る
     private fun ja(id: Int, s: String) = Triple(win to 0x411, id, s)
 
+    // 日本語と英語の両方の家族名を読む
     @Test
     fun readsJapaneseAndEnglishFamilyNames() {
         val n = FontNames.parseNameTable(nameTable(en(1, "Yu Mincho"), ja(1, "游明朝")))!!
@@ -39,6 +43,7 @@ class FontNamesTest {
         assertEquals("游明朝", n.local)
     }
 
+    // typographic family (ID 16) を、通常の family (ID 1) より優先する
     @Test
     fun prefersTypographicFamilyOverFamily() {
         val n = FontNames.parseNameTable(nameTable(en(1, "Yu Gothic Bold"), en(16, "Yu Gothic"), ja(1, "游ゴシック Bold"), ja(16, "游ゴシック")))!!
@@ -46,6 +51,7 @@ class FontNamesTest {
         assertEquals("游ゴシック", n.local)
     }
 
+    // Mac の英語の記録も英語名として使い、日本語の名前が無ければ null
     @Test
     fun macEnglishCountsAsEnglishAndMissingLocalIsNull() {
         val n = FontNames.parseNameTable(nameTable(Triple(1 to 0, 1, "Plain Font")))!!
@@ -53,6 +59,7 @@ class FontNamesTest {
         assertNull(n.local)
     }
 
+    // 使わない名前 ID の記録と、壊れた表は null にする (例外で止まらない)
     @Test
     fun ignoresOtherNameIdsAndBrokenTables() {
         assertNull(FontNames.parseNameTable(nameTable(en(4, "Full Name Only"))))
@@ -68,6 +75,7 @@ class FontNamesTest {
         assertEquals("Café", n.english)
     }
 
+    // Shift_JIS など古い文字コードの記録は読まない
     @Test
     fun skipsOldWindowsEncodingsSuchAsShiftJis() {
         val t = nameTable(ja(1, "ＭＳ"), en(1, "Old Font"))
@@ -77,6 +85,7 @@ class FontNamesTest {
         assertEquals("Old Font", n.english)
     }
 
+    // 文字の向きを変える制御文字・ゼロ幅の文字・壊れた文字を名前から除く
     @Test
     fun namesAreCleanedOfDirectionAndBrokenCharacters() {
         val n = FontNames.parseNameTable(nameTable(en(1, "A\u202Eb\u200Bc\uFFFD")))!!
@@ -84,6 +93,7 @@ class FontNamesTest {
     }
 
     /** ファイルの形 (表の一覧から name を探す)。ttc は先頭のフォントを見る */
+    // テスト用: name テーブルを入れたフォントのファイル (collection = true なら ttc) を作る
     private fun sfnt(table: ByteArray, collection: Boolean): File {
         val out = ByteArrayOutputStream()
         val d = DataOutputStream(out)
@@ -95,6 +105,7 @@ class FontNamesTest {
         return tmp.newFile().also { it.writeBytes(out.toByteArray()) }
     }
 
+    // ttf と ttc の両方のファイルから名前を読む
     @Test
     fun readsFromTtfAndTtcFiles() {
         val t = nameTable(en(1, "Sample"), ja(1, "見本"))
@@ -105,6 +116,7 @@ class FontNamesTest {
         }
     }
 
+    // 読めないファイル・無いファイルは null を返す
     @Test
     fun unreadableFileGivesNull() {
         assertNull(FontNames.read(tmp.newFile().also { it.writeBytes(byteArrayOf(0, 1, 0, 0, 9, 9, 9, 9)) }))

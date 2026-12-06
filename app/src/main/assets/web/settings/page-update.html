@@ -11,14 +11,14 @@
     <button class="cell accent" id="updLoginTop" hidden>GitHub にログインして更新を確認</button>
     <button class="cell accent" id="updCheck">更新を確認</button>
   </div>
-  <div class="hint">初めてのときは、先に「このアプリからのインストール」の許可を求められる。</div>
+  <div class="hint">初めてインストールするときは、先に「このアプリからのインストール」の許可を求められる。</div>
   <div class="group">
-    <label data-kw="通知 つうち 点 てん アップデート 更新 こうしん 新しい版 あたらしい 知らせる しらせる notify update dot new version" class="cell"><span class="text">新しい版を通知する</span><input type="checkbox" class="switch" id="updateNotice" data-setting="updateNotice" data-default="on"></label>
+    <label data-kw="通知 つうち 点 てん アップデート 更新 こうしん 新しい版 あたらしい 知らせる しらせる notify update dot new version" class="cell"><span class="text">新しいバージョンを通知する</span><input type="checkbox" class="switch" id="updateNotice" data-setting="updateNotice" data-default="on"></label>
   </div>
   <div class="hint"><ul>
-    <li>アプリを開いたとき (半日に 1 回まで) 新しい版を確認し、あれば ⋮ や歯車に小さな点を出す</li>
-    <li>ここを開くと、その版の点は消える</li>
-    <li>オフにすると、確認もしない</li>
+    <li>アプリを開いたとき (半日に 1 回まで) 新しいバージョンを確認し、あれば ⋮ や歯車に小さな点を表示する (Android の通知は届かない)</li>
+    <li>設定を開くと、そのバージョンの点は消える</li>
+    <li>オフにすると、自動での確認もしない</li>
   </ul></div>
   <div class="group" id="updRepoBox" hidden>
     <button class="cell accent" id="updRepo">GitHub のリリースページを開く</button>
@@ -26,7 +26,7 @@
   <div class="hint" id="updRepoUrl" hidden></div>
 
   <div id="u-notesBox" hidden>
-  <div class="section-label" id="u-notesLabel">この版の変更点</div>
+  <div class="section-label" id="u-notesLabel">このバージョンの変更点</div>
   <div class="group notes" id="u-notes"></div>
   </div>
 
@@ -35,5 +35,6 @@
   <div class="group">
     <button class="cell accent" id="updLogin">GitHub にログイン</button>
   </div>
+  <div class="hint">ログインが終わったら、⋮ メニューの「設定」で戻る</div>
   </div>
 </section>

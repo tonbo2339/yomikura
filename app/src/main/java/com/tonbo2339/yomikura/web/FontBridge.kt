@@ -7,7 +7,7 @@ import org.json.JSONArray
  * JS から使う窓口 (NHFonts): 自分で入れたフォントの一覧・追加・名前の変更・削除。アプリ内ページからだけ受け付ける (サイトのページには、入れたフォントの名前を見せない)。
  * フォントの中身を返すのは窓口ではなく NovelClient (https://yomikura.local/font/<id>)。JS からは名前と引数の数で呼ばれるので、メソッドの名前と形は変えない。
  */
-class FontBridge(host: BridgeHost, private val fonts: CustomFonts, private val files: FontFiles) : GuardedBridge(host) {
+class FontBridge(host: StoreHost, private val fonts: CustomFonts, private val files: FontFiles) : GuardedBridge<StoreHost>(host) {
     /** [{id, name}] の JSON */
     @JavascriptInterface
     fun list(): String = forApp("[]") { fonts.toJson() }
@@ -20,6 +20,7 @@ class FontBridge(host: BridgeHost, private val fonts: CustomFonts, private val f
     @JavascriptInterface
     fun rename(id: String, name: String): Boolean = forApp(false) { fonts.rename(id, name) }
 
+    /** 追加したフォントを消す (英語の内部名のファイルも消す) */
     @JavascriptInterface
     fun remove(id: String): Boolean = forApp(false) { fonts.remove(id) }
 

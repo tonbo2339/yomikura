@@ -7,6 +7,7 @@ package com.tonbo2339.yomikura
 
 /** 通信先のホストを止めるか。公開版は何も止めない */
 fun interface HostFilter {
+    /** host を通信させないなら true */
     fun shouldBlock(host: String?): Boolean
 }
 
@@ -14,4 +15,7 @@ fun interface HostFilter {
 interface ExtraHooks {
     /** 画面を開いたとき、時期なら連携先へ送る */
     fun autoIfDue()
+
+    /** 画面を閉じるとき (画面への知らせの受け口を外す。閉じた画面を残さないため)。既定は何もしない */
+    fun onDestroy() {}
 }

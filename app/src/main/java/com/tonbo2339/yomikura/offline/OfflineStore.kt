@@ -17,21 +17,20 @@ class OfflineStore(private val root: File) {
 
     private val safe = Regex("^[A-Za-z0-9_-]{1,40}$")
 
+    /** 作品のフォルダ。site と id が安全な名前のときだけ作る (違えば null) */
     private fun dir(site: String, id: String): File? =
         if (safe.matches(site) && safe.matches(id)) File(root, "$site/$id") else null
 
+    /** 1 話ぶんのファイル (ep_<話>.json)。ep が安全な名前でなければ null */
     private fun epFile(site: String, id: String, ep: String): File? =
         if (safe.matches(ep)) dir(site, id)?.let { File(it, "ep_$ep.json") } else null
 
     // 途中で止まっても壊れたファイルを残さないよう、一時ファイルに書いてから置き換える
+    /** 一時ファイルに書いてから置き換えて保存する。compress なら gzip。上限を超えたり失敗したりしたら false */
     private fun write(f: File, text: String, compress: Boolean = false): Boolean {
         if (text.length > MAX_CHARS) return false
         return try {
-            f.parentFile?.mkdirs()
-            val tmp = File(f.parentFile, f.name + ".tmp")
-            // 置き換える前にディスクへ書き切る (電源が切れても、空のファイルに置き換わらないように)
-            java.io.FileOutputStream(tmp).use { it.write(encode(text, compress)); it.fd.sync() }
-            java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            replace(f, encode(text, compress))
             f.parentFile?.let { sizes.remove(it.absolutePath) }
             true
         } catch (e: Exception) {
@@ -39,9 +38,19 @@ class OfflineStore(private val root: File) {
         }
     }
 
+    /** 一時ファイルに書き、ディスクへ書き切ってから置き換える (電源が切れても、空や書きかけのファイルに置き換わらないように)。失敗したら例外 */
+    private fun replace(f: File, bytes: ByteArray) {
+        f.parentFile?.mkdirs()
+        val tmp = File(f.parentFile, f.name + ".tmp")
+        java.io.FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
+        java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+
+    /** 1 話を保存する (題名と本文の JSON を gzip で圧縮して書く) */
     fun putEpisode(site: String, id: String, ep: String, json: String): Boolean =
         epFile(site, id, ep)?.let { write(it, json, compress = true) } ?: false
 
+    /** 作品の目録 (meta.json) を書く。フォルダにある保存済みの話は、目録に足してから書く */
     fun putMeta(site: String, id: String, json: String): Boolean {
         val d = dir(site, id) ?: return false
         val f = File(d, "meta.json")
@@ -64,14 +73,19 @@ class OfflineStore(private val root: File) {
         json
     }
 
+    /** 保存した 1 話の中身 (JSON)。無ければ空 */
     fun episode(site: String, id: String, ep: String): String =
         epFile(site, id, ep)?.takeIf { it.isFile }?.let { read(it) }.orEmpty()
 
+    /** 作品の目録 (meta.json) の中身。無ければ空 */
     fun meta(site: String, id: String): String =
         dir(site, id)?.let { File(it, "meta.json") }?.takeIf { it.isFile }?.let { read(it) }.orEmpty()
 
-    /** 保存してある作品の一覧 (meta に容量 bytes を足したもの) を JSON の配列で返す。 */
-    fun list(): String {
+    /**
+     * 保存してある作品の一覧 (meta に容量 bytes を足したもの) を JSON の配列で返す。
+     * withEps = false なら、話の一覧 (eps) を外して話数 epCount だけにする (一覧の画面用。数百作品 × 数千話の題名を、毎回窓口で渡さない)
+     */
+    fun list(withEps: Boolean = true): String {
         val out = JSONArray()
         root.listFiles()?.filter { it.isDirectory }?.forEach { s ->
             s.listFiles()?.filter { it.isDirectory }?.forEach { w ->
@@ -80,6 +94,7 @@ class OfflineStore(private val root: File) {
                 try {
                     val o = JSONObject(read(m))
                     o.put("bytes", size(w))
+                    if (!withEps) o.put("epCount", o.optJSONArray("eps")?.length() ?: 0).remove("eps")
                     out.put(o)
                 } catch (e: Exception) {
                     // 読めない作品は一覧に出さない
@@ -94,21 +109,26 @@ class OfflineStore(private val root: File) {
      * 大きさの上限と、中身の種類 (先頭の並び) を確かめる。壊れた物や違う種類は保存しない。
      */
     fun putImage(site: String, id: String, name: String, base64: String): Boolean {
-        val f = imageFile(site, id, name, forWrite = true) ?: return false
         if (base64.length > MAX_IMAGE_BASE64) return false
         val bytes = try { java.util.Base64.getDecoder().decode(base64) } catch (e: IllegalArgumentException) { return false }
+        return putImageBytes(site, id, name, bytes)
+    }
+
+    /** 挿絵 1 枚を保存する (取った中身そのまま)。名前・大きさ・中身の種類の確かめ方は putImage と同じ */
+    fun putImageBytes(site: String, id: String, name: String, bytes: ByteArray): Boolean {
+        val f = imageFile(site, id, name, forWrite = true) ?: return false
         if (bytes.size > MAX_IMAGE_BYTES || !looksLike(bytes, name)) return false
         return try {
-            f.parentFile?.mkdirs()
-            val tmp = File(f.parentFile, f.name + ".tmp")
-            tmp.writeBytes(bytes)
-            java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            replace(f, bytes)
             dir(site, id)?.let { sizes.remove(it.absolutePath) }
             true
         } catch (e: Exception) {
             false
         }
     }
+
+    /** 作品の目録 (meta.json) があるか (中身は読まない) */
+    fun hasMeta(site: String, id: String): Boolean = dir(site, id)?.let { File(it, "meta.json").isFile } == true
 
     /** 保存してある挿絵の名前 (外へ送るときに使う) */
     fun imageNames(site: String, id: String): List<String> =
@@ -120,12 +140,14 @@ class OfflineStore(private val root: File) {
     /** 保存した挿絵のファイル (読む画面の配信に使う)。無い・名前が違うときは null */
     fun imageFile(site: String, id: String, name: String): File? = imageFile(site, id, name, forWrite = false)
 
+    /** 挿絵のファイル。書くときは無くてもよく、読むとき (forWrite = false) は実在するものだけ返す */
     private fun imageFile(site: String, id: String, name: String, forWrite: Boolean): File? {
         if (!safeImage.matches(name)) return null
         val f = dir(site, id)?.let { File(File(it, "img"), name) } ?: return null
         return if (forWrite || f.isFile) f else null
     }
 
+    /** 作品をフォルダごと消す。書き込みと同じロックで行う */
     fun delete(site: String, id: String): Boolean {
         val d = dir(site, id) ?: return false
         return synchronized(WRITE) { d.deleteRecursively().also { sizes.remove(d.absolutePath) } }
@@ -139,6 +161,7 @@ class OfflineStore(private val root: File) {
         }
     }
 
+    /** 保存したものを、すべて消す (保存の置き場ごと) */
     fun deleteAll(): Boolean = synchronized(WRITE) { (!root.exists() || root.deleteRecursively()).also { sizes.clear() } }
 
     /**
@@ -194,14 +217,17 @@ class OfflineStore(private val root: File) {
         }
 
         /** 先頭の数バイトで種類を確かめる (拡張子だけを信じない) */
-        fun looksLike(b: ByteArray, name: String): Boolean {
+        fun looksLike(b: ByteArray, name: String): Boolean = imageKind(b) == name.substringAfterLast('.', "")
+
+        /** 挿絵の種類 (jpg / png / gif / webp) を、中身の先頭のバイトで決める。対応していない物 (SVG・HTML など) は null。種類の表はここだけ */
+        fun imageKind(b: ByteArray): String? {
             fun at(vararg v: Int) = b.size >= v.size && v.indices.all { (b[it].toInt() and 0xff) == v[it] }
-            return when (name.substringAfterLast('.', "")) {
-                "jpg" -> at(0xFF, 0xD8, 0xFF)
-                "png" -> at(0x89, 0x50, 0x4E, 0x47)
-                "gif" -> at(0x47, 0x49, 0x46, 0x38)
-                "webp" -> at(0x52, 0x49, 0x46, 0x46) && b.size >= 12 && String(b, 8, 4, Charsets.US_ASCII) == "WEBP"
-                else -> false
+            return when {
+                at(0xFF, 0xD8, 0xFF) -> "jpg"
+                at(0x89, 0x50, 0x4E, 0x47) -> "png"
+                at(0x47, 0x49, 0x46, 0x38) -> "gif"
+                at(0x52, 0x49, 0x46, 0x46) && b.size >= 12 && String(b, 8, 4, Charsets.US_ASCII) == "WEBP" -> "webp"
+                else -> null
             }
         }
     }

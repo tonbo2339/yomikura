@@ -14,6 +14,7 @@ object TtsChunker {
 
     private val SENTENCE_END = Regex("(?<=[。！？!?])")
 
+    /** 段落を、max 文字以内の塊に分ける。空の段落は飛ばす。長い文は文の切れ目で分け、それでも長ければ max で切る */
     fun chunk(paragraphs: List<String>, max: Int = DEFAULT_MAX): List<Chunk> {
         require(max > 0)
         val out = ArrayList<Chunk>()

@@ -1,13 +1,15 @@
 <!-- ===== 裏での確認と通知 ===== -->
 <section class="page" role="main" id="p-bg" hidden>
   <div class="hint" id="bgNone" hidden>確認するサイトがありません。「更新の確認」で選んでください。</div>
-  <div class="hint" id="bgNeedLogin" hidden>ログイン中のサイトがありません。先にログインしてください (設定 → サイト → ログイン)。</div>
+  <div class="hint" id="bgNeedLogin" hidden>確認するサイトにログインしていません。先にログインしてください (設定 → サイト → ログイン)。</div>
   <div class="group" style="margin-top:16px" id="bgToggleGroup">
     <label class="cell"><span class="text">決めた時間に裏で確認して通知</span><input type="checkbox" class="switch" id="bgOn"></label>
   </div>
   <div class="hint"><ul>
     <li>新しい話が出た作品があるときだけ通知する</li>
-    <li>アプリを開いている間と、確認から 1 時間以内は通知しない</li>
+    <li>アプリを開いている間と、アプリで確認してから 1 時間以内は通知しない</li>
+    <li>確認画面が出たときは通知で知らせ、そのサイトは 1 時間ほど確認を休む</li>
+    <li>予定の時刻より少し遅れて確認することがある</li>
   </ul></div>
   <div id="bgBox">
     <div class="group" id="bgNotifyWarn" hidden style="margin-top:12px">

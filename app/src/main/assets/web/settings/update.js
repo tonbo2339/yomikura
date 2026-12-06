@@ -12,7 +12,9 @@ $('updLoginBox').hidden = !NEEDS_LOGIN;
 const REPO_URL = (window.NH_EDITION || {}).updateRepo ? 'https://github.com/' + NH_EDITION.updateRepo + '/releases' : '';
 $('updRepoBox').hidden = $('updRepoUrl').hidden = !REPO_URL;
 $('updRepoUrl').textContent = REPO_URL;
+// 「変更点・過去の版」: GitHub のリリースページを開く
 $('updRepo').onclick = () => { openUrl(REPO_URL); };
+// 確認の状態 (state など)。Kotlin からの結果で入れ替える
 let upd = { state: 'idle' };
 let avail = ''; // 入れられる新しい版 (あれば)
 try {
@@ -25,6 +27,7 @@ try {
   if (!avail && pending) { avail = pending; upd = { state: 'available', latest: pending }; }
 } catch (e) { /* 使わない */ }
 
+// Kotlin からの確認・ダウンロードの結果 (JSON) を受け、覚えて画面を描く
 window.nhUpdate = (json) => {
   upd = JSON.parse(json);
   if (upd.state === 'available') avail = upd.latest;
@@ -63,25 +66,28 @@ document.addEventListener('visibilitychange', () => {
     paintUpdate();
   }
 });
+// 更新を確認する (確認は Kotlin に頼み、画面は「確認しています」にする)
 function checkUpdate() {
   if (!CAN_UPDATE) return;
   upd = { state: 'checking' };
   paintUpdate();
   NHStore.checkUpdate();
 }
+// 更新の画面を描く (状態に合わせた文・ボタン・ダウンロードの進み具合)
 function paintUpdate() {
   const busy = upd.state === 'checking' || upd.state === 'progress' || upd.state === 'installing';
+  // 状態ごとの文 (知らせ) を選ぶ
   const text = {
     idle: '', checking: '確認しています…', latest: '最新のバージョンです',
     available: '新しいバージョン ' + (upd.latest || '') + ' があります',
     login: 'GitHub にログインすると、更新を確認できます',
     error: upd.message || '確認できませんでした',
     progress: 'ダウンロードしています… ' + (upd.pct || 0) + '%',
-    installing: 'インストールの画面で「更新」を押してください',
+    installing: 'インストール画面で「更新」を押してください',
     permission: '「このアプリからのインストール」を許可してから、もう一度押してください',
   }[upd.state] || '';
   const st = $('u-status');
-  st.textContent = CAN_UPDATE ? text : 'この版では更新を確認できません';
+  st.textContent = CAN_UPDATE ? text : 'このバージョンでは更新を確認できません';
   st.className = 'status' + (upd.state === 'latest' || upd.state === 'available' ? ' good' : upd.state === 'error' || upd.state === 'login' ? ' bad' : '');
   $('u-current').textContent = CURRENT;
   $('u-latest').textContent = avail || (upd.state === 'latest' ? (upd.latest || CURRENT) : '—'); // latest は GitHub 側の最新の番号 (今の版とは限らない)

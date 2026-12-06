@@ -5,7 +5,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// CollectSummary: 確認の結果から画面に出す一言と、押せるボタンを決める判定を検査する
 class CollectSummaryTest {
+    // テスト用: 確認の結果 (BgCheck.Result) を作る。省いた項目は空
     private fun result(added: Int = 0, fresh: List<String> = emptyList(), errors: List<String> = emptyList(), challenge: List<String> = emptyList(), login: List<String> = emptyList()) =
         BgCheck.Result(added, fresh, errors, challenge, login)
 
@@ -29,7 +31,7 @@ class CollectSummaryTest {
     @Test
     fun challengeWinsOverLogin() {
         val s = CollectSummary.of(result(challenge = listOf("hameln"), login = listOf("narou"), errors = listOf("x")), auto = true, onAppPage = false)!!
-        assertTrue(s.text.contains("ハーメルン は確認画面で止まりました"))
+        assertTrue(s.text.contains("ハーメルンは確認画面で止まりました"))
         assertEquals(CollectSummary.Action.OpenSite("hameln"), s.action)
         val login = CollectSummary.of(result(login = listOf("kakuyomu"), errors = listOf("カクヨム (ログイン)")), auto = false, onAppPage = true)!!
         assertEquals(CollectSummary.Action.Login("kakuyomu"), login.action)

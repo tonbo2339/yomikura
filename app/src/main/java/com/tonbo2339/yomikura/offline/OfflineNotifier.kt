@@ -43,6 +43,7 @@ class OfflineNotifier(private val ctx: Context) {
             p.waitingWifi -> "Wi-Fi を待っています ・ ${p.ok} / ${p.total} 話"
             else -> "${p.ok} / ${p.total} 話" + if (p.title.isNotEmpty() && p.title != cur.title) " ・ ${epLabel(p.title)}" else ""
         }
+        // 通知の本体 (題名・本文・進み) を組み立てる
         val b = Notices.builder(ctx, Notices.Channel.OFFLINE_PROGRESS, branded = false)
             .setSmallIcon(R.drawable.ic_download)
             .setContentTitle(if (cur != null) "保存中: ${cur.title}" else "オフライン保存")
@@ -52,6 +53,7 @@ class OfflineNotifier(private val ctx: Context) {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setProgress(p.total.coerceAtLeast(1), p.ok, cur == null)
+        // 一時停止 / 再開と中止のボタン (押すとサービスへ送る)
         b.addAction(0, if (p.paused) "再開" else "一時停止", if (p.paused) serviceAction(OfflineService.ACTION_RESUME, REQ_RESUME) else serviceAction(OfflineService.ACTION_PAUSE, REQ_PAUSE))
         b.addAction(0, "中止", serviceAction(OfflineService.ACTION_CANCEL, REQ_CANCEL))
         return b.build()
@@ -69,8 +71,10 @@ class OfflineNotifier(private val ctx: Context) {
         Notices.post(ctx, Notices.Id.OFFLINE_DONE_BASE + (doneCount.incrementAndGet() % 50), n)
     }
 
+    /** 通知をタップしたときに、保存キューの画面を開く PendingIntent */
     private fun openApp(): PendingIntent = Notices.openApp(ctx, REQ_OPEN, OfflineService.ACTION_OPEN_QUEUE)
 
+    /** 通知のボタンから、保存サービスへ操作 (action) を送る PendingIntent */
     private fun serviceAction(action: String, req: Int): PendingIntent =
         PendingIntent.getService(
             ctx, req, Intent(ctx, OfflineService::class.java).setAction(action),
@@ -90,6 +94,6 @@ class OfflineNotifier(private val ctx: Context) {
     /** 話の題名。番号だけの題名 (「４」) は「4話目」にする (「1 / 2 話 ・ ４」と出て分かりにくいため) */
     private fun epLabel(title: String): String {
         val n = java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFKC).trim()
-        return if (n.isNotEmpty() && n.all { it in '0'..'9' }) "${n}話目" else title
+        return if (n.isNotEmpty() && n.all { it in '0'..'9' }) "$n 話目" else title
     }
 }

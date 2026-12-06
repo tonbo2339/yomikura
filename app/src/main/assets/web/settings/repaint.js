@@ -1,13 +1,14 @@
 // ---- 描き直し ----
-// paint(full): 保存や操作のたびに呼ぶ。トップの設定のスイッチ、いま開いている画面の中身だけを描く (開いていない画面は、開くとき show() が描く)。
-// full (画面を開いたとき) だけ、トップの重い値 (ログインの状況) も読み直す。
+// 起動ページ用のサイトを返す (選んだサイトが表示されていなければ、表示中の最初のサイト)
 const startSiteOf = () => {
   const on = SITES.filter(([k]) => siteOn(k));
   return on.some(([k]) => k === S.startSite) ? S.startSite : (on[0] || [])[0];
 };
+// トップの設定の値を描く (密度・テーマ・年齢・NSFW モード・鍵の印)
 function paintTop() {
-  segPick($('densitySeg'), DENSITIES, S.uiSize || 'standard', (k) => { S.uiSize = k; applyUiSize(k); commit(); });
-  segPick($('themeSeg'), THEMES, S.theme, (k) => { S.theme = k; commit(); });
+  segPick($('densitySeg'), DENSITIES, knownOr(DENSITIES, S.uiSize, 'standard'), (k) => { S.uiSize = k; applyUiSize(k); commit(); });
+  segPick($('themeSeg'), THEMES, knownOr(THEMES, S.theme, 'auto'), (k) => { S.theme = k; commit(); });
+  $('v-accent').textContent = accentOf(S.accent).name;
   $('adult').checked = adultOn();
   $('nsfw').checked = NH.nsfwOn({ settings: S });
   const lockIco = $('nsfwIco'), lockOpen = !$('nsfw').checked; // 鍵: R18 が使える (NSFW モードがオフ) とき開く
@@ -20,13 +21,16 @@ function paintMainHeavy() { paintAccounts(); }
 // ログインの状況が変わった (ログアウトなど): ログインの画面などを直す
 function refreshLogins() { paintAccounts(); if (curPage === 'auto') paintAuto(); else if (curPage === 'bg') paintBg(); }
 
+// 起動ページの画面を描く (開く場所の選択と、サイトの選択)
 function paintStart() {
   const on = SITES.filter(([k]) => siteOn(k));
-  pickList($('startList'), START, S.start, (k) => { S.start = k; commit(); });
+  pickList($('startList'), START, knownOr(START, S.start, 'ranking'), (k) => { S.start = k; commit(); });
   $('startSiteLabel').hidden = $('startSiteList').hidden = S.start === 'list' || S.start === 'last';
   pickList($('startSiteList'), on, startSiteOf(), (k) => { S.startSite = k; commit(); });
 }
+// リンクの扱いの画面を描く (端末のブラウザか、ヨミクラの中か)
 function paintLinks() { pickList($('linkModeList'), LINK_MODES, S.externalLinks === 'app' ? 'app' : 'browser', (k) => { S.externalLinks = k; commit(); }); }
+// 更新の確認の画面を描く (サイト・確認の間隔・カテゴリ)
 function paintAuto() {
   paintCollectSites(NH.collectAny({ settings: S }));
   $('autoHoursBox').hidden = !S.autoCheck;
@@ -35,22 +39,26 @@ function paintAuto() {
   paintCats('narou18', $('catsNarou18'));
   $('catsR18Box').hidden = !['noc', 'mnlt', 'mid'].some(siteOn);
 }
+// リストの画面を描く (お気に入りを残す上限)
 function paintListPage() {
+  $('v-card').textContent = cardStyleOf(S.listCard).toUpperCase();
   $('favPosBox').hidden = !NH.flagOf(S, 'favOn');
   pickList($('favPosList'), FAV_POS_OPTIONS, typeof S.favoritePosMax === 'number' ? S.favoritePosMax : NH.FAV_POS_MAX, (n) => { S.favoritePosMax = n; commit(); });
 }
 // 隠している間の目印の、いまの設定の言い方 (バーの画面の行の右側に出す)
 function barHandleLabel() {
-  if ((S.barPos || 'top') === 'top' || (S.barHidden || 'line') === 'line') return '細い棒';
+  if (!NH.barOnSide(S.barPos) || S.barHidden !== 'button') return '細い棒';
   return '小さなボタン';
 }
 // 小さなボタンの見本の色 (Kotlin の MainActivity.buttonColor と同じ色)
 const BAR_BUTTON_RGB = { green: '#1e9a55', blue: '#2f6fd6', orange: '#e07b00', pink: '#d6477a' };
+// 小さなボタンの色 (#rrggbb)。「自由」のときは HSV の値から作る。灰色は null
 function barButtonRgb() {
   const k = S.barButtonColor || 'gray';
   if (k === 'custom') return hsv2hex(S.barButtonHue != null ? S.barButtonHue : 150, (S.barButtonSat != null ? S.barButtonSat : 80) / 100, (S.barButtonVal != null ? S.barButtonVal : 70) / 100);
   return BAR_BUTTON_RGB[k] || null; // null = 灰色 (文字の色に近い)
 }
+// 小さなボタンの見本を描く (形・アイコン・色・濃さ)
 function paintBarButtonPreview() {
   const box = $('barBtnPreview'); box.innerHTML = '';
   const rgb = barButtonRgb(), alpha = (S.barButtonAlpha || 70) / 100, plain = S.barButtonShape === 'plain';
@@ -64,16 +72,16 @@ function paintBarButtonPreview() {
 }
 // 隠している間の目印の画面
 function paintBarHandlePage() {
-  const side = (S.barPos || 'top') !== 'top';
-  segPick($('barHiddenSeg'), BAR_HIDDEN, side ? (S.barHidden || 'line') : 'line', (k) => { S.barHidden = k; commit(); });
-  $('barHandleNote').textContent = side ? '細い棒は、タブバーを置いてある端に出る目印です。端から内側へスワイプして、タブバーを出します。小さなボタンは、押すとタブバーが出ます。' : '上に置いているときは、細い棒だけです (小さなボタンは、タブバーを左か右に置いたときに選べます)。';
+  const side = NH.barOnSide(S.barPos);
+  segPick($('barHiddenSeg'), BAR_HIDDEN, side ? knownOr(BAR_HIDDEN, S.barHidden, 'line') : 'line', (k) => { S.barHidden = k; commit(); });
+  $('barHandleNote').textContent = side ? '細い棒は、タブバーを置いた端に出る目印です (押しても開きません)。端から内側へスワイプすると、タブバーが表示されます。小さなボタンは、押すとタブバーが表示されます。' : '上に置いているときは「細い棒」のみです (「小さなボタン」は左右に置いたときに選べます)。';
   $('barPosBox').hidden = !side; // 縦の位置は、左右に置いているときだけ (上のバーの棒は、横の中央)
   $('barPosRange').value = barPosNow();
   $('barPosV').textContent = barPosNow() + '%';
-  $('barBtnBox').hidden = !side || (S.barHidden || 'line') !== 'button';
-  segPick($('barBtnShapeSeg'), BAR_BUTTON_SHAPES, S.barButtonShape || 'circle', (k) => { S.barButtonShape = k; commit(); });
-  segPick($('barBtnIconSeg'), BAR_BUTTON_ICONS, S.barButtonIcon || 'more', (k) => { S.barButtonIcon = k; commit(); });
-  segPick($('barBtnColorSeg'), BAR_BUTTON_COLORS, S.barButtonColor || 'gray', (k) => { S.barButtonColor = k; commit(); });
+  $('barBtnBox').hidden = !side || S.barHidden !== 'button';
+  segPick($('barBtnShapeSeg'), BAR_BUTTON_SHAPES, knownOr(BAR_BUTTON_SHAPES, S.barButtonShape, 'circle'), (k) => { S.barButtonShape = k; commit(); });
+  segPick($('barBtnIconSeg'), BAR_BUTTON_ICONS, knownOr(BAR_BUTTON_ICONS, S.barButtonIcon, 'more'), (k) => { S.barButtonIcon = k; commit(); });
+  segPick($('barBtnColorSeg'), BAR_BUTTON_COLORS, knownOr(BAR_BUTTON_COLORS, S.barButtonColor, 'gray'), (k) => { S.barButtonColor = k; commit(); });
   paintBarPicker();
   $('barBtnCustom').hidden = (S.barButtonColor || 'gray') !== 'custom';
   segPick($('barBtnAlphaSeg'), BAR_BUTTON_ALPHAS, S.barButtonAlpha || 70, (k) => { S.barButtonAlpha = k; commit(); });
@@ -84,17 +92,16 @@ function paintFullscreenPage() {
   const on = NH.flagOf(S, 'fullscreen', false);
   $('fsBox').hidden = !on;
   $('stBox').hidden = on; // 全画面のときは、全画面の「時計」を使う
-  segPick($('fsCutoutSeg'), CUTOUTS, S.fullscreenCutout || 'ignore', (k) => { S.fullscreenCutout = k; commit(); });
+  segPick($('fsCutoutSeg'), CUTOUTS, knownOr(CUTOUTS, S.fullscreenCutout, 'ignore'), (k) => { S.fullscreenCutout = k; commit(); });
   $('fsClockSideRow').hidden = !NH.flagOf(S, 'fullscreenClock', false);
-  segPick($('fsClockSideSeg'), CLOCK_SIDES, S.fullscreenClockSide || 'end', (k) => { S.fullscreenClockSide = k; commit(); });
-
+  segPick($('fsClockSideSeg'), CLOCK_SIDES, knownOr(CLOCK_SIDES, S.fullscreenClockSide, 'end'), (k) => { S.fullscreenClockSide = k; commit(); });
 }
 // バーの画面 (置き場所・隠し方)。目印と全画面は、それぞれ別の画面 (paintBarHandlePage / paintFullscreenPage)
 function paintBarPage() {
   paintBarModeList($('barModeList'), S, (k) => { NH.setBarMode(S, k); commit(); });
-  $('barHideBox').hidden = (S.barPos || 'top') === 'top' || NH.barModeOf(S) === 'always'; // 左右に置いていて、バーが隠れることがあるときだけ
+  $('barHideBox').hidden = !NH.barOnSide(S.barPos) || NH.barModeOf(S) === 'always'; // 左右に置いていて、バーが隠れることがあるときだけ
   showHint($('barHint'), 'bar-position');
-  segPick($('barPosSeg'), BAR_POSITIONS, S.barPos || 'top', (k) => { S.barPos = k; if (k === 'top' && NH.flagOf(S, 'barEdge', false)) NH.setBarMode(S, 'scroll'); commit(); }); // 上に置くときは「端から出す」を使えないので、スクロールで隠すに戻す
+  segPick($('barPosSeg'), BAR_POSITIONS, knownOr(BAR_POSITIONS, S.barPos, 'top'), (k) => { S.barPos = k; if (k === 'top' && NH.flagOf(S, 'barEdge', false)) NH.setBarMode(S, 'scroll'); commit(); }); // 上に置くときは「端から出す」を使えないので、スクロールで隠すに戻す
   $('v-barhandle').textContent = barHandleLabel();
   barBgSwatches.forEach(({ color, button }) => { const on = color === (S.barBg || null); button.classList.toggle('on', on); setPressed(button, on); });
   const bgCustom = isBarBgCustom();
@@ -102,9 +109,9 @@ function paintBarPage() {
   $('barBgCustom').hidden = !bgCustom;
   if (bgCustom) barBgPicker.sync(S.barBg);
   $('railHeightBox').hidden = NH.barModeOf(S) !== 'edge'; // 重ねて出す (端から出す) ときだけ。ふつうに並べるときは画面いっぱい
-  segPick($('railHeightSeg'), RAIL_HEIGHTS, S.railHeight || 'auto', (k) => { S.railHeight = k; commit(); });
+  segPick($('railHeightSeg'), RAIL_HEIGHTS, knownOr(RAIL_HEIGHTS, S.railHeight, 'auto'), (k) => { S.railHeight = k; commit(); });
   segPick($('cardAlphaSeg'), BAR_CARD_ALPHAS, S.barCardAlpha || 95, (k) => { S.barCardAlpha = k; commit(); });
-  pickList($('r18ModeList'), R18_MODES, S.r18Mode || 'menu', (k) => { S.r18Mode = k; commit(); });
+  pickList($('r18ModeList'), R18_MODES, knownOr(R18_MODES, S.r18Mode, 'menu'), (k) => { S.r18Mode = k; commit(); });
   $('r18ModeBox').hidden = !r18Usable();
   // 名前の欄は、上部バーにタブとして出ているサイトだけ出す
   const order = tabOrder();
@@ -124,6 +131,7 @@ function paintBarPage() {
     if (custom) sitePickers[k].picker.sync(cur);
   });
 }
+// 閲覧履歴の画面を描く (件数・保存の上限)
 function paintHistoryPage() {
   const hn = (load().history || []).length;
   $('historyCount').textContent = hn ? hn + ' 作品を記録しています' : '記録はありません';
@@ -131,11 +139,12 @@ function paintHistoryPage() {
   pickList($('historyMaxList'), HISTORY_MAX, S.historyMax, (n) => setHistoryLimit('historyMax', n));
   pickList($('historyDaysList'), HISTORY_DAYS, S.historyDays, (n) => setHistoryLimit('historyDays', n));
 }
+// 本文の見た目の画面を描く (フォント・背景・文字の大きさ・行間・見本)
 function paintTextPage() {
   paintFontFace();
   pickList($('fontList'), fontNames(), S.font, (k) => { S.font = k; commit(); });
   paintFontManage();
-  pickList($('readBgList'), NH_READBG.choices(), S.readBg || NH_READBG.SITE, (k) => { S.readBg = k; commit(); });
+  pickList($('readBgList'), NH_READBG.choices(), knownOr(NH_READBG.choices(), S.readBg, NH_READBG.SITE), (k) => { S.readBg = k; commit(); });
   $('size').value = S.size;
   $('lh').value = lhPos();
   $('lh').setAttribute('aria-valuetext', S.lh ? S.lh.toFixed(1) : '標準');
@@ -150,6 +159,7 @@ function paintTextPage() {
   p.style.background = bg ? bg.bg : '';
   p.style.color = bg ? bg.fg : '';
 }
+// 表示するサイトの画面を描く (R18 のサイトは使えるときだけ)
 function paintSitesPage() {
   $$('#siteList input').forEach((cb) => (cb.checked = siteOn(cb.dataset.k)));
   $$('#siteList [data-r18]').forEach((row) => (row.hidden = !r18Usable()));
@@ -157,14 +167,17 @@ function paintSitesPage() {
 }
 // 画面ごとの描き方 (rank-<サイト> は paintPage で)
 const PAGE_PAINT = {
-  start: paintStart, links: paintLinks, auto: paintAuto, bg: paintBg, list: paintListPage, bar: paintBarPage, barhandle: paintBarHandlePage, fullscreen: paintFullscreenPage, history: paintHistoryPage, text: paintTextPage,
+  start: paintStart, links: paintLinks, auto: paintAuto, bg: paintBg, list: paintListPage, card: paintCardStyles, accent: paintAccentList, bar: paintBarPage, barhandle: paintBarHandlePage, fullscreen: paintFullscreenPage, history: paintHistoryPage, text: paintTextPage,
   sites: paintSitesPage, icon: paintIcons, mute: paintMute, ranking: paintRanking, accounts: paintAccounts, export: paintExport, update: paintGithub, reading: paintReading,
 };
+// いま開いている画面を描く (ランキングのサイト画面は rank-<サイト> で振り分ける)
 function paintPage(id) {
   if (PAGE_PAINT[id]) PAGE_PAINT[id]();
   else if (id.startsWith('rank-')) paintRankSite(id.slice(5));
   if (EDITION_PAGES.has(id)) EDITION_PAINT.forEach((f) => f());
 }
+// 保存や操作のたびに呼ぶ。トップの設定のスイッチ、いま開いている画面の中身だけを描く (開いていない画面は、開くとき show() が描く)。
+// full (画面を開いたとき) だけ、トップの重い値 (ログインの状況) も読み直す
 function paint(full) {
   paintToggles(S);
   applySiteColors(S);
@@ -185,4 +198,4 @@ if (directPage && TITLES[directPage] && !(history.state && history.state.page)) 
 show((history.state && history.state.page) || 'main'); // テーマを変えると画面が読み込み直されるので、開いていた詳細画面に戻す (show が描く)
 // 読み込みのあとに読み直したときの知らせ
 showFlash();
-if (NH.unreadable) snack('保存データを読めませんでした。消さないよう、書き込みを止めています。下の「バックアップ」の「読み込む」で、バックアップから復元できます');
+if (NH.unreadable) snack('保存データを読み込めませんでした。上書きで消えないよう、保存を止めています。下の「バックアップ」→「読み込む」から復元できます');

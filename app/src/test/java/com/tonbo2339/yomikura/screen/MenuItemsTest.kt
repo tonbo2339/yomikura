@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// MenuItems: メニューの項目ごとの表示のオン・オフ (初期値・以前の設定からの引き継ぎ・設定画面の一覧) を検査する
 class MenuItemsTest {
     // 未設定なら初期値: 診断だけオフ、ほかはオン
     @Test

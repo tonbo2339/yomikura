@@ -7,6 +7,7 @@ import android.os.Looper
 object MainThread {
     val handler: Handler by lazy { Handler(Looper.getMainLooper()) }
 
+    /** いまのスレッドが主スレッドか */
     fun isCurrent(): Boolean = Looper.myLooper() === Looper.getMainLooper()
 
     /** 主スレッドなら今すぐ、そうでなければ主スレッドへ回して実行する。 */

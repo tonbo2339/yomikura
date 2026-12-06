@@ -7,7 +7,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
+// ReleaseNotes: 変更点のファイル (Markdown 風) を、アプリの設定画面に出す形に直す処理を検査する
 class ReleaseNotesTest {
+    // テスト用: 変更点の見本 (<!-- --> の目印より下は出さないことも含む)
     private val sample = """
         <!-- 説明 (出さない) -->
 
@@ -24,6 +26,7 @@ class ReleaseNotesTest {
         Android 8.0 以上。
     """.trimIndent()
 
+    // 見出し・箇条書き・段落を種類ごとに分け、太字の印を取り出す。リンクは文字だけにする
     @Test
     fun parsesHeadingsBulletsParagraphsAndInlineMarks() {
         val b = ReleaseNotes.parse(sample)
@@ -35,6 +38,7 @@ class ReleaseNotesTest {
         assertFalse(b.any { "Android" in it.text }) // 目印より下は出さない
     }
 
+    // 設定画面に渡す JSON の形 (k は種類、s は太字の印つきの文字)
     @Test
     fun jsonForTheSettingsPage() {
         val a = JSONArray(ReleaseNotes.toJson(ReleaseNotes.parse("## 見出し\n- **太字**と文字")))

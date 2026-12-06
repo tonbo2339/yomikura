@@ -33,7 +33,7 @@
 <div class="group" style="margin-top:20px">
   <label class="cell"><span class="text">起動時に更新を自動で確認</span><input type="checkbox" class="switch" id="auto"></label>
 </div>
-<div class="hint">各サイトにログインして、ブックマークやしおりを使っている人向けです。ログインしていないサイトは確認しません (ログインは設定の「ログイン」から)。あとから設定でも変えられます。</div>
+<div class="hint">各サイトにログインして、ブックマークやしおりを使っている人向けです。ログインしていないサイトは確認しません (設定 → ログイン)。あとからでも変えられます。</div>
 
 <div class="go"><button class="btn primary block" id="start">はじめる</button></div>
 <div class="hint" id="warn" hidden>サイトを 1 つ以上選んでください。</div>
@@ -42,6 +42,7 @@
 </main>
 <!--#scripts core-->
 <script src="app.js"></script>
+<script src="accent.js"></script>
 <script>
 // 初めて起動したときだけ出る画面。選んだサイトを設定 (settings.sites) に保存して、起動ページへ進む。
 // サイトの表 (SITES) は app.js
@@ -51,7 +52,7 @@ const OPT_IN = NH.R18_OPT_IN;
 let adult = OPT_IN ? false : null; // 答えるまでサイトの選択は出さない
 const rows = {}; // R18 のサイト → [行, スイッチ]
 const refresh = () => {
-  $$('#adult button').forEach((b) => { const on = adult !== null && b.dataset.v === (adult ? '1' : '0'); b.classList.toggle('on', on); setPressed(b, on); });
+  $$('#adult button').forEach((b) => { const pressed = adult !== null && b.dataset.v === (adult ? '1' : '0'); b.classList.toggle('on', pressed); setPressed(b, pressed); });
   $('sitesBox').hidden = adult === null;
   Object.values(rows).forEach(([row]) => (row.hidden = !adult));
   const any = Object.entries(on).some(([k, v]) => v && (adult || !NH.R18_SITES.includes(k)));

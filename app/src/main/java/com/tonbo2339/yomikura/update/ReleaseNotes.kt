@@ -7,7 +7,7 @@ import org.json.JSONObject
 
 /**
  * この版の変更点。文は版ごとに 1 つのファイル (app/src/<版>/assets/release-notes.md) に置き、GitHub の Release の本文もこのファイルから作る
- * (同じ文を二度書かない。Release の手順は CLAUDE.md)。
+ * (同じ文を二度書かない)。
  * 出す所: アプリを更新したあとの最初の起動で 1 回だけ (MainActivity のダイアログ) と、設定の「アプリの更新」(NHStore.releaseNotes)。
  *
  * 文の書き方 (Markdown のうち、使う分だけ): `## 見出し`、`- 箇条書き`、空行で段落を分ける、`**太字**`、`[文字](URL)` (アプリでは文字だけ)、
@@ -21,6 +21,7 @@ object ReleaseNotes {
     /** 変更点を出した版 (アプリの設定の置き場。保存データとは別なので、「すべてのデータを削除」でも消えない) */
     private const val KEY_SHOWN = "releaseNotesShown"
 
+    /** まとまりの種類: 見出し・箇条書きの項目・段落 */
     enum class Kind { HEADING, BULLET, PARAGRAPH }
 
     /** 1 まとまり (見出し・箇条書きの 1 項目・段落)。spans = (文字, 太字か) の並び */
@@ -39,6 +40,7 @@ object ReleaseNotes {
             if (para.isNotEmpty()) out += Block(Kind.PARAGRAPH, inline(para.joinToString("")))
             para.clear()
         }
+        // 1 行ずつ読む。空行で段落を区切り、見出し・箇条書きは 1 まとまりずつ作る
         for (raw in md.replace("\r\n", "\n").split('\n')) {
             val line = raw.trim()
             if (line == APP_END) break

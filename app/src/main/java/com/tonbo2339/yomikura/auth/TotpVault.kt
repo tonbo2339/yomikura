@@ -12,7 +12,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /**
  * 認証アプリの秘密鍵の保管庫。Android Keystore の AES-GCM 鍵 (取り出せない) で暗号化して、専用の SharedPreferences に置く。
- * 保存データの JSON (NHData) には入れない = PC バックアップ・設定の写し・自動バックアップに入らない (バックアップの対象は backup_rules.xml / data_extraction_rules.xml で決まる)。
+ * 保存データの JSON (NHData) には入れない = 設定のバックアップ (書き出し・版ごとの送り先)・自動バックアップに入らない (バックアップの対象は backup_rules.xml / data_extraction_rules.xml で決まる)。
  * 機種変更や入れ直しで Keystore の鍵が無くなったら、復号できず「未登録」に戻る (なろうの設定で鍵を引き直して登録し直す)。
  * 鍵の中身はログにも画面にも出さない。
  */
@@ -34,9 +34,10 @@ class TotpVault(ctx: Context) {
         }
     }
 
-    /** 鍵 (Base32)。Kotlin の中だけで使う (PC バックアップに入れるとき)。JS には返さない・ログに出さない。未登録なら null */
+    /** 鍵 (Base32)。Kotlin の中だけで使う (版ごとのバックアップの送り先に入れるとき)。JS には返さない・ログに出さない。未登録なら null */
     fun secret(): String? = read()
 
+    /** 登録した鍵を消す */
     fun clear() {
         prefs.edit().remove(ENTRY).apply()
     }
@@ -44,6 +45,7 @@ class TotpVault(ctx: Context) {
     /** いまのコード。未登録なら null。 */
     fun code(nowMs: Long = System.currentTimeMillis()): String? = read()?.let { Totp.code(it, nowMs / 1000) }
 
+    /** 保存された鍵を復号して返す。未登録・復号できない (鍵が変わった) ときは null。 */
     private fun read(): String? {
         val blob = prefs.getString(ENTRY, null)?.let { runCatching { Base64.decode(it, Base64.NO_WRAP) }.getOrNull() } ?: return null
         if (blob.size <= IV_BYTES) return null
@@ -56,6 +58,7 @@ class TotpVault(ctx: Context) {
         }
     }
 
+    /** AES-GCM の鍵を返す。Keystore に無ければ作る (作るところは LOCK で 1 つずつにする) */
     // 保管庫は使う側ごとに作られる (窓口など) ので、初めて鍵を作るときに 2 か所が重なると、あとから作った鍵が先の鍵を上書きして、先に暗号化した鍵が読めなくなる。作るところだけ 1 つずつにする
     private fun aesKey(): SecretKey = synchronized(LOCK) {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

@@ -4,6 +4,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// AppAssets: アプリ内のページ (web) の中で、部品のフォルダだけを include 専用として判定する処理を検査する
 class AppAssetsTest {
     @Test fun `ページの部品のフォルダは include でだけ読む`() {
         assertTrue(AppAssets.isIncludeOnly("settings/style.css"))

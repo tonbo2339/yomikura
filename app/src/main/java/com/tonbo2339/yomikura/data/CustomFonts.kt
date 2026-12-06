@@ -16,6 +16,7 @@ import java.security.SecureRandom
  * 読む・追加・削除は、別のスレッドから同時に来ても壊れないよう [lock] で守る。
  */
 class CustomFonts(private val dir: File) {
+    /** 入れたフォント 1 つ: id (ファイル名の一部)・表示名・拡張子・英語の名前 */
     class Font(val id: String, val name: String, val ext: String, val family: String = "")
 
     /** 追加の結果。ok でなければ message を利用者に見せる */
@@ -24,8 +25,10 @@ class CustomFonts(private val dir: File) {
     private val lock = Any()
     private val index get() = File(dir, INDEX)
 
+    /** 入っているフォントの一覧 (読むだけ) */
     fun list(): List<Font> = synchronized(lock) { read() }
 
+    /** 設定画面に渡す形 ({id, name} の配列) */
     fun toJson(): String = JSONArray().also { a -> list().forEach { a.put(JSONObject().put("id", it.id).put("name", it.name)) } }.toString()
 
     /** id のフォントのファイル。id の形が違う・無いときは null (id は URL から来るので、形を確かめてから使う) */
@@ -45,10 +48,12 @@ class CustomFonts(private val dir: File) {
      */
     fun add(displayName: String, input: InputStream): Added {
         synchronized(lock) {
+            // 数の上限を見て、古い書きかけを掃除する (ロックの中で行う)
             if (read().size >= MAX_FONTS) return Added(false, "追加できるのは $MAX_FONTS 個までです")
             dir.mkdirs()
             sweep()
         }
+        // 一時ファイルに写しながら大きさを数え、大きすぎれば捨てる (書きかけの名前で書くので、一覧には出ない)
         val tmp = File(dir, TMP + randomId())
         val head: ByteArray
         try {
@@ -68,10 +73,12 @@ class CustomFonts(private val dir: File) {
         } catch (e: java.io.IOException) {
             return fail(tmp, "ファイルを読み込めませんでした")
         }
+        // 種類は拡張子ではなく、先頭の 4 バイトで決める
         val ext = extOf(head) ?: return fail(tmp, "フォントのファイルではありません (ttf・otf・ttc に対応しています)")
         val names = FontNames.read(tmp)
         return synchronized(lock) {
-            val list = read()
+            // 一覧が壊れていて読めないときは、手元のフォントのファイルから作り直してから足す (空の一覧に足して書くと、次の掃除 sweep で、ほかのフォントのファイルが「一覧に無い」として消える)
+            val list = readOrNull() ?: rebuildFromFiles()
             if (list.size >= MAX_FONTS) return@synchronized fail(tmp, "追加できるのは $MAX_FONTS 個までです")
             val id = randomId()
             val font = Font(id, initialName(names, displayName), ext, names?.english.orEmpty())
@@ -108,6 +115,7 @@ class CustomFonts(private val dir: File) {
         true
     }
 
+    /** フォントを消す。一覧から先に外し、そのあとファイルを消す */
     fun remove(id: String): Boolean = synchronized(lock) {
         val list = read()
         val f = list.firstOrNull { it.id == id } ?: return false
@@ -120,6 +128,7 @@ class CustomFonts(private val dir: File) {
     /** すべて消す (全データの削除) */
     fun clear() = synchronized(lock) { dir.deleteRecursively(); Unit }
 
+    /** 一時ファイルを消して、失敗の結果を返す */
     private fun fail(tmp: File, message: String): Added { tmp.delete(); return Added(false, message) }
 
     /** 一覧。まだ無ければ空、壊れていて読めなければ null */
@@ -135,6 +144,16 @@ class CustomFonts(private val dir: File) {
         } catch (e: Exception) { null }
     }
 
+    /** 壊れた一覧の代わりに、フォルダにあるフォントのファイル (<id>.<ext>) から一覧を作る。名前はフォントの中の名前から付け直す */
+    private fun rebuildFromFiles(): List<Font> = dir.listFiles().orEmpty().sortedBy { it.name }.mapNotNull { f ->
+        val id = f.name.substringBeforeLast('.')
+        val ext = f.name.substringAfterLast('.', "")
+        if (!f.isFile || !ID.matches(id) || ext !in EXTS) return@mapNotNull null
+        val names = FontNames.read(f)
+        Font(id, initialName(names, id), ext, names?.english.orEmpty())
+    }
+
+    /** 一覧。読めなければ空 */
     private fun read(): List<Font> = readOrNull() ?: emptyList()
 
     /** 一時ファイルに書いてから置き換える (書く途中で止まっても、いまの一覧が壊れない) */
@@ -165,6 +184,7 @@ class CustomFonts(private val dir: File) {
         private val FONT_FILE = Regex("^[0-9a-f]{12}\\.(ttf|otf|ttc)$")
 
         private val random = SecureRandom()
+        /** 12 桁の 16 進の id (ファイル名に使う) */
         private fun randomId(): String = ByteArray(6).also { random.nextBytes(it) }.joinToString("") { "%02x".format(it) }
 
         /** ファイルの先頭 4 バイトから、フォントの種類 (拡張子)。TrueType (00 01 00 00・true) / OpenType (OTTO) / コレクション (ttcf)。違えば null */

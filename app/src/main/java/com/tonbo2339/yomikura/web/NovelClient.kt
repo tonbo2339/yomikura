@@ -12,7 +12,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import java.io.ByteArrayInputStream
 
 /**
  * 画面の WebView の WebViewClient: 通信の振り分け (アプリ内ページ・NSFW モード・止める通信の判定 HostFilter)、移動の可否、エラー画面、ページの開始 / 終了で窓口 (PageGate) と注入 JS を切り替える。
@@ -30,6 +29,7 @@ class NovelClient(
     private val events: Host,
 ) : WebViewClient() {
 
+    /** 画面 (MainActivity) に頼む操作。実際の動きは画面側で行う。 */
     interface Host {
         /** NSFW モード中に R18 へのリンクを押された (遷移はしない。下に小さく知らせる) */
         fun onR18LinkBlocked()
@@ -48,6 +48,7 @@ class NovelClient(
     /** 読み込み直さない移動 (カクヨムの話から話へ) では onPageStarted が呼ばれないので、パスが変わったら知らせる */
     private var historyPath: String? = null
 
+    /** 読み込むリソースの振り分け。アプリ内ページ・保存した挿絵・フォントは自分で返し、NSFW モード中の R18 へは通信しない。 */
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
         NetLog.page("view", request)
         val host = request.url.host
@@ -60,6 +61,8 @@ class NovelClient(
         // 開くのはここではしない (開くのは onPageStarted。読み込まれなかった移動で、窓口が開いたままにならないように)
         if (gate.started && main) gate.navigating(request.url.toString()) // 信頼するほかのサイトへ移るときも、URL は先に新しいページのものにする (前のページの URL のまま窓口が答えないため)
         if (gate.started && main && !TrustGate.classify(request.url.toString()).trusted) gate.close()
+        // アプリ内ページから対応サイトへ移るときも、読み込みの前に「アプリ内ページだけの窓口」(全データの削除など) を外す (理由は上と同じ。PageGate.leaveApp)
+        else if (gate.started && main && host != TrustGate.APP_HOST && gate.app) gate.leaveApp(request.url.toString())
         // アプリ内ページ (https://yomikura.local/xxx) は assets/web から、/js/xxx は assets/js から返す
         if (host == TrustGate.APP_HOST) {
             // アプリ内ページは GET だけ。ほかのサイトのフォームの送信 (POST) は shouldOverrideUrlLoading を通らないので、ここで断る
@@ -92,11 +95,12 @@ class NovelClient(
         }
         if (hostFilter.shouldBlock(host)) {
             Log.d(TAG, "blocked $host")
-            return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+            return AppAssets.empty()
         }
         return null
     }
 
+    /** ページ内のリンクで移動するとき、止めるかどうかを決める。止めたら true (今のページに留まる) */
     // intent:// などの外部スキームは無視する
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val scheme = request.url.scheme
@@ -118,6 +122,7 @@ class NovelClient(
         return false
     }
 
+    /** 対応サイト以外のリンクを既定のブラウザで開く。開けなければ案内を出す。 */
     private fun openExternal(url: Uri) {
         try {
             ctx.startActivity(Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -135,6 +140,7 @@ class NovelClient(
         return true
     }
 
+    /** 読み込み失敗の通知。中断 (ERR_ABORTED) 以外は、アプリのエラー画面 (showError) に替える。 */
     // 読み込みに失敗したとき (電波が無い・タイムアウトなど): 英語のエラー画面の代わりに、アプリの画面を出す
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
         if (request.isForMainFrame) Log.d(TAG, "error ${error.errorCode} ${error.description} ${request.url}")
@@ -150,6 +156,7 @@ class NovelClient(
     // 状態の番号だけ覚えておき、終わったページがそのエラー画面なら (onPageFinished)、アプリの画面に替える
     private var lastHttpError: Pair<String, Int>? = null
 
+    /** HTTP のエラー応答を記録する (メイン フレームのものは lastHttpError に控える)。 */
     override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
         NetLog.webError("view", request, response.statusCode, response.responseHeaders)
         if (request.isForMainFrame) lastHttpError = request.url.toString() to response.statusCode
@@ -158,17 +165,20 @@ class NovelClient(
     // onReceivedError がアプリのエラー画面を出したページ。onPageFinished の置き換えで、理由なしにもう一度出さない
     private var shownErrorFor: String? = null
 
+    /** アプリのエラー画面 (error.html) を、読めなかった URL と理由つきで開く。 */
     private fun showError(view: WebView, url: String, why: String) {
         shownErrorFor = url
         view.loadUrl("https://${TrustGate.APP_HOST}/error.html?u=${Uri.encode(url)}&m=${Uri.encode(why)}")
     }
 
+    /** WebView の表示用プロセスが落ちたことを画面へ知らせる。アプリ自体は落とさない (true を返す)。 */
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
         Diag.w(TAG, "render process gone (crashed=${detail.didCrash()})")
         events.onRenderProcessGone(view.url)
         return true
     }
 
+    /** 新しいページが始まったとき、ページの扱いを決め直して画面へ知らせる。 */
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         Log.d(TAG, "page $url")
         gate.set(url)
@@ -177,6 +187,7 @@ class NovelClient(
         events.onPageStarted()
     }
 
+    /** 履歴の書き換え (pushState など) で URL が変わったとき、パスが変わったら画面へ知らせる。 */
     override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
         gate.navigating(url) // 履歴の書き換え (pushState) で URL が変わるとき
         val path = url?.let { Uri.parse(it).let { u -> "${u.host}${u.path}" } }
@@ -186,6 +197,7 @@ class NovelClient(
         }
     }
 
+    /** ページの読み込みが終わったとき。読めなかったページはエラー画面に替え、対応サイトのページには合言葉と注入 JS を入れる。 */
     override fun onPageFinished(view: WebView, url: String?) {
         // エラー画面のとき、url は chrome-error://… のことがある (読み込めなかった URL は view.url に残る)
         view.evaluateJavascript("location.protocol") { p ->
@@ -196,6 +208,7 @@ class NovelClient(
         }
         // 合言葉と画面の部品は、対応サイトの https のページにだけ入れる (アプリ内ページは core/ と app.js を自分で読み込むので入れない)。
         // サーバー側の転送で別のサイトに着いていることもあるので、終わったときの URL でもう一度確かめる
+        // 終わったときの URL で、ページの扱い (page) を直す (サーバーの転送で別のサイトに着いていることがある)
         val page = TrustGate.classify(url)
         // 信用しないページへの移動のために閉じたあとなら、開け直さない (これは前のページの遅れて届いた知らせかもしれない。PageGate.closedForNavigation)
         if (page != gate.page && !gate.closedForNavigation) {

@@ -28,19 +28,20 @@ window.NH_UI_NEXT = function (ctx) {
     const offerFav = NH.favOn(d) && !NH.isFav(d, cur);
     const b = mk('button', 'nh-next-btn' + (next ? '' : ' last'));
     if (next) {
-      const t1 = seq ? 'リストの並びの次へ' : '次の小説へ'; // 設定に関わらず同じ文 (消すか残すかは、設定 removeOnNext で決まる)。seq = 絞り込み・並べ替えたリストの並びの続き
+      const t1 = seq ? 'リスト順の次へ' : '次の小説へ'; // 設定に関わらず同じ文 (消すか残すかは、設定 removeOnNext で決まる)。seq = 絞り込み・並べ替えたリストの並びの続き
       // 数字は span に分ける (縦書きでは、数字を縦に起こす。前後のすき間は、横書きだけ CSS で空ける)
       b.append(mk('span', 't1', t1), mk('span', 't2', next.title));
       const t3 = mk('span', 't3');
       t3.append('残り', mk('span', 'n' + (String(remaining).length <= 2 ? ' tcy' : ''), String(remaining)), '作品'); // 2 桁までは縦書きで 1 つにまとめる (.tcy)
       b.appendChild(t3);
     } else if (seq) {
-      b.append(mk('span', 't1', '読み切りました'), mk('span', 't2', 'リストの並びの最後です'), mk('span', 't3', 'リストに戻ります'));
+      b.append(mk('span', 't1', '読み切りました'), mk('span', 't2', 'リスト順の最後です'), mk('span', 't3', 'リストに戻ります'));
     } else {
       b.append(mk('span', 't1', '読み切りました'), mk('span', 't2', 'リストに次の作品はありません'), mk('span', 't3', 'リストに戻ります'));
     }
     const flushPos = () => { if (window.__nhFlushPos) window.__nhFlushPos(); }; // 外す前に、いまの読書位置と履歴の読み具合を書く (履歴の「読みかけ」の表示のため。外したあとは書き戻させない)
     const markRead = () => { flushPos(); window.__nhNoPosWrite = true; NH.update((dd) => { const x = NH.findItem(dd, cur); if (x) NH.removeItem(dd, x); }); }; // リストから外す (読んだ記録は履歴に残る)。外したあとに読書位置を書き戻さない (ui-readpos.js)
+    // 押すと、(設定で) リストから外してから、次の作品かリストへ移る
     b.addEventListener('click', () => {
       if (remove) markRead();
       NH.go(next ? NH.resumeUrl(NH.load(), next) : NH.LIST_URL);
@@ -74,8 +75,7 @@ window.NH_UI_NEXT = function (ctx) {
       const del = mk('button', 'nh-next-leave');
       del.append('リストから', document.createElement('br'), '削除');
       del.addEventListener('click', () => {
-        flushPos(); window.__nhNoPosWrite = true;
-        NH.update((dd) => { const x = NH.findItem(dd, cur); if (x) NH.removeItem(dd, x); });
+        markRead();
         del.textContent = '削除しました';
         del.disabled = true;
         del.classList.add('done');
@@ -87,16 +87,26 @@ window.NH_UI_NEXT = function (ctx) {
     const sub = mk('button', 'nh-next-sub', 'リストを見る');
     sub.addEventListener('click', () => (location.href = NH.LIST_URL));
     wrap.appendChild(sub);
-    // 置き場所: アダプターが指定する要素 (話の下の「前へ / 次へ」) の直後 = おすすめより上。無ければページの最後
-    const vwrap = document.getElementById('nh-vwrap'); // サイトの話ページの縦書き (ui-vertical.js): 箱の左端 (読み終わり) に置く
-    if (vwrap) { wrap.classList.add('nh-next-v'); vwrap.appendChild(wrap); return; }
-    // カクヨムの縦組み (サイト自身。body の class writingDirection-vertical): カードも縦長にする。縦組みになるのは、ページを開いて少し経ってからなので、class の変わりに合わせて付け外しする
-    const vertical = () => !!document.body && document.body.classList.contains('writingDirection-vertical');
-    const follow = () => wrap.classList.toggle('nh-next-v', vertical());
-    follow();
-    if (document.body) new MutationObserver(follow).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-    const at = adapter.endCardAfter && adapter.endCardAfter();
-    if (at) { wrap.classList.add('inline'); at.insertAdjacentElement('afterend', wrap); }
-    else (document.body || document.documentElement).appendChild(wrap);
+    NH_UI_PLACE_END(wrap, adapter);
   }
+};
+
+// 話の下のカード (.nh-next の形) を置く。ほかのカードも同じ置き方で使えるように、関数に分けてある。
+// 置き場所: アダプターが指定する要素 (話の下の「前へ / 次へ」) の直後 = おすすめより上。無ければページの最後
+window.NH_UI_PLACE_END = function (wrap, adapter) {
+  const vwrap = document.getElementById('nh-vwrap'); // サイトの話ページの縦書き (ui-vertical.js): 箱の左端 (読み終わり) に置く
+  if (vwrap) { wrap.classList.add('nh-next-v'); vwrap.appendChild(wrap); return; }
+  // カクヨムの縦組み (サイト自身。body の class writingDirection-vertical): カードも縦長にする。縦組みになるのは、ページを開いて少し経ってからなので、class の変わりに合わせて付け外しする
+  const vertical = () => !!document.body && document.body.classList.contains('writingDirection-vertical');
+  // 縦組みに合わせて、カードの向き (nh-next-v) を付け外しする
+  const follow = () => wrap.classList.toggle('nh-next-v', vertical());
+  follow();
+  // 縦組みの切り替え (body の class の変わり) を見張って、向きを直す (カードが外されたら、見張りもやめる)
+  if (document.body) {
+    const watch = new MutationObserver(() => { if (wrap.isConnected) follow(); else watch.disconnect(); });
+    watch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  }
+  const at = adapter.endCardAfter && adapter.endCardAfter();
+  if (at) { wrap.classList.add('inline'); at.insertAdjacentElement('afterend', wrap); }
+  else (document.body || document.documentElement).appendChild(wrap);
 };

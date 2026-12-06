@@ -18,6 +18,7 @@ window.NH_UI_SAVE = function (ctx, w) {
     window.addEventListener('hashchange', () => { if (location.hash !== '#nh-save') location.reload(); }, { once: true });
     history.back();
   };
+  // 保存した作品の画面 (オフライン) を開く
   const open = () => location.replace(NH.OFFLINE_URL + '?w=' + encodeURIComponent(key));
   // 画面を作り直す。buttons: [[文字, 押したとき, 'sub' (控えめ)]]
   const screen = (title, lines, buttons, spin) => {
@@ -32,11 +33,13 @@ window.NH_UI_SAVE = function (ctx, w) {
       body.appendChild(row);
     }
   };
+  // 失敗の画面 (「戻る」だけを出す)
   const fail = (title, text) => screen(title, [text], [['戻る', back]]);
 
   // 保存する話を選ぶ画面。選んだ話の配列 (やめたら null) で解決する
   const choose = (plan, avg) => new Promise((resolve) => {
     const st = { mode: 'all', from: 1, to: plan.eps.length, picked: new Set(plan.todo.map((e) => e.ep)), images: true };
+    // 今の選び方 (すべて / 範囲 / えらぶ) で、保存する話を求める
     const selected = () => NH.selectEpisodes(plan, st);
     const summary = mk('p', 'sum');
     // 挿絵を含めるか (既定は含める)。見本の 1 話に挿絵が無ければ、行は出さない
@@ -44,6 +47,8 @@ window.NH_UI_SAVE = function (ctx, w) {
       const n = (plan.todo[0].rec || {}).imgCount || 0;
       if (!n) return mk('div');
       const row = mk('div', 'seg');
+      const hint = mk('p', 'hint');
+      // 挿絵の選択 (挿絵も保存 / 文字だけ) と、下の説明を描く。押したら描き直す
       const draw2 = () => {
         row.textContent = '';
         [[true, '挿絵も保存'], [false, '文字だけ']].forEach(([v, t]) => {
@@ -51,16 +56,18 @@ window.NH_UI_SAVE = function (ctx, w) {
           b.onclick = () => { st.images = v; draw2(); };
           row.appendChild(b);
         });
+        hint.textContent = '見本の 1 話に挿絵が ' + n + ' 枚あります (' + (st.images ? '端末に保存します' : '挿絵は保存しません') + ')';
       };
       draw2();
       const wrap = mk('div');
-      wrap.append(row, mk('p', 'hint', '見本の 1 話に挿絵が ' + n + ' 枚あります (' + (st.images ? '端末に保存します' : '挿絵は保存しません') + ')'));
+      wrap.append(row, hint);
       return wrap;
     };
     const go = mk('button', '', '保存する');
+    // 件数・見積もり・保存ボタンの有効 / 無効を直す
     const refresh = () => {
       const n = selected().length;
-      summary.textContent = n ? n + ' 話 ・ 推定 約 ' + NH.fmtBytes(n * avg) + ' (見本の 1 話から計算)'
+      summary.textContent = n ? n + ' 話 ・ 約 ' + NH.fmtBytes(n * avg) + ' (見本の 1 話から計算)'
         : st.mode === 'range' && st.from > st.to ? '「から」の話が「まで」より後になっています'
         : '保存する話がありません';
       go.disabled = !n;
@@ -68,8 +75,9 @@ window.NH_UI_SAVE = function (ctx, w) {
     };
     const seg = mk('div', 'seg');
     seg.hidden = plan.todo.length < 2; // 保存する話が 1 つだけなら、選び方は要らない
-    const modes = [['all', 'すべて'], ['range', '範囲'], ['pick', 'えらぶ']];
+    const modes = [['all', 'すべて'], ['range', '範囲'], ['pick', '選ぶ']];
     const panel = mk('div', 'panel');
+    // 選び方の切り替えと、その中身を描く (押すたびに描き直す)
     const draw = () => {
       seg.textContent = '';
       modes.forEach(([m, t]) => {
@@ -79,16 +87,19 @@ window.NH_UI_SAVE = function (ctx, w) {
       });
       panel.textContent = '';
       if (st.mode === 'range') {
+        // 範囲の入力欄 (k は from / to)。入力のたびに範囲と件数を直す
         const num = (k) => {
           const i = mk('input');
           i.type = 'number'; i.min = 1; i.max = plan.eps.length; i.value = st[k]; i.inputMode = 'numeric';
+          i.setAttribute('aria-label', k === 'from' ? '何話目から' : '何話目まで'); // 横の「話目 から」は読み上げで欄と結び付かないので、名前を付ける
           i.oninput = () => { st[k] = Math.max(1, Math.min(plan.eps.length, Number(i.value) || 1)); refresh(); };
           return i;
         };
         const row = mk('div', 'range');
-        row.append(num('from'), mk('span', '', '話目 から'), num('to'), mk('span', '', '話目 まで'));
+        row.append(num('from'), mk('span', '', '話目から'), num('to'), mk('span', '', '話目まで'));
         panel.append(row, mk('p', '', '目次の上から数えた順番です (保存済みの話は飛ばします)'));
       } else if (st.mode === 'pick') {
+        // えらぶ: 1 話ずつ選ぶ (保存済みの話は選べず、チェック済みで出す)
         const tools = mk('div', 'btns');
         [['すべて選ぶ', () => plan.todo.forEach((e) => st.picked.add(e.ep))], ['すべて外す', () => st.picked.clear()]].forEach(([t, fn]) => {
           const b = mk('button', 'sub small', t);
@@ -107,15 +118,16 @@ window.NH_UI_SAVE = function (ctx, w) {
           const t = (e.title || '').trim();
           // 題名が番号そのもの (「1」「１」…) の作品は、番号だけにする (「1. 1」と重ねない)
           const name = !t ? '(題名なし)' : t.normalize('NFKC') === String(i + 1) ? '' : t;
-          lab.append(c, mk('span', '', (i + 1) + '話目' + (name ? '　' + name : '') + (have ? ' (保存済み)' : '')));
+          lab.append(c, mk('span', '', (i + 1) + ' 話目' + (name ? ' ' + name : '') + (have ? ' (保存済み)' : '')));
           box.appendChild(lab);
         });
         panel.append(tools, box);
       }
       refresh();
     };
+    // 保存を決めたら、選んだ話と挿絵の有無を返す
     go.onclick = () => resolve({ list: selected(), images: st.images });
-    const cancel = mk('button', 'sub', 'やめる');
+    const cancel = mk('button', 'sub', 'キャンセル');
     cancel.onclick = () => resolve(null);
     screen('オフライン保存', [
       mk('p', 'wt', plan.title),
@@ -128,24 +140,27 @@ window.NH_UI_SAVE = function (ctx, w) {
     draw();
   });
 
+  // 画面の流れ: 確認 → 目次 → 見積もり → 話の選択 → 空き・Wi-Fi の確認 → 保存キューへ
   (async () => {
     if (!NH.off.available()) return fail('保存できません', 'この画面ではオフライン保存を使えません');
     const d0 = NH.load();
-    if (NH.isResting(d0, adapter.id, false)) return fail('少し待ってください', 'このサイトにアクセスを止められたばかりです。しばらくしてからもう一度お試しください');
-    if (challenge) { NH.markRest(adapter.id); return fail('確認画面が出ています', 'サイトの確認画面を通してから、もう一度お試しください'); }
+    if (NH.isResting(d0, adapter.id, false)) return fail('少し待ってください', 'このサイトでアクセス制限が出たばかりです。しばらくしてからもう一度お試しください');
+    if (challenge) { NH.markRest(adapter.id); return fail('確認画面が出ています', 'サイトで確認を済ませてから、もう一度お試しください'); }
     NH.update((d) => { if (d.rest) delete d.rest[adapter.id]; }); // ここまで普通に開けたので、止められてはいない
 
+    // 目次を読む (止められていれば、ここで止める)
     screen('目次を読んでいます', [], [], true);
     let plan;
     try {
       plan = await NH.offlinePlan(adapter, w);
     } catch (e) {
       if (e && e.message === NH.CHALLENGE) NH.markRest(adapter.id);
-      return fail('目次を読めませんでした', e && e.message === NH.CHALLENGE ? 'アクセス制限が出たので止めました。しばらくしてからお試しください' : 'ログインが必要な作品か、ページの形が想定と違います');
+      return fail('目次を読めませんでした', e && e.message === NH.CHALLENGE ? 'アクセス制限が出たので止めました。しばらくしてからお試しください' : 'ログインが必要な作品か、読み取れないページです');
     }
-    if (!plan.eps.length) return fail('目次を読めませんでした', 'ログインが必要な作品か、ページの形が想定と違います');
+    if (!plan.eps.length) return fail('目次を読めませんでした', 'ログインが必要な作品か、読み取れないページです');
     if (!plan.todo.length) return screen('すべて保存済みです', ['全 ' + plan.eps.length + ' 話を保存しています'], [['開く', open], ['戻る', back, 'sub']], 'ok');
 
+    // 見本の 1 話を取り込んで、容量を見積もる
     screen('容量を見積もっています', [plan.title], [], true);
     try {
       await NH.offlineGet(adapter, w, plan.todo[0], false); // 見本は文字だけ (挿絵の数だけ数える)
@@ -153,6 +168,7 @@ window.NH_UI_SAVE = function (ctx, w) {
       if (e && e.message === NH.CHALLENGE) NH.markRest(adapter.id);
       return fail('話を取り込めませんでした', e && e.message === NH.CHALLENGE ? 'アクセス制限が出たので止めました。しばらくしてからお試しください' : (e && e.message) || '');
     }
+    // 保存する話と挿絵の選択を待つ (やめたら戻る)
     const picked = await choose(plan, plan.todo[0].bytes);
     if (!picked) return back();
     const chosen = picked.list;
@@ -162,7 +178,7 @@ window.NH_UI_SAVE = function (ctx, w) {
     if (NH.off.lowSpace(chosen.length * plan.todo[0].bytes)) {
       const free = NH.off.freeBytes();
       const pick = await askDialog('端末の空き容量が少なくなっています',
-        '空きは約 ' + NH.fmtBytes(free) + '、保存の見込みは約 ' + NH.fmtBytes(chosen.length * plan.todo[0].bytes) + ' です。保存しますか?', [['保存する', 'go'], ['やめる', 'cancel']]);
+        '空きは約 ' + NH.fmtBytes(free) + '、保存の見込みは約 ' + NH.fmtBytes(chosen.length * plan.todo[0].bytes) + ' です。保存しますか？', [['保存する', 'go'], ['キャンセル', 'cancel']]);
       if (!pick || pick === 'cancel') return back();
     }
 
@@ -181,7 +197,7 @@ window.NH_UI_SAVE = function (ctx, w) {
       mobileOk, images: picked.images, status: 'WAITING', note: '', addedAt: Date.now(),
     });
     if (added) NH.off.queueStart();
-    screen(added ? 'キューに入れました' : '保存キューに入れられませんでした', [
+    screen(added ? '保存キューに入れました' : '保存キューに入れられませんでした', [
       mk('p', 'wt', plan.title),
       added ? added + ' 話を保存キューに入れました。' + (mobileOk || !NH.flag(d0, 'offlineWifiOnly', false) || NH.off.onUnmetered() ? '画面を離れても続きます' : 'Wi-Fi につながると始まります') : 'すでに保存キューにあるか、この作品は保存できません',
     ], [['保存キューを開く', () => location.replace(NH.QUEUE_URL)], ['戻る', back, 'sub']], added ? 'ok' : false);

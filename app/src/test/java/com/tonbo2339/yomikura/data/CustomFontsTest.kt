@@ -12,14 +12,17 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
 
+// CustomFonts: 利用者が追加したフォントの保存・一覧・改名・掃除の処理を検査する
 class CustomFontsTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
+    // テスト用: 同じ保存先のフォント管理を作る (開き直しの再現に使う)
     private fun fonts() = CustomFonts(File(tmp.root, "fonts"))
     private val ttf = byteArrayOf(0, 1, 0, 0, 9, 9, 9, 9)
     private val otf = "OTTO....".toByteArray()
 
+    // 追加したフォントは id で取り出せ、拡張子に合う MIME を返す
     @Test
     fun addsFontAndServesItByIdWithMime() {
         val f = fonts()
@@ -33,6 +36,7 @@ class CustomFontsTest {
         assertEquals("font/otf", f.add("a.otf", ByteArrayInputStream(otf)).font!!.let { f.mimeOf(it.id) })
     }
 
+    // 一覧は開き直しても残り、削除するとファイルも消える
     @Test
     fun listSurvivesANewInstanceAndRemoveDeletesTheFile() {
         val id = fonts().add("a.ttf", ByteArrayInputStream(ttf)).font!!.id
@@ -45,6 +49,7 @@ class CustomFontsTest {
         assertFalse(again.remove(id))
     }
 
+    // フォントでないファイルは、名前が .ttf でも断る
     @Test
     fun rejectsNonFontFilesWhatEverTheName() {
         val f = fonts()
@@ -55,6 +60,7 @@ class CustomFontsTest {
         assertEquals(emptyList<String>(), File(tmp.root, "fonts").list()!!.filter { it.startsWith("tmp-") })
     }
 
+    // 上限 (MAX_BYTES) を超える大きさは断り、書きかけのファイルも残さない
     @Test
     fun rejectsTooLargeFile() {
         val f = fonts()
@@ -73,6 +79,7 @@ class CustomFontsTest {
         assertEquals(emptyList<String>(), File(tmp.root, "fonts").list()!!.filter { it.startsWith("tmp-") })
     }
 
+    // 上限 (MAX_FONTS) の数までは追加でき、それを超えると断る
     @Test
     fun limitsTheNumberOfFonts() {
         val f = fonts()
@@ -90,6 +97,7 @@ class CustomFontsTest {
         assertNull(f.file("0123456789ab")) // 形は正しいが、入っていない
     }
 
+    // 全部消したあとも、新しく追加できる
     @Test
     fun clearRemovesEverything() {
         val f = fonts()
@@ -99,6 +107,7 @@ class CustomFontsTest {
         assertNotNull(f.add("b.ttf", ByteArrayInputStream(ttf)).font) // 消したあとも使える
     }
 
+    // テスト用: フォントの保存先のフォルダ
     private fun dir() = File(tmp.root, "fonts")
 
     // 一覧に無いフォントのファイル (一覧に書けなかった・消し損ねた物) は、次の追加のときの掃除で消える。一覧にある物・ほかの種類のファイルは消さない
@@ -127,7 +136,7 @@ class CustomFontsTest {
         assertFalse(stale.exists())
     }
 
-    // 一覧が壊れているとき: フォントのファイルは消さない (一覧だけ作り直す)。一覧を置き換えるときの一時ファイルは残さない
+    // 一覧が壊れているとき: フォントのファイルは消さない (追加のときに、ファイルから一覧を作り直す)。次の追加の掃除でも消えない。一覧を置き換えるときの一時ファイルは残さない
     @Test
     fun corruptIndexIsToleratedAndFontFilesAreKept() {
         val f = fonts()
@@ -136,7 +145,10 @@ class CustomFontsTest {
         assertTrue(f.list().isEmpty()) // 読めない一覧は空として扱う
         assertTrue(f.add("new.ttf", ByteArrayInputStream(ttf)).ok)
         assertTrue(File(dir(), "${old.id}.ttf").exists())
-        assertEquals(1, f.list().size)
+        assertEquals(2, f.list().size) // 古いフォントも一覧に戻る
+        assertTrue(f.add("third.ttf", ByteArrayInputStream(ttf)).ok) // 次の追加の掃除 (sweep) でも、古いフォントのファイルは消えない
+        assertTrue(File(dir(), "${old.id}.ttf").exists())
+        assertEquals(3, f.list().size)
         assertEquals(emptyList<String>(), dir().list()!!.filter { it.endsWith(".new") })
     }
 
@@ -152,6 +164,7 @@ class CustomFontsTest {
         assertEquals(listOf(good.id), f.list().map { it.id })
     }
 
+    // 先頭のバイトから ttf・otf・ttc を見分け、Web フォントなどは入れない
     @Test
     fun detectsFontKindFromTheHead() {
         assertEquals("ttf", CustomFonts.extOf(byteArrayOf(0, 1, 0, 0)))
@@ -162,6 +175,7 @@ class CustomFontsTest {
         assertNull(CustomFonts.extOf(byteArrayOf(1, 2)))
     }
 
+    // 表示名は拡張子と制御文字を除き、40 文字までにする
     @Test
     fun cleanNameDropsExtensionAndControlCharsAndLimitsLength() {
         assertEquals("Noto Serif", CustomFonts.cleanName("Noto Serif.otf"))
@@ -171,6 +185,7 @@ class CustomFontsTest {
         assertEquals(40, CustomFonts.cleanName("あ".repeat(100) + ".ttf").length)
     }
 
+    // 一覧の JSON は id と name だけを持つ (保存先の情報は出さない)
     @Test
     fun toJsonHasIdAndNameOnly() {
         val f = fonts()
@@ -199,6 +214,7 @@ class CustomFontsTest {
         return out.toByteArray()
     }
 
+    // 表示名は最初に日本語の名前を使い、family には英語の名前を残す
     @Test
     fun nameStartsAsFontLocalNameAndFamilyKeepsEnglish() {
         val f = fonts()
@@ -211,6 +227,7 @@ class CustomFontsTest {
         assertEquals("plain", f.add("plain.ttf", ByteArrayInputStream(ttf)).font!!.name)
     }
 
+    // 改名は表示名だけを変え、family と id は変えない
     @Test
     fun renameChangesOnlyTheShownName() {
         val f = fonts()
@@ -224,6 +241,7 @@ class CustomFontsTest {
         assertEquals(40, f.list().single().name.length)
     }
 
+    // 空の名前と、知らない id の改名は断る
     @Test
     fun renameRefusesEmptyNameAndUnknownId() {
         val f = fonts()
@@ -233,6 +251,7 @@ class CustomFontsTest {
         assertEquals("a", f.list().single().name)
     }
 
+    // 名前は文字 (code point) 単位で 40 文字までにし、書式文字と壊れた文字を除く
     @Test
     fun tidyCapsByCodePointsAndDropsFormatAndBrokenCharacters() {
         val emoji = "😀" // 1 文字だが UTF-16 では 2 つ

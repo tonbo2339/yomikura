@@ -6,7 +6,10 @@ const BACKUP_HOURS = [6, 12, 24]; // BackupSchedule.HOURS と同じ
 const BACKUP_KEEP_PRESETS = [[3, '3 個'], [5, '5 個'], [10, '10 個']];
 const BACKUP_KEEP_MAX = 1000; // BackupSchedule.KEEP_MAX と同じ
 const BACKUP_KIND_NAME = { settings: '設定・ミュート', data: 'リスト・読書位置', history: '閲覧履歴' }; // BackupPayload の種類の名前
-const fmtTime = (t) => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+// 時刻を「月/日 時:分」の短い表記にする
+// 書式は 1 回だけ作って使い回す (toLocaleString に書式を渡すと、呼ぶたびに作り直して 1 回 1ms ほどかかる。結果は同じ)
+const FMT_TIME = new Intl.DateTimeFormat('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const fmtTime = (t) => FMT_TIME.format(new Date(t));
 
 // 自動の間隔 (時間) の選択
 function paintBackupHours(box, st, api, repaint) {
@@ -23,10 +26,11 @@ const backupKeepOpen = {}; // 送り先 + 種類 → 「数を自分で選ぶ」
 function paintBackupKeep(opts) {
   const { box, kind, st, api, repaint } = opts, key = (opts.scope || '') + ':' + kind;
   const name = (BACKUP_KIND_NAME[kind] || kind) + 'のバックアップ', cur = (st.keep || {})[kind];
+  // 残す数を変える。減るとき・1 個にするときは、確かめてから変える (次の送信で古いものが消える)
   const save = (n) => {
     const apply = () => { backupKeepOpen[key] = !BACKUP_KEEP_PRESETS.some(([k]) => k === n); api.setKeep(kind, n); repaint(); };
-    if (n === 1) ask(name + 'を 1 個だけ残します。壊れたデータを送ると、それまでの良いバックアップが消えて、戻せなくなります。', '1 個にする', apply);
-    else if (cur === 0 || n < cur) ask(name + 'を、次の送信で新しい ' + n + ' 個だけ残します。古いものは消えます。', '減らす', apply);
+    if (n === 1) ask(name + 'を 1 個だけ残します。壊れたデータを送ると、それまでの正常なバックアップが消えて、戻せなくなります。', '1 個にする', apply);
+    else if (cur === 0 || n < cur) ask('次の送信から、' + name + 'は新しい ' + n + ' 個だけ残します。古いものは消えます。', '減らす', apply);
     else apply();
   };
   box.innerHTML = '';
@@ -35,6 +39,7 @@ function paintBackupKeep(opts) {
   box.appendChild(sw);
   if (!sw.cb.checked) return;
 
+  // 残す数の選択肢 (3 / 5 / 10 と「数を自分で選ぶ」) を並べる。開いているときは、数の入力欄も出す
   const known = Number.isInteger(cur); // 古い版の送り先の状態には keep が無い
   const preset = BACKUP_KEEP_PRESETS.some(([n]) => n === cur);
   const open = backupKeepOpen[key] ?? (known && !preset);
@@ -65,8 +70,8 @@ function paintBackupKeep(opts) {
   }
   // 何日分残るかと、注意 (1 個 / 無制限は以前の設定として残っている場合だけ出る)
   const hours = st.hours || 12;
-  const note = cur === 0 ? 'いまは無制限に残しています (以前の設定)。数を入れると、そのあとは入れた数だけ残します'
-    : cur === 1 ? '1 個だけ残す設定です。壊れたデータを送ると、それまでの良いバックアップが消えて、戻せなくなります'
+  const note = cur === 0 ? 'いまは無制限に残しています (以前の設定)。数を指定すると、その数だけ残します'
+    : cur === 1 ? '1 個だけ残す設定です。壊れたデータを送ると、それまでの正常なバックアップが消えて、戻せなくなります'
     : cur + ' 個残すと、' + hours + ' 時間ごとに送る場合は' + backupKeepSpan(cur, hours) + 'です';
   const memo = el('div', 'cell', note);
   memo.style.cssText = 'font-size:13px;color:var(--sub);padding:10px 16px;line-height:1.5';

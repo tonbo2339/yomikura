@@ -126,6 +126,5 @@
   .step { width: 44px; height: 44px; border-radius: 50%; background: var(--surface-2); font-size: 18px; font-weight: 600; color: var(--accent-text); flex: none; }
   .setrow .seg { flex: 1; }
   .setrow .picker { appearance: none; -webkit-appearance: none; border: 0; background: none; color: var(--sub); font-size: 16px; text-align: right; max-width: 60%; }
-  .loading { padding: 14px 16px; color: var(--sub); font-size: 14px; }
 /* 読む画面の下のバーが出ているとき、お知らせ (snack) は、そのバーの上に出す (重なって見えなくなるため) */
 body.reading:not(.bars-hidden) .snack { bottom: calc(52px + 16px + env(safe-area-inset-bottom)); }

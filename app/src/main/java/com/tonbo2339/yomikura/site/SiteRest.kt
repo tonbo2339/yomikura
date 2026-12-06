@@ -18,6 +18,7 @@ object SiteRest {
         return at > 0 && now - at < minutes(auto) * 60_000L
     }
 
+    /** 保存データの rest を読んで、いま休ませているかを返す (画面の Context から) */
     fun isResting(ctx: Context, site: String, auto: Boolean): Boolean =
         isResting(NHData.obj(ctx).optJSONObject("rest"), site, auto, System.currentTimeMillis())
 

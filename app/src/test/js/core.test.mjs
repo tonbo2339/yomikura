@@ -1,5 +1,6 @@
 // core/ (共通基盤) の単体テスト。実行: node app/src/test/js/core.test.mjs (Node 18 以上)
 // アプリの窓口 (NHStore) の代わりに、版付きの置き場をこのファイルで用意する
+// 読み込み: Node の標準モジュールと、テスト用の runGroup (scripts.mjs)。core の JS は vm の中で動かす
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
@@ -25,6 +26,7 @@ function makeStore(initial) {
   return s;
 }
 
+// core の JS を、偽の NHStore・location・document を持つ vm の文脈 (ctx) で読み込み、できた NH を返す
 function loadCore(store, extra = {}) {
   const style = { textContent: '' };
   const ctx = {
@@ -42,9 +44,11 @@ function loadCore(store, extra = {}) {
   return ctx.NH;
 }
 
+// テストの登録先。test() で名前と関数の組を積む
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
+// 合言葉 (__nhT) が、ページ側の NH や store の読み出しから見えないことを確かめる
 test('合言葉はページから消える', () => {
   const st = makeStore({ readLater: [] });
   const NH = loadCore(st);
@@ -86,6 +90,31 @@ test('NH.update: 書き込みを断られ続けたら、版を見ずに書き直
   assert.equal(NH.updateGaveUp, false); // 次の書き込みが通れば戻る
 });
 
+test('NH.update: 書いた中身を控え、続く読み書きで窓口から読み直さない (ほかが書いたら読み直す)', () => {
+  const st = makeStore({ readLater: [], progress: {} });
+  const NH = loadCore(st, { structuredClone }); // WebView にはある (無いと、毎回窓口から読む)
+  let gets = 0;
+  const get = st.api.get;
+  st.api.get = (t) => { gets++; return get(t); };
+  NH.load();
+  const before = gets;
+  NH.update((d) => { d.progress['narou:n1'] = { url: 'u', ep: '1', y: 0.2, at: 1 }; });
+  NH.update((d) => { d.progress['narou:n1'].y = 0.4; });
+  assert.equal(NH.load().progress['narou:n1'].y, 0.4);
+  assert.equal(gets, before, '自分の書き込みのあとは読み直さない');
+  // ほかの WebView が書いた (版が進んだ) ら、読み直して、その中身を使う
+  const other = JSON.parse(st.raw);
+  other.progress['narou:n2'] = { url: 'v', ep: '2', y: 0.1, at: 2 };
+  st.raw = JSON.stringify(other); st.v++;
+  assert.ok(NH.load().progress['narou:n2']);
+  assert.equal(gets, before + 1);
+  // 控えは、返したデータと別の物 (呼び出し側が返り値を書き換えても、控えは変わらない)
+  const r = NH.update((d) => { d.readLater.push({ key: 'hameln:1', site: 'hameln', id: '1' }); });
+  r.readLater.length = 0;
+  assert.equal(NH.load().readLater.length, 1);
+});
+
+// ここから mergeUpdates (サイトの更新情報をリストに取り込む処理) の確認
 test('mergeUpdates: やり直しても数が二重にならない', () => {
   const st = makeStore({ readLater: [{ key: 'kakuyomu:1', site: 'kakuyomu', id: '1', title: 'A', done: false, kind: 'update', unread: 1, lastEp: 5 }] });
   const NH = loadCore(st);
@@ -141,6 +170,7 @@ test('mergeUpdates: リストに無い作品 (読み終えて外した作品) �
 test('mergeUpdates: リストに無い作品は、履歴や読書位置 (最後まで読んだ・話が増えた・飛ぶ話番号) にかかわらず、サイトに未読があれば新規の「更新」に入る。判断は「後で読む」に入っているかだけ', () => {
   const url = 'https://syosetu.org/novel/1/31.html#nh-next';
   const site = [{ id: '1', title: 'A', url, unread: 1, lastEp: 32 }];
+  // 履歴の有無・読み具合・話の増え方を変えても、結果は「後で読む」に入っているかだけで決まることを確かめる
   const cases = [
     { history: [hist('hameln:1', 12, true)] },                      // 途中まで
     { history: [hist('hameln:1', 31, true, 31)] },                  // 最新話まで読み終えたが、そのあと話が増えた
@@ -171,6 +201,7 @@ test('mergeUpdates: 作品ごとの判定を trace で返す (開発用ログ用
     { id: '5', title: 'E', url: 'x', unread: 2, lastEp: 4 },
     { id: '6', title: 'F', url: 'x', unread: 1, lastEp: 14 },
   ]);
+  // trace の 1 行 (「キー 判定の語 …」の形) に、そのキーと判定の語が含まれるかを調べる補助
   const has = (key, word) => r.trace.some((l) => l.startsWith(key + ' ') && l.includes(word));
   assert.ok(has('hameln:2', 'later'));
   assert.ok(has('hameln:3', 'new'));
@@ -269,12 +300,36 @@ test('mergeUpdates: サイトの行き先から話番号が読めないとき (�
 });
 
 
+// nextCollectId (確認画面で止まったときの続きを、どの WebView が取るか) の確認
+test('nextCollectId: 確認画面で止まったなろうの続きを別の WebView が取るとき、同じホストの R18 は飛ばす。止まった側は通ったあと R18 だけを続ける', () => {
+  const NH = loadCore(makeStore());
+  const seq = ['hameln', 'narou', 'narou18', 'kakuyomu'];
+  const all = seq.slice();
+  assert.equal(NH.nextCollectId(seq, all, 'hameln'), 'narou');
+  assert.equal(NH.nextCollectId(seq, all, 'narou'), 'narou18'); // 止まらないときは、同じ WebView が順に取る
+  assert.equal(NH.nextCollectId(seq, all, 'narou', { held: true }), 'kakuyomu'); // 別の WebView は R18 を飛ばす
+  assert.equal(NH.nextCollectId(seq, all, 'narou', { split: true }), 'narou18'); // 止まった WebView は、通ったあと R18 だけ続ける
+  assert.equal(NH.nextCollectId(seq, all, 'narou18', { split: true }), null); // R18 のあとは終わり (カクヨムは別の WebView が取る)
+  assert.equal(NH.nextCollectId(seq, all, 'kakuyomu'), null);
+  // R18 が対象でないとき
+  const noR18 = ['hameln', 'narou', 'kakuyomu'];
+  assert.equal(NH.nextCollectId(seq, noR18, 'narou', { split: true }), null);
+  assert.equal(NH.nextCollectId(seq, noR18, 'narou', { held: true }), 'kakuyomu');
+  // R18 だけが止まったとき (なろうは先に終わっている): 続きはカクヨム
+  assert.equal(NH.nextCollectId(seq, all, 'narou18', { held: true }), 'kakuyomu');
+  // 間にほかのサイトがあっても、同じホストは飛ばせる
+  assert.equal(NH.nextCollectId(['narou', 'kakuyomu', 'narou18'], ['narou', 'kakuyomu', 'narou18'], 'narou', { held: true }), 'kakuyomu');
+  assert.equal(NH.nextCollectId(['narou', 'kakuyomu', 'narou18'], ['narou', 'kakuyomu', 'narou18'], 'narou', { split: true }), 'narou18');
+});
+
+// sanitize (保存データの形の正規化) の確認
 test('sanitize: ミュート・ブロック・履歴の中の形をそろえる (壊れたバックアップで例外にしない)', () => {
-  const st = makeStore({ readLater: [], mute: { authors: 'foo', words: ['a', 1], block: { works: [null, { key: 'narou:n1' }], authors: 'x' } }, history: [{ key: 'narou:n1' }, 'bad', { title: 'no key' }] });
+  const st = makeStore({ readLater: [], mute: { authors: 'foo', words: ['a', 1], tags: 'bad', block: { works: [null, { key: 'narou:n1' }], authors: 'x' } }, history: [{ key: 'narou:n1' }, 'bad', { title: 'no key' }] });
   const NH = loadCore(st);
   const d = NH.load();
   assert.deepEqual([...d.mute.authors], []);
   assert.deepEqual([...d.mute.words], ['a']);
+  assert.deepEqual([...d.mute.tags], []);
   assert.deepEqual([...d.mute.block.works.map((w) => w.key)], ['narou:n1']);
   assert.deepEqual([...d.mute.block.authors], []);
   assert.equal(d.history.length, 1);
@@ -295,6 +350,32 @@ test('update: 保存データが読めないときは書かない (空のデー�
   assert.equal(d.unreadableCopy, '{"readLater":[{"key":"narou:a"');
 });
 
+test('load が一度読めなくても、その空のデータを使い回して上書きしない。読めたら「読めない」の知らせも外れる', () => {
+  const st = makeStore({ readLater: [{ key: 'narou:a', title: 'A' }, { key: 'narou:b', title: 'B' }] });
+  const NH = loadCore(st);
+  const get = st.api.get;
+  st.api.get = () => { throw new Error('bridge'); }; // 窓口が一度だけ例外
+  assert.equal(NH.load().readLater.length, 0); // 読めないときは空を返す (画面は空で描く)
+  assert.equal(NH.unreadable, true);
+  st.api.get = get;
+  NH.update((d) => { d.settings = { theme: 'dark' }; }); // 版は変わっていないが、空の写しに書かず、読み直して書く
+  const d = JSON.parse(st.raw);
+  assert.equal(d.readLater.length, 2);
+  assert.equal(d.settings.theme, 'dark');
+  assert.equal(NH.unreadable, false);
+});
+
+test('信頼されていないページ (窓口が空を返す) の空のデータは、使い回さない', () => {
+  const st = makeStore({ readLater: [{ key: 'narou:a', title: 'A' }] });
+  const NH = loadCore(st);
+  const get = st.api.get;
+  st.api.get = () => ''; // 信頼されていないページの間は空
+  assert.equal(NH.load().readLater.length, 0);
+  st.api.get = get;
+  assert.equal(NH.load().readLater.length, 1); // 版が同じでも読み直す
+});
+
+// nextPool (次に読む作品の選び方) の確認。NSFW モードで隠れている作品は選ばない
 test('nextPool: NSFW モードで隠れている作品は、次の作品に選ばない (並びの続きでも)', () => {
   const d = { settings: { nsfw: true }, readLater: [
     { key: 'narou:a', site: 'narou', title: 'A' },
@@ -318,6 +399,7 @@ test('mergeUpdates: 手で「未読の更新」へ移した作品は、サイト
   assert.equal(JSON.parse(st.raw).readLater[0].manualKind, undefined);
 });
 
+// recordVisit (作品を開いたときの記録) の確認
 test('recordVisit: 作品名の分からないまま入れた作品 (ID が仮の名前) は、開いたときの作品名に直す', () => {
   const st = makeStore({ readLater: [{ key: 'narou18:n1234ab', site: 'narou18', id: 'n1234ab', title: 'n1234ab' }, { key: 'narou:x', site: 'narou', id: 'x', title: '元の名前' }] });
   const NH = loadCore(st);
@@ -328,6 +410,7 @@ test('recordVisit: 作品名の分からないまま入れた作品 (ID が仮�
   assert.equal(d.readLater[1].title, '元の名前'); // 名前のある作品は変えない
 });
 
+// readState (話数・全話数・割合・読了の求め方) の確認。読書位置とサイトのしおりの両方を見る
 test('readState: 話数・全話数・割合・短編を、読書位置とサイトのしおりから求める', () => {
   const NH = loadCore(makeStore({}));
   const now = Date.now();
@@ -415,6 +498,8 @@ test('siteKey / siteLabel: R18 はサイトごと、タブの名前を優先', (
   assert.equal(NH.siteLabel({ site: 'kakuyomu' }), 'カクヨム');
 });
 
+// 以下は tests.push で直接登録するテスト (test() と同じ形で、一覧の末尾に積む)
+// collectOn / collectAny (更新確認の対象サイトの判定) の確認
 tests.push(['collectOn / collectAny: 表示するサイトで、collectSites がオフでないもの', () => {
   const NH = loadCore(makeStore({ readLater: [] }));
   assert.equal(NH.collectAny({}), true); // 未設定は全部対象
@@ -431,6 +516,7 @@ tests.push(['collectOn / collectAny: 表示するサイトで、collectSites が
   assert.equal(NH.collectAny(none), false);
 }]);
 
+// NSFW モードの隠し方と、R18 を更新確認の対象から外すことの確認
 tests.push(['NSFW モード: オンなら R18 の作品を隠し、R18 は更新確認の対象外 (オフなら何も変わらない)', () => {
   const NH = loadCore(makeStore({ readLater: [] }));
   const on = { settings: { nsfw: true }, readLater: [{ key: 'hameln:1', site: 'hameln', r18: true }, { key: 'narou:n1', site: 'narou' }, { key: 'narou18:n2', site: 'narou18' }] };
@@ -447,6 +533,7 @@ tests.push(['NSFW モード: オンなら R18 の作品を隠し、R18 は更新
   assert.equal(NH.collectOn(off, 'narou18'), true);
 }]);
 
+// seqRest (絞り込みの並びの続き) の確認
 tests.push(['seqRest: 絞り込みの並びの続きで、リストに無い作品 (読み終えて外した作品) は飛ばして順に返す', () => {
   const NH = loadCore(makeStore({ readLater: [] }));
   const item = (key) => ({ key });
@@ -487,6 +574,7 @@ tests.push(['pruneHistory: 作品数と日数の上限で古い履歴を消す',
   assert.equal(NH.pruneHistory({ readLater: [] }), 0);
 }]);
 
+// readStates (読書の状態: 読みかけ・読了・閲覧済み) の確認
 tests.push(['readStates: 話を読み終えても、次の話があれば読みかけ。最後の話は読了', () => {
   const NH = loadCore(makeStore({ readLater: [] }));
   const d = {
@@ -527,17 +615,21 @@ tests.push(['fixLoginTitles: なろうの作品名が「ログイン」のまま
   assert.equal(NH.fixLoginTitles({ readLater: [] }), 0);
 }]);
 
+// backupJson (バックアップ用の JSON。選んだ項目だけを入れる) の確認
 tests.push(['backupJson: 選んだ項目だけ、無い項目は空で入れる', () => {
   const NH = loadCore(makeStore({ readLater: [] }));
   const d = { readLater: [{ key: 'a' }], settings: { theme: 'dark' }, collectLog: { x: 1 } };
   const o = JSON.parse(NH.backupJson(d, ['list', 'history', 'settings'], '1.2.3'));
-  assert.equal(o.app, 'yomikura'); // NH_EDITION が無いときの既定 assert.equal(o.format, 1); assert.equal(o.appVersion, '1.2.3');
+  assert.equal(o.app, 'yomikura'); // NH_EDITION が無いときの既定
+  assert.equal(o.format, 1);
+  assert.equal(o.appVersion, '1.2.3');
   assert.deepEqual(Object.keys(o.parts), ['list', 'history', 'settings']);
   assert.deepEqual(o.parts.list, [{ key: 'a' }]);
   assert.deepEqual(o.parts.history, []); // 無い項目は空
   assert.equal(JSON.stringify(o).includes('collectLog'), false); // 一時的なものは入れない
 }]);
 
+// ブロック (作品・作者・キーワード) の追加・削除と判定。ミュートとは別に持つ
 tests.push(['ブロック: 作品・作者・キーワードで判定し、ミュートとは別に持つ', () => {
   const st = makeStore({ readLater: [], mute: { words: ['追放'], authors: [], mode: 'hide' } });
   const NH = loadCore(st);
@@ -584,6 +676,7 @@ test('selectEpisodes: すべて / 範囲 / えらぶ', () => {
   const NH = loadCore(makeStore({ readLater: [] }));
   const eps = [1, 2, 3, 4].map((n) => ({ ep: String(n) }));
   const plan = { eps, todo: eps.filter((e) => e.ep !== '2') }; // 2 話目は保存済み
+  // 話の一覧を「1,3,4」の形の文字列にして、結果を比べやすくする補助
   const ids = (l) => l.map((e) => e.ep).join(',');
   assert.equal(ids(NH.selectEpisodes(plan, { mode: 'all' })), '1,3,4');
   assert.equal(ids(NH.selectEpisodes(plan, { mode: 'range', from: 2, to: 3 })), '3'); // 目次の順番で数え、保存済みは除く
@@ -607,15 +700,32 @@ test('sanitize: 型が違う項目と、壊れた作品を捨てて、画面が�
   assert.deepEqual(d.readLater.map((e) => e.key), ['narou:a1']);
   assert.equal('settings' in d, false);
   assert.equal('progress' in d, false);
-  assert.equal(JSON.stringify(d.history), '[{"key":"narou:a1","at":5}]'); // 閲覧履歴は配列なので残す (オブジェクト扱いで消した不具合の再発防止)。壊れた行だけ捨てる
+  assert.equal(JSON.stringify(d.history), '[{"key":"narou:a1","at":5,"site":"narou","id":"a1","title":"","appAt":5}]'); // 閲覧履歴は配列なので残す (オブジェクト扱いで消した不具合の再発防止)。壊れた行だけ捨てる (site・id・title はキーから補う。アプリで読んだ時刻 at から appAt も補う)
   assert.equal('history' in NH.sanitize({ readLater: [], history: {} }), false);
   assert.equal(JSON.stringify(NH.sanitize('5')), '{"readLater":[]}'); // 数字や文字なら空のデータ (vm の別の環境のオブジェクトなので JSON で比べる)
   assert.equal(JSON.stringify(NH.sanitize(null)), '{"readLater":[]}');
 });
 
+test('sanitize: key だけの作品は site・id をキーから補い、題名を文字にする (読み込んだバックアップで「undefined」のカードが出た)', () => {
+  const st = makeStore({ readLater: [] });
+  const NH = loadCore(st);
+  const d = NH.sanitize({
+    readLater: [{ key: 'narou:n0000aa' }, { key: 'nocolon' }, { key: 'hameln:5', site: 'hameln', id: 5, title: 7 }],
+    favorites: [{ key: 'narou:n3333dd', title: {} }, { key: '' }],
+    history: [{ key: 'narou:n2222cc', title: null }],
+  });
+  assert.deepEqual(d.readLater.map((e) => [e.key, e.site, e.id, e.title]), [['narou:n0000aa', 'narou', 'n0000aa', ''], ['nocolon', undefined, undefined, ''], ['hameln:5', 'hameln', 5, '']]); // 入っている id (数) は書き換えない。キーに「:」が無ければ補わない
+  assert.deepEqual(d.favorites.map((e) => [e.key, e.site, e.title]), [['narou:n3333dd', 'narou', '']]);
+  assert.equal(d.history[0].title, '');
+  assert.equal(NH.titleOf(d.readLater[0]), '(作品名不明)');
+  assert.equal(NH.titleOf({ title: '題' }), '題');
+});
+
+// cleanNode (本文の HTML を安全な形に直す処理) の確認。挿絵・画像リンク・書式・表・<style> を場合ごとに見る
 test('cleanNode: 挿絵は端末に保存した物 (img/...) だけ残す。サイトの画像の URL は残さない', () => {
   const st = makeStore({ readLater: [] });
   const NH = loadCore(st);
+  // DOM の代わりの最小の要素 (el) と文字ノード (txt) を作る補助。cleanNode に渡すために使う
   const el = (tag, attrs, kids) => ({ nodeType: 1, tagName: tag, childNodes: kids || [], getAttribute: (k) => (attrs && k in attrs ? attrs[k] : null) });
   const txt = (v) => ({ nodeType: 3, nodeValue: v });
   const root = el('DIV', {}, [
@@ -662,6 +772,7 @@ test('cleanNode 書式: 許可したクラスと色だけ残し、何も付か�
 test('cleanNode 書式: スタイルは許可した項目だけ、値の形も確かめる (url() や expression は通さない)', () => {
   const { el, txt, run } = fmt();
   const st = (style, cls = 'color') => run(el('SPAN', { class: cls, style }, [txt('x')]));
+  // 許可した style は、expected の形 (空白や !important を整えた形) で出ることを確かめる
   const kept = (style, expected) => assert.equal(st(style), '<span class="color" style="' + expected + '">x</span>', style);
   const dropped = (style) => assert.equal(st(style), '<span class="color">x</span>', style);
   kept('color:rgb(1, 2, 3);background-color:red;border-color:#abc', 'color:rgb(1, 2, 3);background-color:red;border-color:#abc');
@@ -819,6 +930,7 @@ test('裏での確認の時刻: ほかの時刻と 30 分以上あける (0:00 �
   assert.equal(NH.timeSlotOk(['00:10'], -1, '23:50'), false);
   assert.equal(NH.freeTimeSlot(['07:30', '21:00']), '12:00');
   assert.equal(NH.freeTimeSlot(['12:00']), '12:30'); // 12:00 は使えない。次の空き (30 分刻み)
+  // 30 分刻みで 1 日の時刻を全部並べる。すべて埋まっているとき、空きが無いことを確かめるため
   const full = []; for (let m = 0; m < 1440; m += 30) full.push(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'));
   assert.equal(NH.freeTimeSlot(full), null); // 30 分刻みで埋まっている: 追加できない
 });
@@ -918,6 +1030,7 @@ test('addLater: 履歴に連載状態・全話数が覚えてあれば、リス�
 test('historyPos: 履歴に覚えた番号・読み具合は、最後に開いた話のものだけ使う (古い記録・短編はそのまま)', () => {
   const NH = loadCore(makeStore({ readLater: [] }));
   const pr = (ep) => ({ y: 0.5, done: false, ep });
+  // historyPos の結果を JSON の文字列にして比べる補助 (別の realm の値のため)
   const pos = (e) => JSON.stringify(NH.historyPos(e)); // 別の realm (vm) の値なので、文字列にして比べる
   assert.equal(pos({ ep: '7', epNo: 7, epNoEp: '7', pr: pr('7') }), JSON.stringify({ no: 7, pr: pr('7') }));
   assert.equal(pos({ ep: '8', epNo: 7, epNoEp: '7', pr: pr('7') }), JSON.stringify({ no: null, pr: null })); // 8 話を開いてすぐ離れた
@@ -928,6 +1041,7 @@ test('historyPos: 履歴に覚えた番号・読み具合は、最後に開い�
 
 test('noteEpisodeRead / fmtEpisodes: 日ごとに読んだ話を足し (重複なし・昇順)、古い日は消す。連続する話は「3〜5」にまとめる', () => {
   const NH = loadCore(makeStore({ readLater: [] }));
+  // 指定した月日の正午の時刻 (ms) を作る補助。日付の境目でずれないように正午にしている
   const at = (m, day) => new Date(2026, m - 1, day, 12).getTime();
   const d = { history: [{ key: 'narou:n1', site: 'narou', id: 'n1' }], readLater: [] };
   assert.equal(NH.noteEpisodeRead(d, 'narou:n1', 5, at(10, 17)), true);
@@ -947,6 +1061,7 @@ test('noteEpisodeRead / fmtEpisodes: 日ごとに読んだ話を足し (重複�
 
 test('pruneHistory: 日数と作品数の両方で古いものを消す (既定は 300 作品・無期限)', () => {
   const NH = loadCore(makeStore({ readLater: [] }));
+  // n 件の履歴を作る補助。今から ago ミリ秒前を基準に、1 件ごとに 1 ms ずつ古くする
   const mk = (n, ago) => Array.from({ length: n }, (_, i) => ({ key: 'narou:n' + i, at: now() - ago - i }));
   const d = { readLater: [], history: mk(305, 0) };
   assert.equal(NH.pruneHistory(d), 5);
@@ -984,6 +1099,25 @@ test('sanitize: 履歴の同じキーの作品は、先頭 (新しい方) だけ
   assert.equal(d.history[0].title, '新');
 });
 
+test('sanitize: アプリで読んだ時刻 (at > 0) だけを持つ古い履歴は、appAt を補う (「公式の履歴のみ」に入れない)。公式だけの履歴 (at <= 0) はそのまま', () => {
+  const NH = loadCore(makeStore({ readLater: [] }));
+  const d = NH.sanitize({ readLater: [], history: [{ key: 'a', at: 500 }, { key: 'b', at: 400, appAt: 300 }, { key: 'c', at: -1, siteAt: 9 }, { key: 'e', at: 0 }] });
+  assert.deepEqual(Array.from(d.history, (x) => x.appAt), [500, 300, undefined, undefined]);
+});
+
+test('sanitize: 履歴の読んだ話の記録 (reads) の形をそろえる (日付でない鍵・配列でない日・数でない話を捨てる)', () => {
+  const NH = loadCore(makeStore({ readLater: [] }));
+  const d = NH.sanitize({ readLater: [], history: [
+    { key: 'a', at: 1, reads: { '2026-12-01': null, 'x': [1], '2026-12-02': [3, 'z', 4, 1.5] } },
+    { key: 'b', at: 1, reads: [1, 2] },
+    { key: 'c', at: 1, reads: 'bad' },
+  ] });
+  assert.equal(JSON.stringify(d.history[0].reads), '{"2026-12-02":[3,4]}');
+  assert.equal('reads' in d.history[1], false);
+  assert.equal('reads' in d.history[2], false);
+  assert.equal(NH.fmtEpisodes(d.history[0].reads['2026-12-02'], 12), '3〜4'); // 開いた欄の表示が例外にならない
+});
+
 test('sanitize: 使わなくなった古い項目 (設定の pruneDone / pruneDays / barButtonLight / barSplit / barWide・読書位置の lt・履歴の読み具合の last) は、読み込むときに除く', () => {
   const NH = loadCore(makeStore({ readLater: [] }));
   const d = NH.sanitize({
@@ -1018,6 +1152,7 @@ test('sanitize: 以前の版で「読了」の印 (done) を付けて隠して�
   assert.deepEqual(d.history.map((x) => x.key), ['a']);
 });
 
+// ミュート (muteReason) とブロック (blockReason) の判定。作者は完全一致、キーワードは部分一致で見る
 test('blockReason / muteReason: 作者は完全一致、キーワードはタイトルとタグに含まれれば一致 (全角半角・大小は区別しない)', () => {
   const NH = loadCore(makeStore({ readLater: [] }));
   const d = { readLater: [], mute: { authors: ['山田 太郎'], words: ['ＴＳ'], block: { works: [{ key: 'narou:n1', title: 'x' }], authors: ['悪者'], words: ['ng'] } } };
@@ -1032,6 +1167,20 @@ test('blockReason / muteReason: 作者は完全一致、キーワードはタイ
   assert.equal(NH.blockReason({ readLater: [] }, { key: 'k', title: 't' }), null);
   assert.equal(NH.hasBlock(d), true);
   assert.equal(NH.hasBlock({ readLater: [] }), false);
+});
+
+test('muteReason: タグのミュート (tags) はタグとだけ完全一致で比べ、題名・部分一致では隠さない', () => {
+  const NH = loadCore(makeStore({ readLater: [] }));
+  const d = { readLater: [], mute: { tags: ['転生'] } };
+  assert.equal(NH.muteReason(d, { title: 'a', author: '', tags: ['恋愛', '転生'] }), 'タグ: 転生');
+  assert.equal(NH.muteReason(d, { title: '転生した話', author: '', tags: [] }), null);
+  assert.equal(NH.muteReason(d, { title: 'a', author: '', tags: ['異世界転生'] }), null);
+  assert.equal(NH.muteReason({ readLater: [], mute: { tags: ['ｔｓ'] } }, { title: 'a', tags: ['TS'] }), 'タグ: TS'); // 全角半角・大小は区別しない
+  NH.addMute('tags', '悪役令嬢');
+  NH.addMute('tags', '悪役令嬢');
+  assert.deepEqual([...NH.muteOf(NH.load()).tags], ['悪役令嬢']);
+  NH.removeMute('tags', '悪役令嬢');
+  assert.deepEqual([...NH.muteOf(NH.load()).tags], []);
 });
 
 test('addBlock / addMute: 重複を足さず、removeBlock で外せる', () => {
@@ -1097,6 +1246,19 @@ test('statsSummary: 月をまたぐ連続・今日・記録なし', () => {
   assert.equal(NH.statsSummary(d, at(10, 1, 20)).streak.now, 2);
   const empty = NH.statsSummary({ readLater: [] }, at(10, 1));
   assert.equal(empty.all.e, 0); assert.equal(empty.streak.now, 0); assert.equal(empty.last14.length, 14); assert.equal(empty.top.length, 0);
+});
+
+test('readChars / readOnce: 文字数は空白・改行を除く。読了は、開いているあいだ 1 回だけ数える', () => {
+  const NH = loadCore(makeStore({ readLater: [] }));
+  assert.equal(NH.readChars(' あい\n う　え\t'), 4); // 半角・全角の空白と改行は数えない
+  assert.equal(NH.readChars(null), 0); assert.equal(NH.readChars(undefined), 0);
+  const first = NH.readOnce(false);
+  assert.equal(first(false), false); // まだ最後まで読んでいない
+  assert.equal(first(true), true);   // 初めて最後まで読んだ
+  assert.equal(first(true), false);  // 同じ話では、もう数えない
+  assert.equal(first(false), false);
+  assert.equal(NH.readOnce(true)(true), false); // 前に最後まで読んだ話を開き直した: 数えない
+  assert.equal(NH.readOnce(undefined)(true), true);
 });
 
 test('noteRead: 設定でオフなら記録しない。古い日は old に足して捨てる。型の違うデータでも落ちない', () => {
@@ -1167,7 +1329,9 @@ test('SITE_DEFS: 名前・掲載サイト・既定が 1 つの定義から導か
   assert.equal(NH.siteLabel({ site: 'narou18', sub: 'mnlt' }), 'ムーンライト');
 });
 
+// 一覧ページの取得 (fetchListDoc) の判定。確認画面・年齢確認は、人が通すために止める
 test('fetchListDoc: 403/429/503・確認画面は challenge、それ以外の 4xx/5xx は http エラー (ログインなしと誤判定しない)', async () => {
+  // 応答の状態 (res) とタイトルを決めて、偽の fetch と DOMParser を持つ NH を作る補助
   const mk = (res, title = '') => loadCore(makeStore({ readLater: [] }), {
     location: { href: 'https://syosetu.com/favnovelmain/list/', hostname: 'syosetu.com', pathname: '/favnovelmain/list/', search: '', origin: 'https://syosetu.com' },
     fetch: async () => ({ status: res, ok: res < 400, text: async () => '<html></html>' }),
@@ -1185,6 +1349,7 @@ test('fetchListDoc: 403/429/503・確認画面は challenge、それ以外の 4x
   const NH4 = mk(200, '年齢確認のお知らせ'); NH4.sleep = async () => {}; assert.equal((await NH4.fetchListDoc('https://syosetu.com/x', 1)).title, '年齢確認のお知らせ'); // 似たタイトルは止めない
 });
 
+// watchWork (作品ページで話が変わったことを知らせる処理) の確認
 test('watchWork: 作品 / 話が変わったときだけ 1 度呼ぶ (一覧どうしの移動・同じ URL は呼ばない)', () => {
   const loc = { href: 'https://kakuyomu.jp/works/1/episodes/10', hostname: 'kakuyomu.jp', pathname: '/works/1/episodes/10', search: '' };
   const hist = { pushState(_a, _b, url) { loc.href = new URL(url, loc.href).href; }, replaceState(_a, _b, url) { loc.href = new URL(url, loc.href).href; } };
@@ -1271,6 +1436,7 @@ test('NH.hintDue / hintDone: 出すのは、ヒントがオフでなく、まだ
 });
 
 test('ガイド: 手順は、操作を見分けて順に進む。足す数は始めてからの増え方で数え、終えるか、やめるか、で止まる', () => {
+  // 「後で読む」の作品を n 件作る補助。extra を渡すと、各作品にその状態を足す
   const later = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({ key: 'narou:' + i, kind: 'later', done: false, ...extra }));
   const s = makeStore({ readLater: later(3), settings: { font: 'mincho' } });
   const NH = loadCore(s);
@@ -1438,6 +1604,7 @@ test('「後で読む」の追加・削除・元に戻す (addLater / toggleLate
   assert.deepEqual([r.item.key, d.readLater.map((x) => x.key)], ['hameln:2', []]);
 });
 
+// お気に入り (favorites) の追加・外す・元に戻す。読んだ場所の上限 (favProtected) もここで確かめる
 test('お気に入り: 足す・重ねて足さない・外す・元に戻す', () => {
   const NH = loadCore(makeStore({ readLater: [] }));
   const d = { readLater: [], history: [{ key: 'narou:n1', site: 'narou', id: 'n1', title: '履歴の名前', status: 'serial', url: 'https://ncode.syosetu.com/n1/' }] };
@@ -1485,7 +1652,7 @@ test('お気に入り: 壊れたデータでも画面が止まらない (sanitiz
   assert.equal(d.favorites.map((x) => x.key).join(), 'a:1');
   // 同じ作品が二重にあるデータ (バックアップの読み込みなど): 先頭だけ残す
   const dup = NH.sanitize({ readLater: [], favorites: [{ key: 'a:1', title: '新' }, { key: 'b:2' }, { key: 'a:1', title: '旧' }] });
-  assert.equal(dup.favorites.map((x) => x.key + x.title).join(), 'a:1新,b:2undefined');
+  assert.equal(dup.favorites.map((x) => x.key + x.title).join(), 'a:1新,b:2'); // 題名の無い作品は空の文字にそろえる
 });
 
 test('バーの出し方: 2 つの設定 (hideBarOnScroll・barEdge) と選択の行き来。上は always / scroll、左右は always / edge (左右では「スクロールで隠す」を選べない)', () => {
@@ -1498,10 +1665,14 @@ test('バーの出し方: 2 つの設定 (hideBarOnScroll・barEdge) と選択�
   assert.equal(NH.barModeOf({ barEdge: true, barPos: 'top', hideBarOnScroll: false }), 'always');
   for (const m of ['always', 'edge']) assert.equal(NH.barModeOf(NH.setBarMode({ barPos: 'left' }, m)), m, m);
   for (const m of ['always', 'scroll']) assert.equal(NH.barModeOf(NH.setBarMode({ barPos: 'top' }, m)), m, m);
-  assert.equal(NH.barModeOf({ barPos: 'left', hideBarOnScroll: true }), 'always'); // 上で「スクロールで隠す」にしていて、左右へ移したとき: いつも表示
+  assert.equal(NH.barModeOf({ barPos: 'left', hideBarOnScroll: true }), 'always'); // 上で「スクロールで隠す」にしていて、左右へ移したとき: 常に表示
   assert.equal(NH.barModesFor('top').map((x) => x[0]).join(), 'always,scroll');
   assert.equal(NH.barModesFor('left').map((x) => x[0]).join(), 'always,edge');
   assert.equal(NH.barModesFor(undefined).map((x) => x[0]).join(), 'always,scroll');
+  // 知らない置き場所 (壊れたバックアップなど) は、アプリ (AppSettings.barPos) と同じく上として扱う
+  assert.equal(NH.barModesFor('bottom').map((x) => x[0]).join(), 'always,scroll');
+  assert.equal(NH.barModeOf({ barPos: 'bottom', barEdge: true }), 'scroll');
+  assert.deepEqual([NH.barOnSide('left'), NH.barOnSide('right'), NH.barOnSide('top'), NH.barOnSide('x'), NH.barOnSide(undefined)], [true, true, false, false, false]);
 });
 
 test('挿絵の保存は、窓口をすぐ戻し、返事 (imageDone) を Promise で待つ。窓口が無い・例外なら {}', async () => {
@@ -1537,13 +1708,6 @@ test('restoreItem: 控えの位置が -1 (元から無かった) でも、先頭
   assert.deepEqual(d.readLater.map((x) => x.key), ['z', 'a', 'b']);
 });
 
-let failed = 0;
-for (const [name, fn] of tests) {
-  try { await fn(); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + e.message); }
-}
-console.log(failed ? failed + ' 件失敗' : tests.length + ' 件すべて成功');
-process.exit(failed ? 1 : 0);
-
 test('mergeUpdates: 同じ作品が 1 回の取得に 2 度あっても、updates は 1 と数える', () => {
   const st = makeStore({ readLater: [] });
   const NH = loadCore(st);
@@ -1565,3 +1729,11 @@ test('sanitize: 履歴・お気に入りの重複と作品の形でないもの�
   assert.deepEqual(d.history.map((e) => e.at), [2]);
   assert.deepEqual(d.favorites.map((e) => e.n), [1]);
 });
+
+// 登録したテストを順に実行し、結果を表示して終了コードを決める (必ずファイルの最後に置く: これより後ろの test() は実行されない)
+let failed = 0;
+for (const [name, fn] of tests) {
+  try { await fn(); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + e.message); }
+}
+console.log(failed ? failed + ' 件失敗' : tests.length + ' 件すべて成功');
+process.exit(failed ? 1 : 0);

@@ -38,6 +38,7 @@
     "ui/ui-style.js",
     "ui/ui-collect.js",
     "ui/ui-save.js",
+    "ui/ui-list-burst.js",
     "ui/ui-list-later.js",
     "ui/ui-list-fav.js",
     "ui/ui-list-block.js",

@@ -22,9 +22,11 @@ function makeStore() {
 
 // 巡回のページ (hostname / pathname / hash) を開いた状態で、アダプターを読み込む。timers = setTimeout に渡された処理 (手で進める)
 function load(href, store, { title = 'ブックマーク', edition = {} } = {}) {
+  // 開くページの URL を分け、location の仮の物を作る。
   const u = new URL(href);
   const timers = [];
   const replaced = [];
+  // 巡回のスクリプトの大域 (NHStore・document・location など) の仮の物。
   const ctx = {
     __nhT: 'tok',
     NH_EDITION: edition,
@@ -35,14 +37,18 @@ function load(href, store, { title = 'ブックマーク', edition = {} } = {}) 
     setTimeout: (fn, ms) => { timers.push([fn, ms]); return timers.length; },
     setInterval: () => 0, URL, console,
   };
+  // window を自分自身にして、ページと同じ大域の形にする。
   ctx.window = ctx;
   vm.createContext(ctx);
+  // adapters (アダプター) を読んでから、巡回の本体 (ui-collect.js) を読む。
   runGroup(vm, ctx, 'adapters');
   vm.runInContext(readJs('ui/ui-collect.js'), ctx);
   return { ctx, timers, replaced };
 }
+// 非同期の処理 (Promise) を数回たどらせ、途中の結果が書かれるのを待つ。
 const flush = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
 
+// テストの一覧 (名前と関数の組)。末尾でまとめて実行する。
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
@@ -169,6 +175,7 @@ test('ログインのページでも、巡回のページ (hash) でなければ
 });
 
 test('デバッグのスイッチ (forceManualCheck) がオンの版の手動 (fg) は、休んでいるサイトも休止と書かず確認する。裏 (bg)・自動・スイッチがオフ・デバッグ用の機能が無い版は、今までどおり休ませる', async () => {
+  // 各場合: [モード, 版の設定, スイッチの値, 休止されるか]。デバッグ用の機能が無い版では効かない。
   const cases = [
     ['fg', { debugTools: true }, true, false],  // デバッグ用の機能あり + スイッチオン + 手動 = 休止を見ない
     ['fg', { debugTools: true }, false, true],  // スイッチがオフ = 今までどおり
@@ -242,6 +249,7 @@ test('前の実行で止まって、いまも休んでいるサイトは、新�
   assert.deepEqual(JSON.parse(st.raw).collectLog.narou, { err: 'rest' });
 });
 
+// 結果の集計。失敗は名前と理由を表示し、終了コードを 1 にする。
 let failed = 0;
 for (const [name, fn] of tests) {
   try { await fn(); console.log('ok  ', name); } catch (e) { failed++; console.log('FAIL', name, '\n    ', e.message); }

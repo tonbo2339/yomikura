@@ -48,11 +48,13 @@ class LinkOpener(
         return StartLink(linked, direct = intent?.action == Shortcuts.ACTION_RESUME)
     }
 
+    /** atStart が返す、開く URL と、「続きから読む」のショートカットかどうか */
     class StartLink(val url: String, val direct: Boolean)
 
     /** 「すべてのデータを削除」で、外部のリンクの控えも消す。 */
     fun forgetExternal() = prefs.edit().remove(KEY_LAST_EXTERNAL_LINK).apply()
 
+    /** 出ている選択のシートを閉じる (画面が終わるときに呼ぶ) */
     fun dismissSheet() { openSheet?.dismiss() } // 開いたままの Dialog は、Activity が終わると WindowLeaked になる
 
     /** 起動中にほかのアプリから URL を渡された (singleTask)。 */
@@ -100,11 +102,12 @@ class LinkOpener(
             return
         }
         if (direct || !SiteUrls.isWorkUrl(url)) { navigate(url); return }
+        // 読んでいた作品 (あれば) を控えてから、選択のシートを作る
         val prev = readingNow()
         val base = url.substringBefore('#')
         openSheet?.dismiss() // 出ている途中に別のリンクが届いたら、前のシートは閉じる
         val sheet = BottomSheet(activity, theme.dp, theme.sheetColors(), BarTheme.ACCENT).also { openSheet = it }
-        sheet.header(siteOfWorkUrl(url), "後で読むに追加しますか？")
+        sheet.header(siteOfWorkUrl(url), "「後で読む」に追加しますか？")
         if (prev != null) sheet.button("追加して、読んでいた作品に戻る", prev.second, BottomSheet.Style.PRIMARY) {
             laterBackUrl = prev.first
             navigate("$base#nh-later-back")
@@ -146,7 +149,7 @@ class LinkOpener(
                 .also { o -> w.sub?.let { o.put("sub", it) }; if (w.site == "hameln") o.put("r18", true) })
             added = true
         }
-        Messages.show(activity, if (added) "開いたリンクの作品を「後で読む」に追加しました" else "開いたリンクの作品はすでに「後で読む」にあります")
+        Messages.show(activity, if (added) "リンク先の作品を「後で読む」に追加しました" else "リンク先の作品はすでに「後で読む」にあります")
         onListChanged()
     }
 

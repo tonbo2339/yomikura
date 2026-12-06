@@ -29,6 +29,7 @@ object ShotStore {
         f.name
     }.getOrNull()
 
+    /** 保存した画像の一覧 (名前の時刻の順) */
     fun list(filesDir: File): List<File> =
         File(filesDir, DIR).listFiles { f -> f.name.endsWith(".png") }?.sortedBy { it.name }.orEmpty()
 }

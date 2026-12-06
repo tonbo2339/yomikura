@@ -1,15 +1,16 @@
 // ---- 読書の統計 (core/stats.js の NH.noteRead が数え、NH.statsSummary が集計する。計算は core.test.mjs でテスト済み) ----
 // 話の最後まで読んだときに 1 話。記録は端末の中だけ
+// 字数を読みやすく書く (1 万字以上は「約 n 万字」)
 const fmtChars = (n) => (n >= 10000 ? '約 ' + (Math.round(n / 1000) / 10) + ' 万字' : n.toLocaleString('ja-JP') + ' 字');
+// 作品の名前を、リストか履歴から探す (見つからなければ key をそのまま使う)
 const statsTitle = (d, key) => {
   const w = (d.readLater || []).find((x) => x.key === key) || (d.history || []).find((x) => x.key === key);
   return (w && w.title) || key;
 };
-function paintStatsRow() { // トップの行の値: 今日の話数
-  const e = NH.statsOn(load()) ? NH.statsSummary(load()).today.e : 0;
-}
+// 読書の統計の画面を描く (今日・7 日・30 日・全期間、直近 14 日の棒グラフ、よく読んだ作品)
 function paintStats() {
   const d = load(), s = NH.statsSummary(d);
+  // 期間ごとの 1 行 (話数・字数、作品数は 2 行目)
   const amount = (label, x, works) => {
     const c = el('div', 'cell');
     const v = el('span', 'value', !x.e ? 'なし' : x.e + ' 話 ・ ' + fmtChars(x.c) + (works ? '\n' + x.works + ' 作品' : ''));
@@ -38,6 +39,7 @@ function paintStats() {
     labels.append(el('span', '', i % 2 === 1 || i === 13 ? label(x) : ''));
   });
   chart.append(bars, labels);
+  // よく読んだ作品の上位を並べる
   const top = $('statsTop'); top.innerHTML = '';
   if (!s.top.length) { const c = el('div', 'cell', 'まだ記録がありません'); c.style.cssText = 'color:var(--sub);font-size:14px'; top.append(c); }
   s.top.forEach((x) => {
@@ -50,5 +52,5 @@ function paintStats() {
   $('statsReset').disabled = !(d.readStats && (s.all.e > 0));
 }
 ON_SHOW.stats = paintStats; // この画面を開いたとき、最新にする
-$('statsReset').onclick = () => ask('読書の統計の記録をすべて消します。リスト・履歴・読書位置は消えません。', '消す', () => { NH.update((d) => { delete d.readStats; }); paintStats(); paintStatsRow(); });
-EDITION_PAINT.push(paintStatsRow);
+// 統計のリセット: 確認してから、統計の記録だけを消す (リスト・履歴・読書位置は残す)
+$('statsReset').onclick = () => ask('読書の統計の記録をすべて削除します。リスト・閲覧履歴・読書位置は消えません。', '削除', () => { NH.update((d) => { delete d.readStats; }); paintStats(); });

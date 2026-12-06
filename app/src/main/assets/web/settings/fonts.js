@@ -3,6 +3,7 @@
 // バックアップから戻した設定のフォントがアプリに無いときは、サイト標準と同じ表示になる (CSS の代わりの字体)。
 let CUSTOM_FONTS = []; // [{id, name}]
 let FONTS_KNOWN = false; // 一覧を読めたか (読めなかったときは、設定の font を直さない)
+// アプリからフォントの一覧を読む (読めなければ空。読めたかは FONTS_KNOWN に残す)
 function loadFonts() {
   try { CUSTOM_FONTS = JSON.parse(window.NHFonts ? NHFonts.list() : '[]'); FONTS_KNOWN = !!window.NHFonts; } catch (e) { CUSTOM_FONTS = []; FONTS_KNOWN = false; }
 }
@@ -13,6 +14,7 @@ function repairFont() {
   S.font = 'site';
   NH.update((d) => { if (d.settings) d.settings.font = 'site'; });
 }
+// 選べるフォントの一覧 (サイト標準 + 追加したフォント)
 const fontNames = () => FONT_NAMES.concat(CUSTOM_FONTS.map((f) => [NH_FONTS.valueOf(f.id), f.name]));
 
 // 設定の画面の中でフォントを見せる (プレビュー) ための @font-face
@@ -35,7 +37,7 @@ function paintFontManage() {
     const save = el('button', 'btn primary', '保存');
     save.setAttribute('aria-label', '「' + f.name + '」の名前を保存');
     save.onclick = () => renameFont(f, inp.value);
-    inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); renameFont(f, inp.value); } };
+    inp.onkeydown = (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') { e.preventDefault(); renameFont(f, inp.value); } };
     const del = el('button', 'btn danger', '削除');
     del.setAttribute('aria-label', '「' + f.name + '」を削除');
     del.onclick = () => ask('「' + f.name + '」を削除します。', '削除', () => removeFont(f));
@@ -45,6 +47,7 @@ function paintFontManage() {
   $('fontDelGroup').hidden = !CUSTOM_FONTS.length;
 }
 
+// フォントの名前を変える (アプリに保存してから、一覧を読み直す)
 function renameFont(f, name) {
   name = name.trim();
   if (!name) return snack('名前を入れてください');
@@ -55,6 +58,7 @@ function renameFont(f, name) {
   snack('名前を変えました');
 }
 
+// フォントを削除する。選んでいたフォントなら、サイト標準に戻す
 function removeFont(f) {
   if (!(window.NHFonts && NHFonts.remove(f.id))) return snack('削除できませんでした');
   if (S.font === NH_FONTS.valueOf(f.id)) S.font = 'site';
@@ -63,6 +67,7 @@ function removeFont(f) {
   snack('削除しました');
 }
 
+// 追加ボタン: 端末のファイルを選ぶ画面を開く
 $('fontAdd').onclick = () => { if (window.NHFonts) NHFonts.pick(); else snack('この画面では追加できません'); };
 // 追加の結果 (アプリから)。追加できたら、そのフォントにする
 window.nhFontResult = (json) => {

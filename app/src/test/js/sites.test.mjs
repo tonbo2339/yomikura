@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
+// 確かめる対象の sites.js のパスと、その中身の文字列。
 const SITES = fileURLToPath(new URL('../../main/assets/js/site/sites.js', import.meta.url));
 const code = fs.readFileSync(SITES, 'utf8');
 
@@ -17,6 +18,7 @@ function load(mode, hostname, pathname) {
 // CSS のルール列から、隠す対象のセレクターの集合を取り出す
 const selectors = (css) => new Set(css.split('}').map((r) => r.split('{')[0].trim()).filter(Boolean).flatMap((r) => r.split(',').map((x) => x.trim())));
 
+// テストの一覧 (名前と関数の組)。末尾でまとめて実行する。
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
@@ -47,6 +49,7 @@ test('畳む欄の表 (NH_FOLDS): どのサイトの fold のキーも表にあ�
   }
 });
 
+// 結果の集計。失敗は名前と理由を表示し、終了コードを 1 にする。
 let failed = 0;
 for (const [name, fn] of tests) {
   try { await fn(); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + e.message); }

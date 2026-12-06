@@ -8,6 +8,7 @@ import java.io.FileInputStream
 
 /** アプリ内ページ (https://yomikura.local/…) と注入 JS の中身を、assets と保存した挿絵から作る。 */
 object AppAssets {
+    /** assets 内のファイルを文字列として読む。 */
     fun readAsset(ctx: Context, path: String): String =
         ctx.assets.open(path).bufferedReader().use { it.readText() }
 
@@ -23,16 +24,24 @@ object AppAssets {
     private fun joinScripts(ctx: Context, group: String): String =
         ScriptManifest.resolve(manifest(ctx), group).joinToString("\n;\n") { readAsset(ctx, "js/$it") }
 
-    /** サイトのページに注入する JS (画面の WebView と、裏での確認の WebView で共通)。 */
-    fun siteScripts(ctx: Context): String = editionJs + joinScripts(ctx, "site")
+    /** group の JS を 1 つの文字列にしたもの (版だけの裏の処理が、サイトのページ以外で core などを使うため) */
+    fun groupScripts(ctx: Context, group: String): String = joinScripts(ctx, group)
+
+    /** サイトのページに注入する JS (画面の WebView と、裏での確認の WebView で共通)。版だけの JS (Edition.extraSiteScripts) があれば後ろに足す */
+    fun siteScripts(ctx: Context): String = editionJs + joinScripts(ctx, "site") +
+        Edition.extraSiteScripts(ctx).let { if (it.isEmpty()) "" else "\n;\n$it" }
 
     /** ページの描画前に入れる JS (ヘッダー・フッターを隠す CSS など。サイトごとのセレクターと、それを使う early)。 */
     fun earlyScripts(ctx: Context): String = NHData.tokenJs + editionJs + joinScripts(ctx, "early")
 
+    /** 本文の無い応答 (指定のステータス) を作る。 */
     private fun empty(status: Int, reason: String) =
         WebResourceResponse("text/plain", "utf-8", status, reason, emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
     fun forbidden() = empty(403, "Forbidden")
+
+    /** 止めた通信へ返す、本文の無い応答 (ステータスを付けない。画面に出さない WebView の部品の通信・広告など)。毎回作る (中身の流れは使い回せない) */
+    fun empty() = WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
 
     /** NSFW モード中に、リンクのタップ以外 (アプリ自身の読み込みなど) で R18 のページを開こうとしたときの画面。通信はしない。目立たないよう、ほぼ空白 */
     fun nsfwBlockedPage(): WebResourceResponse {
@@ -76,11 +85,31 @@ object AppAssets {
     private fun expandIncludes(ctx: Context, html: String): String =
         ScriptManifest.expand(Includes.expand(html, { name -> readAsset(ctx, "web/$name") }), manifest(ctx))
 
+    /** 組み立てたページ (差し込みを展開したもの) を、合言葉を入れる所 (最初の <head> の直後) で 2 つに分けた UTF-8。
+     *  <head> が無いページは rest = null (合言葉を入れない)。
+     *  assets はアプリを入れ直すまで変わらないので、1 回組み立てたら使い回す (毎回は数十 ms かかる) */
+    private class Page(val head: ByteArray, val rest: ByteArray?)
+    private val pages = java.util.concurrent.ConcurrentHashMap<String, Page>()
+    private fun page(ctx: Context, file: String): Page = pages.getOrPut(file) {
+        val html = expandIncludes(ctx, readAsset(ctx, file))
+        val at = html.indexOf("<head>")
+        if (at < 0) Page(html.toByteArray(), null)
+        else (at + "<head>".length).let { Page(html.substring(0, it).toByteArray(), html.substring(it).toByteArray()) }
+    }
+
+    /** ページの中身に、合言葉 (保存データの窓口に添えるもの) と版の設定を、ほかのスクリプトより先に入れて流す */
+    private fun pageStream(p: Page): java.io.InputStream {
+        val rest = p.rest ?: return ByteArrayInputStream(p.head)
+        val token = "<script>${NHData.tokenJs}$editionJs</script>".toByteArray()
+        return java.io.SequenceInputStream(java.util.Collections.enumeration(listOf(ByteArrayInputStream(p.head), ByteArrayInputStream(token), ByteArrayInputStream(rest))))
+    }
+
     /** ページを組み立てる部品 (assets/web のサブフォルダのうち、js/ と icons/ 以外) か。部品は <!--#include--> でだけ読む。 */
     internal fun isIncludeOnly(path: String): Boolean = '/' in path && !path.startsWith("js/") && !path.startsWith("icons/")
 
     /** アプリ内ページ。path は https://yomikura.local/ 以降 (/js/ 以下は assets/js、それ以外は assets/web)。 */
     fun appAsset(ctx: Context, path: String): WebResourceResponse {
+        // 拡張子から Content-Type を決める (知らない拡張子は octet-stream)
         val mime = when (path.substringAfterLast('.', "")) {
             "html" -> "text/html"
             "svg" -> "image/svg+xml"
@@ -88,6 +117,7 @@ object AppAssets {
             "css" -> "text/css"
             else -> "application/octet-stream"
         }
+        // 不正なパスは例外にして、下の catch で 404 にする
         return try {
             if (".." in path) throw IllegalArgumentException(path)
             // settings/ list/ など、ページを組み立てる部品のフォルダは include でだけ読む (直接は開かせない)。直接開けるのは assets/js と icons/ だけ
@@ -97,8 +127,7 @@ object AppAssets {
                 // 最初のページを描く前に、ログインの控え (logins) を最新にする。ページの読み込み完了を待つと、最初の 1 回だけ古い (無い) 控えで描かれる
                 LoginCookies.sync(ctx)
                 // ページの JS (core/base.js) が保存データの窓口に添える合言葉を、ほかのスクリプトより先に置く
-                val html = expandIncludes(ctx, readAsset(ctx, file)).replaceFirst("<head>", "<head><script>${NHData.tokenJs}$editionJs</script>")
-                return WebResourceResponse(mime, "utf-8", ByteArrayInputStream(html.toByteArray()))
+                return WebResourceResponse(mime, "utf-8", pageStream(page(ctx, file)))
             }
             WebResourceResponse(mime, "utf-8", ctx.assets.open(file))
         } catch (e: Exception) {

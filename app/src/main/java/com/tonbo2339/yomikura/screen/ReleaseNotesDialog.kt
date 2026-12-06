@@ -13,6 +13,7 @@ import androidx.appcompat.app.AppCompatActivity
 
 /** アプリを更新したあとの最初の起動で 1 回だけ出す、この版の変更点 (文と、出すかの判断は ReleaseNotes)。 */
 object ReleaseNotesDialog {
+    /** 変更点のダイアログを出す (blocks が空、または画面が閉じているときは出さない) */
     fun show(activity: AppCompatActivity, dp: Float, blocks: List<ReleaseNotes.Block>) {
         if (blocks.isEmpty() || activity.isFinishing || activity.isDestroyed) return
         val pad = (20 * dp).toInt()

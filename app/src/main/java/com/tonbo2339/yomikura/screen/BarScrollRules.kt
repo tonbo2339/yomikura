@@ -23,8 +23,10 @@ class TouchDelta {
     private var last = 0f
     private var count = 1
 
+    /** 指が触れた位置を基準にして、指の数を 1 に戻す */
     fun down(raw: Float) { last = raw; count = 1 }
 
+    /** 前回からの指の動き (px) を返す。指の数が変わった回は 0 を返し、基準を取り直す */
     fun move(raw: Float, pointerCount: Int): Float {
         val d = if (pointerCount != count) 0f else raw - last
         last = raw
@@ -37,8 +39,10 @@ class TouchDelta {
 class StartGate(private val thresholdPx: Float) {
     private var accum = 0f
 
+    /** 積算を空にする */
     fun reset() { accum = 0f }
 
+    /** 動き dy を積算する。閾値に届いたら積算を返して空にし、届かない間は null を返す */
     fun feed(dy: Float): Float? {
         if ((accum > 0f) != (dy > 0f)) accum = 0f
         accum += dy

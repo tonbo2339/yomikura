@@ -6,6 +6,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.File
 
+// ScriptManifest: scripts.json のグループを、ページに入れる script タグの並びに展開する処理を検査する
 class ScriptManifestTest {
     private val manifest = JSONObject("""{"a":["x.js","y.js"],"b":["@a","z.js"],"loop":["@loop"]}""")
 

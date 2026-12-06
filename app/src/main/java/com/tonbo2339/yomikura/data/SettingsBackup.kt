@@ -18,6 +18,7 @@ object SettingsBackup {
     private const val PREFS = "settings_backup" // バックアップの対象のファイル名 (settings_backup.xml)。xml の規則と同じ名前
     private const val KEY = "settings"
 
+    /** 設定の写しを入れる SharedPreferences (バックアップの対象のファイル) */
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** 今の設定を写す (前と同じなら書かない) */

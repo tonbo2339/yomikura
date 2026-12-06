@@ -17,9 +17,9 @@ window.NH.define('store', function (NH, T) { // T = 保存データの窓口に�
   //               bgCheck (裏での確認、BgCheck.kt), bookmarkCats:{narou|narou18: [カテゴリ番号]}, r18Mode, siteNames, siteColors, tabsOneRow, tabsTinted,
   //               uiSize (アプリ内ページの操作部分の大きさ。compact | standard | large。未設定は standard),
   //               offlineAutoUpdate (保存済みの作品に新しい話が出たら、更新の確認のあとに自動で保存する。Wi-Fi のときだけ。未設定はオフ。Kotlin の OfflineAutoUpdate),
-//               externalLinks (対応サイト以外のリンク = 広告など をタップしたとき: browser = 端末のブラウザで開く / app = アプリの中で開く。未設定は browser。Kotlin の AppSettings.externalLinksInBrowser),
-//               hideBarOnScroll (サイトのページを下へスクロールすると上部バーを隠す。未設定は true),
-  //               showReload (上部バーの再読み込みボタン) / showLoadBar (読み込みの進み具合の線) / menuShare (旧。⋮ メニューの共有・URL コピー・ほかのブラウザをまとめて外す。いまは menuItems が未設定のときだけ見る) / heroResume (リストの上のカードを「さっきまで読んでいた作品」にする) / foldComments (話ページの下の感想・レビューの欄を畳む) / foldRecommend (おすすめ作品の欄を畳む) / foldLinks (作者マイページ・共有などのリンクを畳む) / foldReactions (ポイント・顔文字の応援を畳む) / foldRemember (畳んだ欄の開き具合をサイトごとに覚える。覚えた分は foldOpen = {サイト: {欄: true}}) = いずれも未設定は true,
+  //               externalLinks (対応サイト以外のリンク = 広告など をタップしたとき: browser = 端末のブラウザで開く / app = アプリの中で開く。未設定は browser。Kotlin の AppSettings.externalLinksInBrowser),
+  //               hideBarOnScroll (サイトのページを下へスクロールすると上部バーを隠す。未設定は true),
+  //               showReload (上部バーの再読み込みボタン) / showLoadBar (読み込みの進み具合の線) / menuShare (旧。⋮ メニューの共有・URL コピー・ほかのブラウザをまとめて外す。いまは menuItems が未設定のときだけ見る) / listCard (リストのカードの見た目 a〜e。既定 a。card-view.js) / heroResume (リストの上のカードを「さっきまで読んでいた作品」にする) / foldComments (話ページの下の感想・レビューの欄を畳む) / foldRecommend (おすすめ作品の欄を畳む) / foldLinks (作者マイページ・共有などのリンクを畳む) / foldReactions (ポイント・顔文字の応援を畳む) / foldRemember (畳んだ欄の開き具合をサイトごとに覚える。覚えた分は foldOpen = {サイト: {欄: true}}) = いずれも未設定は true,
   //               collectSites:{narou|narou18|hameln|kakuyomu: false} (更新を確認しないサイト。未設定は確認する),
   //               tabOrder:[サイトのキー] (上部バーのタブの並び。設定画面の ▲▼),
   //               adult (18 歳以上か。初回の画面で聞く。false なら R18 のサイトは sites でもオフにしてあり、選ぶ欄も出さない。未設定は true 扱い),
@@ -28,16 +28,23 @@ window.NH.define('store', function (NH, T) { // T = 保存データの窓口に�
   //   favorites: [{key, site, id, url, title, addedAt, status, sub, r18}]  お気に入り (★)。新しい順。作品の数に上限は無い。core/favorites.js。settings.favoritePosMax = 読んだ場所を守る作品の数 (未設定 100、0 = 無制限)
   //   history, mute, rest:{site: 止められた時刻}, lastCollect, lastCollectFg (アプリの画面で確認した時刻), collectStartAt (確認を始めた時刻。Kotlin の CollectCooldown), collectLog:{site: {n, added, fresh} | {err}},
   //   bookmarkCatInfo:{narou|narou18: [{id, name, n}]} (ブックマークのカテゴリ名と件数。更新の確認のときに控える)
+  //   readStats: {since, old: {e, c}, days: {'YYYY-MM-DD': {e: 読了した話数, c: 文字数, w: {作品のキー: 話数}}}}  読書の統計 (core/stats.js が書く。詳しい形はそちら)
   NH.DAY_MS = 24 * 60 * 60 * 1000; // 1 日 (履歴の保存日数・読んだ話の記録・次の小説の並びの期限が使う)
   const EMPTY = () => ({ readLater: [] });
 
   // strict = 書き込みのために読む。保存データを読めなかった (窓口が例外・中身が壊れている) ときは、空のデータを返さずに例外にする
   // (空のデータに手を加えて書くと、保存データ全体が消えてしまうため)。例外の raw は読めなかった中身
+  // lastOk = 直前の loadFresh が、中身のある保存データを読めたか。読めなかった・空 (信頼されていないページ・まだ何も無い) ときは false。
+  // NH.load は、読めたときだけ使い回しに控える (空のデータを控えると、NH.update がその写しに書き足して、保存データ全体を空で上書きしてしまう)
+  let lastOk = false;
   const loadFresh = function (strict) {
     let raw = null;
+    lastOk = false;
     try {
       raw = window.NHStore ? window.NHStore.get(T) : localStorage.getItem('nh-data');
-      return NH.sanitize(raw ? JSON.parse(raw) : EMPTY());
+      const d = NH.sanitize(raw ? JSON.parse(raw) : EMPTY());
+      if (raw) { lastOk = true; NH.unreadable = false; } // 読めたら「読めない」の知らせを外す (一度の窓口の失敗で、ページを閉じるまで書けなくならないように)
+      return d;
     } catch (e) {
       if (raw !== '') NH.unreadable = true; // 読めなかった (画面で知らせる。書き込みは NH.update が止める)
       if (strict && raw !== '') throw Object.assign(new Error('unreadable'), { raw: raw || '' });
@@ -57,26 +64,50 @@ window.NH.define('store', function (NH, T) { // T = 保存データの窓口に�
     });
   };
   let cache = null;
+  // 保存データを読む (版が変わらない間は使い回す。読み取り専用として返す)
   NH.load = function () {
     const s = window.NHStore;
     if (!s || !s.version) return loadFresh();
     const v = s.version();
-    if (!cache || cache.v !== v) cache = { v, d: loadFresh() };
+    if (!cache || cache.v !== v) {
+      const d = loadFresh();
+      cache = lastOk ? { v, d } : null; // 読めなかった・空のときは控えない (上の lastOk)
+      if (!cache) return d;
+    }
     return window.__NH_READONLY ? readonly(cache.d) : cache.d;
   };
 
   // 外から来たデータ (バックアップの読み込み・古い版) で型が違っても、画面が白くならないように整える。
   // 想定と違う項目は捨てる (作品の一覧は、中身が作品の形 = key が文字の物だけ残す)。
+  // x がオブジェクト (配列でない) か
   const isObj = (NH.isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x)); // 統計 (stats.js) も使う
-  const OBJECT_KEYS = ['settings', 'progress', 'mute', 'rest', 'collectLog', 'rankings', 'bookmarkCatInfo', 'statusFilter', 'readStats'];
+  // 保存データの最上位の項目のうち、「オブジェクト」「配列」と決まっているもの (型が違えば読むときに捨てる。形の説明は上の「データ形式」。項目を足したら、ここと説明を両方に書く = store-shape.test.mjs が確かめる)
+  // history は配列 (オブジェクトの扱いにすると、読むたびに消えてしまう)
+  NH.DATA_SHAPE = {
+    settings: 'object', progress: 'object', mute: 'object', rest: 'object', collectLog: 'object', rankings: 'object', bookmarkCatInfo: 'object', statusFilter: 'object', readStats: 'object',
+    history: 'array', favorites: 'array',
+  };
+  const keysOfShape = (shape) => Object.keys(NH.DATA_SHAPE).filter((k) => NH.DATA_SHAPE[k] === shape);
   // 以前の版が書いて、いまは読むコードが無い設定 (読み込むときに除く。pruneDone / pruneDays = 読了から日数での片付け、barButtonLight / barSplit / barWide = 以前のバーの設定)
   const LEGACY_SETTINGS = ['pruneDone', 'pruneDays', 'barButtonLight', 'barSplit', 'barWide'];
-  const ARRAY_KEYS = ['history', 'favorites']; // 閲覧履歴は配列 (オブジェクトの扱いにすると、読むたびに消えてしまう)
   // 作品の形 (key が文字) でないものを除き、同じ key は最初の 1 つだけ残した配列 (リスト・履歴・お気に入りが共通)
   const uniqueWorks = (arr) => {
     const seen = new Set();
-    return arr.filter((e) => isObj(e) && typeof e.key === 'string' && !seen.has(e.key) && seen.add(e.key));
+    return arr.filter((e) => isObj(e) && typeof e.key === 'string' && workShape(e) && !seen.has(e.key) && seen.add(e.key));
   };
+  // 作品の項目の形をそろえる (key だけの項目を読み込んだバックアップで、リストにサイト名「undefined」・題名なしのカードが出た)。
+  // site・id が無ければキー (サイト:ID) から補い、題名は文字にする。キーが空なら false (捨てる)
+  const workShape = (e) => {
+    if (!e.key) return false;
+    const i = e.key.indexOf(':');
+    if (i > 0) {
+      if (e.site == null || e.site === '') e.site = e.key.slice(0, i);
+      if (e.id == null || e.id === '') e.id = e.key.slice(i + 1);
+    }
+    if (typeof e.title !== 'string') e.title = '';
+    return true;
+  };
+  // 読んだ保存データを整える (型が違う項目は捨て、重複を除く)。整えたデータを返す
   NH.sanitize = function (d) {
     if (!isObj(d)) return EMPTY();
     if (!Array.isArray(d.readLater)) d.readLater = [];
@@ -84,17 +115,29 @@ window.NH.define('store', function (NH, T) { // T = 保存データの窓口に�
     // 同じキーの作品が重複していたら (手で直した・混ぜたバックアップ) 最初の 1 つだけ残す。読了の印は、残る作品からも外す
     d.readLater = uniqueWorks(d.readLater.filter((e) => !(isObj(e) && e.done)));
     d.readLater.forEach((e) => { delete e.done; delete e.doneAt; });
-    OBJECT_KEYS.forEach((k) => { if (k in d && !isObj(d[k])) delete d[k]; });
-    ARRAY_KEYS.forEach((k) => { if (k in d && !Array.isArray(d[k])) delete d[k]; });
+    keysOfShape('object').forEach((k) => { if (k in d && !isObj(d[k])) delete d[k]; });
+    keysOfShape('array').forEach((k) => { if (k in d && !Array.isArray(d[k])) delete d[k]; });
     // 中の形もそろえる (手で直したバックアップや古い版のデータで、配列のはずの所が文字列などだと、ミュートや履歴の並べ替えが例外で止まる)
     if (d.history) {
       d.history = uniqueWorks(d.history); // 同じ作品が二重にあると (混ぜたバックアップ)、履歴に 2 行出て、「読んだ話」の開閉も一緒に動くので、先頭 (新しい方) だけ残す
       d.history.forEach((e) => { if (typeof e.at !== 'number' || !isFinite(e.at)) e.at = 0; });
+      // アプリで読んだ時刻 (at > 0) だけを持つ古い版・バックアップの履歴は、appAt を補う (公式だけの履歴は at <= 0。importSiteHistory)。補わないと「公式の履歴のみ」に並ぶ
+      d.history.forEach((e) => { if (!e.appAt && e.at > 0) e.appAt = e.at; });
+      // 読んだ話の記録 (reads) は、日付 'YYYY-MM-DD' → 話番号の配列 の形だけ残す (形が違うと、履歴の「読んだ話」の欄を開いたときに例外になる)
+      d.history.forEach((e) => {
+        if (!('reads' in e)) return;
+        if (!isObj(e.reads)) { delete e.reads; return; }
+        Object.keys(e.reads).forEach((k) => {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !Array.isArray(e.reads[k])) delete e.reads[k];
+          else e.reads[k] = e.reads[k].filter(Number.isInteger);
+        });
+      });
     }
     if (d.favorites) d.favorites = uniqueWorks(d.favorites); // 同じ作品が二重にあると、★ の付け外しがずれるので、先頭 (新しい方) だけ残す
+    // ミュートの文字列の一覧は、文字列だけ残す
     const strings = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []);
     if (d.mute) {
-      ['authors', 'words'].forEach((k) => { if (k in d.mute) d.mute[k] = strings(d.mute[k]); });
+      ['authors', 'words', 'tags'].forEach((k) => { if (k in d.mute) d.mute[k] = strings(d.mute[k]); });
       if ('block' in d.mute) {
         const b = isObj(d.mute.block) ? d.mute.block : {};
         ['authors', 'words'].forEach((k) => { if (k in b) b[k] = strings(b[k]); });
@@ -108,10 +151,12 @@ window.NH.define('store', function (NH, T) { // T = 保存データの窓口に�
       Object.keys(d.progress).forEach((k) => { if (!isObj(d.progress[k])) delete d.progress[k]; });
       Object.values(d.progress).forEach((p) => { delete p.lt; });
     }
+    // 読み具合の古い項目 (last) を除く
     if (d.history) d.history.forEach((e) => { if (isObj(e.pr)) delete e.pr.last; });
     return d;
   };
 
+  // 保存データを丸ごと書く (窓口が無いときは localStorage に書く)
   NH.save = function (d) {
     const raw = JSON.stringify(d);
     if (window.NHStore) window.NHStore.set(raw, T);
@@ -138,8 +183,10 @@ window.NH.define('store', function (NH, T) { // T = 保存データの窓口に�
   };
   // 版付きの書き込みを 8 回とも断られて書けなかったとき、直後の NH.updateGaveUp が true (呼び出し側が「保存できなかった」と知らせられる)。読めなくて書かなかったときは NH.unreadable
   NH.updateGaveUp = false;
+  // 読み込み → fn で変更 → 保存 (版付きで書き、断られたら読み直して fn をやり直す)。戻り値は保存したデータ
   NH.update = function (fn, opts = {}) {
     NH.updateGaveUp = false;
+    // 読み直す。読めない保存データは force のときだけ空として扱う
     const fresh = () => {
       try { return loadFresh(true); } catch (e) {
         NH.unreadable = true;
@@ -150,18 +197,29 @@ window.NH.define('store', function (NH, T) { // T = 保存データの窓口に�
       }
     };
     const s = window.NHStore;
+    // 版付きの書き込みがある窓口は、断られたら読み直してやり直す (最大 8 回)
     if (s && s.setIf) {
       for (let i = 0; i < 8; i++) {
         const v = s.version();
-        const d = fresh();
+        // 版が変わっていなければ、読み込んである物の写しを使う (窓口から全体を受け取って JSON.parse するより軽い。読む位置の保存などで数秒ごとに通る)。
+        // 1 回目だけ。断られたあとのやり直しは、必ず窓口から読み直す
+        const d = i === 0 && cache && cache.v === v && typeof structuredClone === 'function' ? structuredClone(cache.d) : fresh();
         if (!d) return loadFresh();
         fn(d);
-        if (s.setIf(JSON.stringify(d), v, T)) return d;
+        const raw = JSON.stringify(d);
+        if (s.setIf(raw, v, T)) {
+          // 書いた中身を、そのまま使い回しに控える (setIf が通ると、版はちょうど v + 1 になる)。控えないと、次の読み書きが
+          // 窓口から全体を受け取り直して解析し直す (保存データ 46 KB で 1 回 10〜15ms。読む位置は数秒ごとに書く)。
+          // 読み込みと同じ形にするため、書いた文字から作り直して整える (d は呼び出し側に返すので、控えに使わない)
+          try { cache = { v: v + 1, d: NH.sanitize(JSON.parse(raw)) }; } catch (e) { cache = null; }
+          return d;
+        }
       }
       NH.updateGaveUp = true;
       return loadFresh();
     }
-    const d = fresh(); // 版付きの書き込みが無い窓口 (localStorage・古い版) だけ
+    // 版付きの書き込みが無い窓口 (localStorage・古い版) は、読んで書くだけ
+    const d = fresh();
     if (!d) return loadFresh();
     fn(d);
     NH.save(d);
@@ -170,6 +228,7 @@ window.NH.define('store', function (NH, T) { // T = 保存データの窓口に�
 
   // 読書位置 (d.progress) は、リストに入っている作品・お気に入りの作品と、それ以外で最近読んだ PROGRESS_KEEP 作品だけ残す
   NH.PROGRESS_KEEP = 100; // 履歴の「途・未」や話数の判定にも使うので、少なすぎると読んだ作品が「未」に戻る
+  // 読書位置を、残す作品だけに減らす (残す作品以外は、新しく読んだ順に PROGRESS_KEEP 件を超えた分を消す)
   NH.pruneProgress = function (d) {
     const p = d.progress;
     if (!p) return;
@@ -185,20 +244,25 @@ window.NH.define('store', function (NH, T) { // T = 保存データの窓口に�
   // ヒント (初めて開いた画面に 1 回だけ出す説明) を、いま出してよいか / 見たことにする。アプリ内ページ (app.js の showHint) とサイト上 (ui.js) の共通の窓口。
   // 出すのは、設定 hints がオフでなく、settings.hintsSeen[id] がまだ無いとき。文章は、アプリ内ページは web/hints.js、サイト上は呼ぶ側
   NH.hintDue = (id) => { const s = NH.load().settings || {}; return s.hints !== false && !(s.hintsSeen || {})[id]; };
+  // ヒントを見たことにする (settings.hintsSeen に記録する)
   NH.hintDone = (id) => NH.update((d) => { d.settings = d.settings || {}; d.settings.hintsSeen = Object.assign({}, d.settings.hintsSeen, { [id]: true }); });
 
   // 設定のオン / オフの項目の読み取り。未設定 (undefined / null) は def (既定はオン)。既定オンの項目は false と書かれたときだけオフ (early.js の `!== false` と同じ)、既定オフの項目は真のときだけオン。
   // 設定の画面側は NH.flagOf(S, 'キー')、保存データ d (settings を持つ) からは NH.flag(d, 'キー')。既定オフの項目は def に false を渡す
   NH.flagOf = (st, key, def = true) => { const v = st ? st[key] : undefined; return v === undefined || v === null ? def : def ? v !== false : !!v; };
+  // 保存データ d の settings から、オン / オフの項目を読む (既定の扱いは flagOf と同じ)
   NH.flag = (d, key, def = true) => NH.flagOf(d && d.settings, key, def);
 
   // バーの出し方 (設定の「バー」の一番上と、チュートリアルが共通で使う)。2 つの設定 (hideBarOnScroll・barEdge) を、1 つの選択に見せる
   //   always = いつも出す / scroll = スクロールで隠す (既定) / edge = 隠しておき、端からスワイプで出す
-  NH.BAR_MODES = [['always', 'いつも表示', ''], ['scroll', 'スクロールで隠す', '下へスクロールで隠れ、上へ戻すと出る'], ['edge', '普段は隠しておく', '端のスワイプか目印で出す。ページを触るか下へスクロールすると、また隠れる']];
+  NH.BAR_MODES = [['always', '常に表示', ''], ['scroll', 'スクロールで隠す', '下へスクロールすると隠れ、上へ戻すと表示される'], ['edge', '端から表示', '普段は隠れていて、端からのスワイプか目印で表示する。ページを触るか下へスクロールすると、また隠れる']];
   // バーを上に置くときは、「端から出す」を選べない (状態バーと重なるため)。置き場所 (barPos) に合わせた選択肢
-  // 左右に置くときは、「スクロールで隠す」を選べない (隠したいときは「普段は隠しておく」)。上は always / scroll、左右は always / edge
-  NH.barModesFor = (pos) => NH.BAR_MODES.filter((m) => ((pos || 'top') !== 'top' ? m[0] !== 'scroll' : m[0] !== 'edge'));
-  NH.barModeOf = (st) => ((st && st.barPos || 'top') !== 'top' ? (NH.flagOf(st, 'barEdge', false) ? 'edge' : 'always') : NH.flagOf(st, 'hideBarOnScroll') ? 'scroll' : 'always');
+  // 左右に置くときは、「スクロールで隠す」を選べない (隠したいときは「端から表示」)。上は always / scroll、左右は always / edge
+  // 左右に置いているか。知らない値 (壊れたバックアップなど) は、アプリ (AppSettings.barPos) と同じく上として扱う
+  NH.barOnSide = (pos) => pos === 'left' || pos === 'right';
+  NH.barModesFor = (pos) => NH.BAR_MODES.filter((m) => (NH.barOnSide(pos) ? m[0] !== 'scroll' : m[0] !== 'edge'));
+  // 保存された設定から、いまのバーの出し方 (BAR_MODES の 1 つ) を返す
+  NH.barModeOf = (st) => (NH.barOnSide(st && st.barPos) ? (NH.flagOf(st, 'barEdge', false) ? 'edge' : 'always') : NH.flagOf(st, 'hideBarOnScroll') ? 'scroll' : 'always');
   // 選んだ出し方に合わせて、設定 (st) を書き換える
   NH.setBarMode = (st, mode) => {
     st.barEdge = mode === 'edge';

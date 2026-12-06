@@ -26,7 +26,7 @@ import java.util.Calendar
  *   - interval: 「静かな時間」の終わり (無ければ 0:00) から hours 時間ごと。静かな時間の中は飛ばす
  *   - times: 指定した時刻だけ
  *
- * 流れ: AlarmManager (時刻どおり。USE_EXACT_ALARM) → BgAlarmReceiver → BgCheckJob (JobScheduler) が画面に出さない WebView で
+ * 流れ: AlarmManager (時刻どおり。USE_EXACT_ALARM が無い版は 10 分の幅) → BgAlarmReceiver → BgCheckJob (JobScheduler) が画面に出さない WebView で
  * いつもの巡回 (#nh-collect-bg) を動かす → ui.js が NHStore.bgDone(結果) → 前回から話が増えた作品があれば通知。
  * 通知しないとき: 新着が無い / アプリを開いている / アプリの画面で確認してから 1 時間以内。
  */
@@ -50,12 +50,14 @@ object BgCheck {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(Edition.PREFS_NAME, Context.MODE_PRIVATE)
     private fun data(ctx: Context): JSONObject = NHData.obj(ctx)
+    /** 裏での確認の設定 (settings.bgCheck)。無ければ null */
     private fun config(ctx: Context): JSONObject? = NHData.settingsOf(data(ctx)).optJSONObject("bgCheck")
 
     // ---- 時刻の計算 ----
 
     private val HHMM = Regex("^(\\d{1,2}):(\\d{2})$")
 
+    /** "HH:MM" を 0:00 からの分にする。形が違うか範囲外なら null */
     private fun minutesOf(hhmm: String?): Int? {
         val m = HHMM.find(hhmm?.trim().orEmpty()) ?: return null
         val h = m.groupValues[1].toInt(); val mi = m.groupValues[2].toInt()
@@ -124,10 +126,24 @@ object BgCheck {
         return JSONObject().put("on", c.optBoolean("on")).put("slots", slots).put("next", next).put("notify", Notices.allowed(ctx)).toString()
     }
 
+    /** 確認のアラームの PendingIntent (BgAlarmReceiver を指す) */
     private fun alarmIntent(ctx: Context) = PendingIntent.getBroadcast(
         ctx, 0, Intent(ctx, BgAlarmReceiver::class.java).setAction(ACTION_ALARM),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
+
+    /**
+     * 時刻 at にアラームを掛ける (この版だけのアラームも、同じ決まりで使う)。
+     * 時刻どおりに鳴らす (USE_EXACT_ALARM を付けた版はインストール時に許可される。付けない版は Android 13 以降では許可が無く、10 分の幅になる)。
+     * 使えない端末では 10 分の幅で掛ける (おおよその時刻のアラームは、Android が 1 時間近く遅らせることがあるため使わない)
+     */
+    fun setNear(am: AlarmManager, at: Long, pi: PendingIntent) {
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        } else {
+            am.setWindow(AlarmManager.RTC_WAKEUP, at, 10 * 60_000L, pi)
+        }
+    }
 
     /** 次の確認のアラームを掛け直す (設定が変わったとき・確認のあと・再起動のあと)。 */
     fun reschedule(ctx: Context) {
@@ -140,13 +156,7 @@ object BgCheck {
             DevLog.eventOf(DevLog.Category.CHECK, "bg alarm off")
             return
         }
-        // 時刻どおりに鳴らす (USE_EXACT_ALARM。ストア外のアプリはインストール時に許可される)。
-        // 使えない端末では 10 分の幅で掛ける (おおよその時刻のアラームは、Android が 1 時間近く遅らせることがあるため使わない)
-        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarmIntent(ctx))
-        } else {
-            am.setWindow(AlarmManager.RTC_WAKEUP, next, 10 * 60_000L, alarmIntent(ctx))
-        }
+        setNear(am, next, alarmIntent(ctx))
         prefs(ctx).edit().putLong(KEY_NEXT, next).apply()
         Log.d(TAG, "next ${java.util.Date(next)}")
         DevLog.eventOf(DevLog.Category.CHECK, "bg alarm set", "at" to DevLogFormat.time(next))
@@ -181,7 +191,7 @@ object BgCheck {
     val SITE_NAMES = mapOf("narou" to "なろう", "narou18" to "R18", "hameln" to "ハーメルン", "kakuyomu" to "カクヨム")
     /** サイトのキーの表示名 (知らないキーはそのまま) */
     fun siteName(id: String): String = SITE_NAMES[id] ?: id
-    private val ERR_TEXT = mapOf("challenge" to "確認画面", "login" to "ログイン切れ?", "blocked" to "アクセス制限", "error" to "取得エラー", "rest" to "休止中")
+    private val ERR_TEXT = mapOf("challenge" to "確認画面", "login" to "ログイン切れ？", "blocked" to "アクセス制限", "error" to "取得エラー", "rest" to "休止中")
 
     /**
      * 巡回の結果 (collectLog = {サイト: {n, added, fresh} | {err}})。
@@ -189,6 +199,7 @@ object BgCheck {
      */
     class Result(val added: Int, val fresh: List<String>, val errors: List<String>, val challenge: List<String>, val login: List<String> = emptyList())
 
+    /** collectLog の JSON を、件数・新着の名前・エラー・確認画面・ログイン切れに分けた Result にする。 */
     fun parse(logJson: String): Result {
         val log = logJson.toJsonOrEmpty()
         var added = 0
@@ -242,8 +253,8 @@ object BgCheck {
         if (!Notices.allowed(ctx) || page == null) return
         val name = siteName(site)
         val n = Notices.builder(ctx, Notices.Channel.UPDATES)
-            .setContentTitle("$name で確認画面が出ました")
-            .setContentText("タップしてサイトを開き、通してください。そのあと、もう一度更新を確認してください")
+            .setContentTitle("${name}で確認画面が出ました")
+            .setContentText("タップしてサイトを開き、確認を済ませてください。そのあと、もう一度更新を確認してください")
             .setContentIntent(Notices.openApp(ctx, 1, Intent.ACTION_VIEW, page))
             .setAutoCancel(true)
             .build()
@@ -252,11 +263,12 @@ object BgCheck {
 
     /** 確認を省くか (直前に確認したばかり。始めた時刻も数える = 途中で止まった・止められた確認のすぐあとにも、サイトへ続けて行かない)。 */
     fun recentlyChecked(ctx: Context): Boolean =
-        System.currentTimeMillis() - CollectCooldown.lastOf(data(ctx)) < SKIP_IF_CHECKED_MS
+        CollectCooldown.elapsedMs(CollectCooldown.lastOf(data(ctx)), System.currentTimeMillis()) < SKIP_IF_CHECKED_MS
 }
 
 /** アラーム (次の確認の時刻): 確認を始めて、次のアラームを掛ける。非公開 (このアプリのアラームからだけ届く)。 */
 class BgAlarmReceiver : BroadcastReceiver() {
+    /** アラームを受けて確認を始め、次のアラームを掛け直す */
     override fun onReceive(ctx: Context, intent: Intent) {
         Diag.init(ctx) // アラームでプロセスが起きたときも、開発用ログに残せるように
         // 確認を始められなくても、次のアラームは必ず掛け直す (でないと、以後の確認が途絶える)
@@ -270,6 +282,7 @@ class BgAlarmReceiver : BroadcastReceiver() {
 
 /** 端末の再起動 / アプリの更新のあと: アラームは消えているので掛け直す。 */
 class BgBootReceiver : BroadcastReceiver() {
+    /** 再起動・アプリ更新のあとだけ、次のアラームを掛け直す */
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) BgCheck.reschedule(ctx)
     }
@@ -279,6 +292,7 @@ class BgBootReceiver : BroadcastReceiver() {
 class BgCheckJob : JobService() {
     private var collector: Collector? = null
 
+    /** ジョブが始まったとき: 外への送信と、裏での巡回を始める。始められなければ false。 */
     // 裏の処理で例外が出るとアプリごと落ちる (画面を使っている最中でも) ので、ここで止めて確認を打ち切る
     override fun onStartJob(p: JobParameters): Boolean = try {
         Diag.init(this)
@@ -291,6 +305,7 @@ class BgCheckJob : JobService() {
         val skip = when {
             BgCheck.recentlyChecked(this) -> "checked recently"
             Collector.anyAlive() -> "checking in the app" // 画面での確認が動いている (確認画面で待っている分も。同じサイトへ 2 つの WebView から続けてアクセスしない)
+            Edition.extraCrawling() -> "extra crawling" // この版だけの裏の巡回がサイトを読んでいる (同じ理由)
             startUrl == null -> "no site to check (or all resting)"
             else -> null
         }
@@ -314,6 +329,7 @@ class BgCheckJob : JobService() {
         false
     }
 
+    /** システムに止められたとき: 巡回を打ち切る。途中だったなら true (あとでやり直してもらう)。 */
     override fun onStopJob(p: JobParameters): Boolean {
         Diag.w(BgCheck.TAG, "stopped by system")
         val running = collector != null

@@ -10,7 +10,7 @@
   </div>
   <div class="hint"><ul>
     <li>上: どの画面でも使いやすい標準の置き方</li>
-    <li>左右: タブバーが縦になる (「端から出す」のときは、ボタンの高さの小さなカードにもできる)</li>
+    <li>左右: 広い画面向け。縦長のバーになり、色の点だけの細い幅にも畳める</li>
   </ul></div>
 
   <div class="section-label">出し方</div>
@@ -26,7 +26,8 @@
     </div>
     <div class="hint"><ul>
       <li>隠れている間は、置いてある端に目印が出る</li>
-      <li>「端からスワイプで出す」: 端の中ほどから内側へスワイプして出せる (端の上と下は OS の「戻る」)</li>
+      <li>「端からスワイプで出す」: 目印のあたりから内側へスワイプして表示できる (目印から離れた所は OS の「戻る」になる)</li>
+      <li>「細い棒」のままスワイプをオフにすると、タブバーを開けなくなる (押して開くには「小さなボタン」を選ぶ)</li>
     </ul></div>
     <div id="railHeightBox">
       <div class="group">
@@ -34,10 +35,10 @@
         <div class="cell stack"><span class="text">カードの透け具合</span><div class="seg" id="cardAlphaSeg"></div></div>
       </div>
       <div class="hint"><ul>
-        <li>ボタンの分だけ: 必要なボタンの高さだけで出す</li>
-        <li>画面いっぱい: 画面の縦いっぱいに出す (タブレット・折りたたみ向け)</li>
+        <li>ボタンの分だけ: 目印の高さに合わせて、浮かぶカードで表示する</li>
+        <li>画面いっぱい: 画面の縦いっぱいに表示する (タブレット・折りたたみ向け)</li>
         <li>自動: スマホはボタンの分だけ、広い画面は画面いっぱい</li>
-        <li>カードの透け具合: 「ボタンの分だけ」のときの、カードの後ろの透け方</li>
+        <li>カードの透け具合: 浮かぶカードの背景の透け方 (「画面いっぱい」には効かない)</li>
       </ul></div>
     </div>
   </div>
@@ -49,9 +50,9 @@
     <label class="cell"><span class="text">タブの背景に色を付ける</span><input type="checkbox" class="switch" id="tabsTinted" data-setting="tabsTinted" data-default="off"></label>
   </div>
   <div class="hint"><ul>
-    <li>文字の色は、背景の明るさに合わせて自動で変わる</li>
-    <li>いちばん左の丸: ライト・ダークのテーマに合わせた既定の色</li>
-    <li>虹色の丸: 四角と帯で、好きな色を決める</li>
+    <li>いちばん左の丸は、ライト・ダークのテーマに合わせた既定の色。文字の色は、背景の明るさに合わせて自動で変わる</li>
+    <li>背景色は、メニューやシートにも使う</li>
+    <li>「タブの背景に色を付ける」は、各サイトの点の色を薄くしてタブに付ける</li>
   </ul></div>
 
   <div class="section-label">ボタンと表示</div>
@@ -60,23 +61,23 @@
     <label class="cell"><span class="text">読み込みの進み具合を線で出す</span><input type="checkbox" class="switch" id="showLoadBar" data-setting="showLoadBar"></label>
     <button class="cell" data-go="menu"><span class="text">メニュー (⋮) に出す項目</span><span class="value"></span></button>
   </div>
-  <div class="hint">再読み込みのボタンと進みの線は、サイトのページにだけ出ます。</div>
+  <div class="hint">再読み込みのボタンと読み込みの線は、サイトのページにだけ表示されます (ボタンを隠しても、⋮ メニューから再読み込みできます)。</div>
 
   <div class="section-label">タブ</div>
   <div class="group">
     <label class="cell"><span class="text">いつも 1 段にまとめる</span><input type="checkbox" class="switch" id="tabsOneRow" data-setting="tabsOneRow" data-default="off"></label>
   </div>
   <div class="hint"><ul>
-    <li>オン: タブを 1 段に並べ、入りきらなければ折り返す</li>
-    <li>オフ: 入りきらないタブだけを 2 段目に並べる</li>
+    <li>「タブバーの位置」が「上」のときだけ使う</li>
+    <li>オン: いつも 1 段にそろえ、入らないときはタブの名前を小さくするか 2 行にする</li>
+    <li>オフ: 1 段に入らないときは、すべてのタブを 2 段目に移す</li>
   </ul></div>
   <div class="section-label">タブの並び・名前・色</div>
   <div class="group" id="nameList"></div>
   <div class="hint"><ul>
     <li>▲▼ で並びを変える (上から順に、タブバーの先頭から並ぶ)</li>
     <li>名前は 12 文字まで。空にすると元に戻る</li>
-    <li>名前と色は、リストや履歴にも使う</li>
-    <li>虹色の丸: 四角と帯で、タブの点の色を好きに決める</li>
+    <li>名前と色は、リストや履歴にも使う (R18 の各サイトの色は、タブだけ)</li>
   </ul></div>
   <div id="r18ModeBox">
     <div class="section-label">R18 の出し方</div>

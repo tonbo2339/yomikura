@@ -7,7 +7,7 @@ import org.json.JSONObject
  * 結果は nhLogoutResult({site, ok, message, page}) で画面へ。page = 失敗したときに画面で開く公式のページ (押すのは利用者)。
  * 公式の手順 (OfficialLogout) と Cookie (LoginCookies) の組み合わせだけを持ち、アプリ内ページからだけ受け付ける確認は呼ぶ側 (StoreBridge) が行う。
  */
-class LogoutFlow(private val host: BridgeHost) {
+class LogoutFlow(private val host: PageJs) {
 
     /**
      * 動いている途中か、終わってすぐ (OfficialLogout.waitSeconds) のときは始めず、nhLogoutResult({site, busy: true, wait}) を返す。
@@ -28,6 +28,8 @@ class LogoutFlow(private val host: BridgeHost) {
         if (!started) emit(result(site).put("busy", true).put("wait", OfficialLogout.waitSeconds(site)))
     }
 
+    /** 結果の JSON の元 (site だけ入れる) */
     private fun result(site: String) = JSONObject().put("site", site)
+    /** 結果を画面の JS (nhLogoutResult) へ送る */
     private fun emit(json: JSONObject) = host.emitJs("nhLogoutResult", json)
 }

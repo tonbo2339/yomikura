@@ -3,7 +3,6 @@ package com.tonbo2339.yomikura
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import android.webkit.CookieManager
 import androidx.core.content.pm.PackageInfoCompat
 import java.io.File
 import java.net.HttpURLConnection
@@ -35,6 +34,7 @@ class Updater(private val context: Context, private val repo: String, private va
     /** ダウンロード中か (二重に始めると、同じファイルへ同時に書いて壊れるので、1 本ずつにする) */
     private val downloading = AtomicBoolean(false)
 
+    /** 接続を開く (転送は自分でたどる)。github.com へのときだけ、必要ならログインの Cookie を付ける */
     private fun open(url: String, userAgent: String): HttpURLConnection {
         val c = URL(url).openConnection() as HttpURLConnection
         c.instanceFollowRedirects = false
@@ -42,19 +42,23 @@ class Updater(private val context: Context, private val repo: String, private va
         c.readTimeout = 30_000
         c.setRequestProperty("User-Agent", userAgent)
         if (needsLogin && URL(url).host == "github.com") {
-            CookieManager.getInstance().getCookie("https://github.com")?.let { c.setRequestProperty("Cookie", it) }
+            Edition.githubCookie()?.let { c.setRequestProperty("Cookie", it) }
         }
         return c
     }
 
+    /** 最新のリリースを確かめる。新しければ APK の場所を覚える (ダウンロードはしない) */
     fun check(userAgent: String, current: String): Check {
         apkUrl = null
         val c = open("https://github.com/$repo/releases/latest", userAgent)
-        val startedAt = System.currentTimeMillis()
-        val code = c.responseCode
-        NetLog.native(c, "https://github.com/$repo/releases/latest", startedAt, needsLogin)
-        val location = c.getHeaderField("Location").orEmpty()
-        c.disconnect()
+        val (code, location) = try { // 途中で例外 (時間切れなど) が出ても、接続は必ず閉じる
+            val startedAt = System.currentTimeMillis()
+            val status = c.responseCode
+            NetLog.native(c, "https://github.com/$repo/releases/latest", startedAt, needsLogin)
+            status to c.getHeaderField("Location").orEmpty()
+        } finally {
+            c.disconnect()
+        }
         earlyResult(code, location, needsLogin)?.let { return it }
         val tag = Regex("/releases/tag/([^/?#]+)").find(location)?.groupValues?.get(1)?.let { URLDecoder.decode(it, "UTF-8") }
             ?: return Check("error", message = "公開されたリリースがありません")
@@ -63,11 +67,12 @@ class Updater(private val context: Context, private val repo: String, private va
 
         val a = open("https://github.com/$repo/releases/expanded_assets/$tag", userAgent)
         a.setRequestProperty("Accept", "text/html")
-        if (a.responseCode != 200) {
+        val html = try {
+            if (a.responseCode != 200) return Check("error", latest, "リリースの内容を読めませんでした")
+            a.inputStream.bufferedReader().use { it.readText() }
+        } finally {
             a.disconnect()
-            return Check("error", latest, "リリースの内容を読めませんでした")
         }
-        val html = try { a.inputStream.bufferedReader().use { it.readText() } } finally { a.disconnect() }
         val href = Regex("href=\"([^\"]*/releases/download/[^\"]+\\.apk)\"").find(html)?.groupValues?.get(1)
             ?: return Check("error", latest, "リリースに APK がありません")
         val url = (if (href.startsWith("/")) "https://github.com$href" else href).replace("&amp;", "&")
@@ -86,6 +91,7 @@ class Updater(private val context: Context, private val repo: String, private va
         }
     }
 
+    /** APK を 1 回ダウンロードする。転送は許した先だけをたどり、Cookie は付けない */
     private fun downloadOnce(userAgent: String, onProgress: (Int) -> Unit): File {
         var url = apkUrl ?: throw IllegalStateException("先に更新を確認してください")
         val dir = File(context.cacheDir, "update").apply { mkdirs() }
@@ -95,39 +101,38 @@ class Updater(private val context: Context, private val repo: String, private va
         // 転送先 (署名付き URL) は github.com 以外なので、Cookie を付けずに順にたどる
         repeat(6) {
             val c = open(url, userAgent)
-            val code = c.responseCode
-            if (code in 300..399) {
-                val next = URL(URL(url), c.getHeaderField("Location") ?: throw IllegalStateException("転送先がありません")).toString()
-                c.disconnect()
-                if (!isAllowedRedirect(next)) {
-                    throw IllegalStateException("想定外の場所へ転送されました")
+            try { // 読み込みの失敗・転送先が無いなど、どの例外でも接続は必ず閉じる
+                val code = c.responseCode
+                if (code in 300..399) {
+                    val next = URL(URL(url), c.getHeaderField("Location") ?: throw IllegalStateException("転送先がありません")).toString()
+                    if (!isAllowedRedirect(next)) {
+                        throw IllegalStateException("想定外の場所へ転送されました")
+                    }
+                    url = next
+                    return@repeat
                 }
-                url = next
-                return@repeat
-            }
-            if (code != 200) {
-                c.disconnect()
-                throw IllegalStateException("ダウンロードできませんでした ($code)")
-            }
-            val total = c.contentLengthLong
-            var done = 0L
-            var last = -1
-            c.inputStream.use { input ->
-                out.outputStream().use { o ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        o.write(buf, 0, n)
-                        done += n
-                        val pct = if (total > 0) (done * 100 / total).toInt() else 0
-                        if (pct != last) { last = pct; onProgress(pct) }
+                if (code != 200) throw IllegalStateException("ダウンロードできませんでした ($code)")
+                val total = c.contentLengthLong
+                var done = 0L
+                var last = -1
+                c.inputStream.use { input ->
+                    out.outputStream().use { o ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            o.write(buf, 0, n)
+                            done += n
+                            val pct = if (total > 0) (done * 100 / total).toInt() else 0
+                            if (pct != last) { last = pct; onProgress(pct) }
+                        }
                     }
                 }
+                if (total > 0 && done != total) throw IllegalStateException("ダウンロードが途中で切れました")
+                return out
+            } finally {
+                c.disconnect()
             }
-            c.disconnect()
-            if (total > 0 && done != total) throw IllegalStateException("ダウンロードが途中で切れました")
-            return out
         }
         throw IllegalStateException("転送が多すぎます")
     }
@@ -136,24 +141,36 @@ class Updater(private val context: Context, private val repo: String, private va
     fun verify(apk: File): String? {
         val pm = context.packageManager
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
-        val info = pm.getPackageArchiveInfo(apk.path, flags) ?: return "ダウンロードしたファイルを読めませんでした"
+        // ファイルの APK は、Android 9〜12 では GET_SIGNATURES を付けないと証明書を読まない (signingInfo が null になる)。両方を付けて頼む
+        @Suppress("DEPRECATION")
+        val archiveFlags = flags or PackageManager.GET_SIGNATURES
+        val info = pm.getPackageArchiveInfo(apk.path, archiveFlags) ?: return "ダウンロードしたファイルを読めませんでした"
         if (info.packageName != context.packageName) return "別のアプリのファイルです"
         val installed = pm.getPackageInfo(context.packageName, flags)
-        if (PackageInfoCompat.getLongVersionCode(info) <= PackageInfoCompat.getLongVersionCode(installed)) return "ダウンロードしたファイルは、今のアプリより新しくありません"
+        if (PackageInfoCompat.getLongVersionCode(info) <= PackageInfoCompat.getLongVersionCode(installed)) return "ダウンロードしたファイルは、今のアプリより新しいバージョンではありません"
         val mine = signers(installed)
         val theirs = signers(info)
         if (mine.isEmpty() || theirs.isEmpty()) return "署名を確認できませんでした"
-        if (mine.none { it in theirs }) return "署名が今のアプリと違うため更新できません。テスト用 (debug) の版が入っているときは、一度アンインストールしてから入れてください"
+        if (mine.none { it in theirs }) return "署名が今のアプリと違うため更新できません。テスト用 (debug) のアプリが入っているときは、一度アンインストールしてから入れてください"
         return null
     }
 
+    /**
+     * パッケージの署名 (証明書) の一覧を、比べられる文字列にする。
+     * Android 9 以降は signingInfo を使い、取れないとき (9〜12 のファイルの APK) だけ、古い signatures に戻る (pickSigners)。
+     * どちらも空なら空を返す (verify は、空なら更新を断る)
+     */
     @Suppress("DEPRECATION")
     private fun signers(info: android.content.pm.PackageInfo): List<String> {
-        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.signingInfo?.apkContentsSigners else info.signatures
-        return sigs?.map { it.toCharsString() } ?: emptyList()
+        val modern = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.signingInfo?.apkContentsSigners?.map { it.toCharsString() } else null
+        return pickSigners(modern, info.signatures?.map { it.toCharsString() })
     }
 
     companion object {
+        /** 署名の一覧を選ぶ: 新しい形 (signingInfo) に中身があればそれ、無ければ古い形 (signatures)。どちらも無ければ空 */
+        fun pickSigners(modern: List<String>?, legacy: List<String>?): List<String> =
+            modern?.takeIf { it.isNotEmpty() } ?: legacy.orEmpty()
+
         /**
          * 最新のリリースを尋ねた応答 (HTTP の状態と転送先) から、タグを読むまでもなく決まる結果。タグへの転送なら null (先へ進む)。
          * 非公開のリポジトリ (needsLogin) は、ログインしていないと 404 かログイン画面への転送 = login。
@@ -199,6 +216,7 @@ class Updater(private val context: Context, private val repo: String, private va
             }
         }
 
+        /** 版の番号を、数字の並びと、後ろの印 (プレリリース。無ければ null) に分ける */
         private fun split(v: String): Pair<List<Int>, String?> {
             val noBuild = v.substringBefore('+')
             val core = noBuild.substringBefore('-')
@@ -206,6 +224,7 @@ class Updater(private val context: Context, private val repo: String, private va
             return core.split('.').map { it.toIntOrNull() ?: 0 } to pre
         }
 
+        /** プレリリースの印を比べる (数字の部分は数として比べる)。a が新しければ正、古ければ負 */
         private fun comparePre(a: String, b: String): Int {
             val x = a.split('.')
             val y = b.split('.')

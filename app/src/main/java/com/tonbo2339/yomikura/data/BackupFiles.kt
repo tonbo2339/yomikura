@@ -35,6 +35,7 @@ class BackupFiles(
         if (saved?.getString(KEY_PENDING) != PENDING_FILE) pendingFile.delete()
     }
 
+    /** 書き出しの控えがあるときだけ、印を Bundle に入れる (作り直されたあと restore が使う) */
     fun save(out: Bundle) {
         if (pending.isNotEmpty() || pendingFile.isFile) out.putString(KEY_PENDING, PENDING_FILE)
     }
@@ -51,6 +52,7 @@ class BackupFiles(
         }
     }
 
+    /** 読み込むファイルを選ぶ画面を開く */
     fun startImport() {
         try { importDocs.launch(arrayOf("*/*")) } catch (e: Exception) { result(false, "ファイルの選択画面を開けませんでした") }
     }
@@ -75,6 +77,7 @@ class BackupFiles(
         }
     }
 
+    /** 書き出す中身を、キャッシュのファイルに控える (裏のスレッドで)。その間に取り出されたら書かない */
     private fun stash(files: List<Pair<String, String>>) {
         val gen = stashGen.get()
         runBackground("Yomikura-backup") {
@@ -133,6 +136,7 @@ class BackupFiles(
         }
     }
 
+    /** 中身を UTF-8 で書く。書けたら true */
     private fun writeText(uri: Uri, text: String): Boolean = try {
         resolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } != null
     } catch (e: Exception) { false }
@@ -163,7 +167,7 @@ class BackupFiles(
         private const val TAG = "Yomikura"
         private const val PENDING_FILE = "pending-export.json"
         private const val KEY_PENDING = "nh:pendingExport"
-        private const val LOST = "書き出す前にアプリが終了したため、書き出せませんでした。もう一度書き出してください"
+        private const val LOST = "途中でアプリが終了したため、書き出せませんでした。もう一度やり直してください"
         private const val MAX_BYTES = 20 * 1024 * 1024
     }
 }

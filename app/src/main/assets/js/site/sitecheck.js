@@ -41,6 +41,7 @@
     if (!s) return null;
     const episode = !!(s.episode && s.episode.test(pathname));
     const items = [];
+    // 話ページだけ、本文・畳む欄・広告の枠を調べる
     if (episode) {
       items.push({ label: '本文 (文字サイズの対象)', selector: s.body && s.body.box, critical: true });
       items.push({ label: '本文 (フォント・行間の対象)', selector: s.body && s.body.text, critical: true });
@@ -60,18 +61,21 @@
       const n = count(it.selector);
       rows.push({ label: it.label, selector: it.selector, n, critical: !!it.critical });
     });
+    // 判定: 本文が 0 件、または使えないセレクターがあれば NG
     const bad = rows.filter((r) => r.critical && r.n === 0);
     const invalid = rows.filter((r) => r.n < 0);
     const verdict = bad.length ? 'NG: 本文の場所が見つかりません (sites.js の body を直す)'
       : invalid.length ? 'NG: 使えないセレクターがあります (sites.js を直す)'
-      : p.episode ? 'OK: 本文は見つかっています' : 'OK (話ページではないので、本文は調べていません)';
+      : p.episode ? 'OK: 本文は見つかっています' : 'OK: 話ページではないので、本文は調べていません';
     return { verdict, rows };
   }
 
+  // 診断の文を組み立てる (判定と、行ごとのラベル・件数・セレクター)。extra は追加の注意
   function text(host, pathname, p, r, extra) {
     const out = ['# サイトの表示の診断', 'ページ: ' + host + ' ' + shapeOf(pathname) + (p.episode ? ' (話ページ)' : ''), 'サイト: ' + p.key, '判定: ' + r.verdict];
     if (extra && extra.length) out.push(...extra);
     out.push('');
+    // 行の印: 本文の 0 件は NG、ほかは件数 (0 件は「このページに無いこともある」)
     r.rows.forEach((x) => {
       const mark = x.n < 0 ? '使えない' : x.critical ? (x.n === 0 ? 'NG 0 件' : 'OK ' + x.n + ' 件') : (x.n === 0 ? '- 0 件 (このページに無いこともある)' : x.n + ' 件');
       out.push('- ' + x.label + ': ' + mark + '  ' + x.selector);
@@ -85,9 +89,10 @@
   window.nhSiteCheck = () => {
     const p = plan(location.hostname, location.pathname, window.NH_SITES);
     if (!p) return null;
+    // セレクターの件数 (不正なセレクターは -1)
     const count = (sel) => { try { return document.querySelectorAll(sel).length; } catch (e) { return -1; } };
     const extra = [];
-    try { if (window.NH && NH.isChallenge && NH.isChallenge(document)) extra.push('注意: 確認画面 (Cloudflare など) が出ています。通過してからもう一度診断してください'); } catch (e) { /* 無視 */ }
+    try { if (window.NH && NH.isChallenge && NH.isChallenge(document)) extra.push('注意: 確認画面 (Cloudflare など) が表示されています。通過してからもう一度診断してください'); } catch (e) { /* 無視 */ }
     return text(location.hostname, location.pathname, p, run(p, count), extra);
   };
 })();

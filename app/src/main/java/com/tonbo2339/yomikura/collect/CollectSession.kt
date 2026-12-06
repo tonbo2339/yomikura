@@ -33,6 +33,7 @@ class CollectSession(
 
     init { start(startUrl) }
 
+    /** url から、巡回用の Collector を 1 つ作って動かす (確認画面で止まったら challenged へ) */
     private fun start(url: String) {
         var col: Collector? = null
         col = Collector(
@@ -43,6 +44,7 @@ class CollectSession(
         parts += col
     }
 
+    /** 確認画面で止まった Collector を待たせ、次のサイトは新しい Collector で続ける */
     private fun challenged(col: Collector, site: String, nextUrl: String) {
         if (col !in parts) return
         held[col] = site
@@ -56,6 +58,7 @@ class CollectSession(
     /** 保存データにある、今回の確認の結果 (ui.js が collectLog に書いている) */
     private fun savedLog(): String = NHData.obj(ctx).optJSONObject("collectLog")?.toString() ?: "{}"
 
+    /** 終わった Collector を外す。待っていたサイトなら結果を知らせ、動いているものが無くなったら onDone を呼ぶ */
     private fun ended(col: Collector, log: String?) {
         parts.remove(col)
         val site = held.remove(col)

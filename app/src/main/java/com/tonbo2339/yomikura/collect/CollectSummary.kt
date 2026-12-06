@@ -7,11 +7,15 @@ package com.tonbo2339.yomikura
 object CollectSummary {
     /** お知らせのボタン: 確認画面で止まったサイトを開く / ログインしていないサイトのログイン画面 / リスト */
     sealed class Action {
+        /** 確認画面で止まったサイトを開く */
         data class OpenSite(val site: String) : Action()
+        /** そのサイトのログイン画面を開く */
         data class Login(val site: String) : Action()
+        /** リスト (作品の一覧) を開く */
         data object List : Action()
     }
 
+    /** お知らせの文 (text) と、付けるボタン (action。無ければ null) */
     data class Summary(val text: String, val action: Action?)
 
     /**
@@ -27,7 +31,7 @@ object CollectSummary {
         }
         val stuck = r.challenge.firstOrNull()
         val tail = when {
-            stuck != null -> "\n" + r.challenge.joinToString("・", transform = BgCheck::siteName) + " は確認画面で止まりました。「開く」で通してください"
+            stuck != null -> "\n" + r.challenge.joinToString("・", transform = BgCheck::siteName) + "は確認画面で止まりました。「開く」から確認を済ませてください"
             r.errors.isNotEmpty() -> "\n確認できなかった: " + r.errors.joinToString("、")
             else -> ""
         }

@@ -41,13 +41,15 @@ window.NH_UI_STYLE = function () {
       background:#fff;color:#23744a;font:700 13px/1 "Noto Sans JP",sans-serif;letter-spacing:.02em;cursor:pointer;
       box-shadow:0 1px 2px rgba(0,0,0,.06);transition:transform .12s,background .15s,color .15s}
     .nh-chip:active{transform:scale(.95)}
-    .nh-chip.nh-pop{animation:nhpop .38s cubic-bezier(.3,1.6,.5,1)}
-    @keyframes nhpop{0%{transform:scale(.88)}100%{transform:none}}
-    @media (prefers-reduced-motion:reduce){.nh-chip.nh-pop{animation:none}}
-    .nh-chip.on{background:#2f8f5b;color:#fff;border-color:#2f8f5b}
+    .nh-sym{position:relative;display:inline-block;will-change:transform}
+    .nh-burst{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}
+    .nh-burst i{position:absolute;left:-3px;top:-3px;width:6px;height:6px;border-radius:50%;will-change:transform,opacity}
+    .nh-chip.on{background:#2a7a4d;color:#fff;border-color:#2a7a4d} /* 白い字で 5.3:1 (元の #2f8f5b は 4.0:1) */
     .nh-fold{display:block;box-sizing:border-box;width:calc(100% - 24px);margin:10px 12px;height:42px;border:1.5px solid rgba(128,128,134,.3);border-radius:12px;
-      background:transparent;color:#85858b;font:600 14px "Noto Sans JP",sans-serif;cursor:pointer}
+      background:transparent;color:#6c6c72;font:600 14px "Noto Sans JP",sans-serif;cursor:pointer} /* 白い地で 5.2:1 (元の #85858b は 3.7:1) */
+    @media (prefers-color-scheme:dark){.nh-fold{color:#a4a4aa}} /* 暗い地 (#222) で 6.4:1 (元は 4.1:1)。明るい灰色は自動ダークが変えない */
     .nh-fold:active{opacity:.6}
+    html:not([data-nh-reading]) .nh-fold{display:none!important} /* 畳むのは読書ページだけ (early.js の data-nh-reading)。カクヨムで話から目次へ移ったときも隠す */
     /* カクヨムの縦組み (body の class writingDirection-vertical): 幅いっぱい・高さ 42px だと、縦組みの流れの中で潰れて文字があふれるので、縦長のボタンにする */
     body.writingDirection-vertical .nh-fold{writing-mode:vertical-rl;width:42px;height:fit-content;max-height:calc(100vh - 32px);margin:12px 10px;padding:14px 0;white-space:nowrap;overflow:hidden}
     .nh-toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2147483647;max-width:88vw;
@@ -67,7 +69,7 @@ window.NH_UI_STYLE = function () {
     .nh-next-v .nh-next-btn .t1{font-size:12px}
     .nh-next-v .nh-next-btn .t2{font-size:17px;font-weight:800;line-height:1.5;word-break:break-all;text-orientation:upright} /* 題名の英字も、横に倒さず、縦に起こす */
     .nh-next-v .nh-next-btn .t3{font-size:12px;margin-left:0;text-orientation:upright} /* 「残り 48 作品」の数字を、横に倒さず、縦に起こす */
-    .nh-next-v .nh-next-leave,.nh-next-v .nh-next-sub,.nh-next-v .nh-next-fav{flex:0 0 auto;display:block;box-sizing:border-box;width:56px;height:auto;margin:0;padding:16px 0;writing-mode:vertical-rl;white-space:nowrap;border-radius:22px;line-height:1.5;text-align:center;font-size:14px} /* 2 つとも 1 列。同じ幅 */
+    .nh-next-v .nh-next-leave,.nh-next-v .nh-next-sub,.nh-next-v .nh-next-fav{flex:0 0 auto;display:block;box-sizing:border-box;width:56px;min-width:0;max-width:none;height:auto;margin:0;padding:16px 0;writing-mode:vertical-rl;white-space:nowrap;border-radius:22px;line-height:1.5;text-align:center;font-size:14px} /* 2 つとも 1 列。同じ幅 */
     .nh-next-v .nh-next-leave br{display:none}
     .nh-next-v .nh-next-fav{order:1}
     .nh-next-v .nh-next-leave{order:2}
@@ -92,7 +94,7 @@ window.NH_UI_STYLE = function () {
     .nh-next-sub{display:block;width:100%;margin-top:10px;min-height:48px;border:0;border-radius:14px;background:#efeae3;color:#1f1a16;font:700 14px "Noto Sans JP",sans-serif;cursor:pointer}
     .nh-next-row{display:flex;gap:10px;align-items:stretch}
     .nh-next-row .nh-next-btn{flex:1;min-width:0}
-    .nh-next-leave{flex:0 0 auto;width:92px;white-space:pre-line;border:0;border-radius:18px;background:#efeae3;color:#1f1a16;font:700 13px/1.4 "Noto Sans JP",sans-serif;cursor:pointer;padding:0 8px}
+    .nh-next-leave{flex:0 0 auto;min-width:92px;max-width:40%;white-space:pre-line;word-break:keep-all;border:0;border-radius:18px;background:#efeae3;color:#1f1a16;font:700 13px/1.4 "Noto Sans JP",sans-serif;cursor:pointer;padding:0 8px} /* 幅は min-width + keep-all: 文字を大きくしても「読み終え / て」と単語の途中で割れず、ボタンの方が広がる */
     .nh-next-leave:active{opacity:.7}
     .nh-next-leave.done{opacity:.6;cursor:default}
     .nh-next-fav{display:block;width:100%;margin:0 0 10px;min-height:52px;border:0;border-radius:14px;background:#fff1c2;color:#5a4100;font:800 15px "Noto Sans JP",sans-serif;cursor:pointer}
@@ -130,9 +132,9 @@ window.NH_UI_STYLE = function () {
     .nh-chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 6px}
     .nh-chips .nh-chip{margin:0}
     .nh-chip-fav{border-color:#c98a00;color:#8a5d00}
-    .nh-chip-fav.on{background:#c98a00;color:#fff;border-color:#c98a00}
+    .nh-chip-fav.on{background:#8f5f00;color:#fff;border-color:#8f5f00} /* 白い字で 5.5:1 (元の #c98a00 は 2.9:1。ランキングの「お気に入り」で実機で測った) */
     .nh-chip-mute{border-color:rgba(120,120,128,.45);color:#6e6e73}
-    .nh-read{opacity:.5}
+    .nh-read{opacity:.75}
     .nh-read-tag{display:inline-flex;align-items:center;height:28px;padding:0 10px;border-radius:999px;background:rgba(120,120,128,.16);color:#6e6e73;font:700 12px "Noto Sans JP",sans-serif}
     .nh-muted{display:none!important}
     .nh-blocked,.nh-blocked-link{display:none!important}
@@ -159,7 +161,7 @@ window.NH_UI_STYLE = function () {
     .nh-filter button{flex:1;border:0;background:none;color:#000;padding:9px 2px;border-radius:9px;font:inherit;cursor:pointer;white-space:nowrap}
     .nh-filter button.on{background:#fff;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,.12)}
     .nh-has-filter body{padding-bottom:72px}
-    .nh-scrim{position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.35)}
+    .nh-scrim{position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.35)} /* 保存の画面 (.nh-ov) と同じ高さ。シート・ダイアログの直前に足すので、それらよりは下・先にある .nh-ov よりは上になる */
     .nh-sheet,.nh-dialog{writing-mode:horizontal-tb!important;direction:ltr!important} /* 縦書きの話ページ (body が縦組み) でも、シート・ダイアログは横組みのまま */
     .nh-sheet{position:fixed;left:0;right:0;bottom:0;max-width:720px;margin:0 auto;z-index:2147483647;max-height:85vh;overflow-y:auto;background:#f2f2f7;color:#000;
       border-radius:14px 14px 0 0;padding:16px 16px max(20px,env(safe-area-inset-bottom));font:15px/1.45 "Noto Sans JP",sans-serif;
@@ -200,7 +202,7 @@ window.NH_UI_STYLE = function () {
     .nh-sheet-tag{border:0;border-radius:999px;padding:7px 12px;background:#fff;color:#000;font:500 14px "Noto Sans JP",sans-serif;cursor:pointer}
     .nh-sheet-form{display:flex;gap:8px}
     .nh-sheet-form input{flex:1;min-width:0;height:44px;border:0;border-radius:10px;padding:0 12px;background:#fff;color:#000;font:16px "Noto Sans JP",sans-serif}
-    .nh-sheet-add{border:0;border-radius:10px;padding:0 18px;background:#1e9a55;color:#fff;font:700 15px "Noto Sans JP",sans-serif;cursor:pointer}
+    .nh-sheet-add{border:0;border-radius:10px;padding:0 18px;background:#1b7f46;color:#fff;font:700 15px "Noto Sans JP",sans-serif;cursor:pointer} /* 白い字で 5.0:1 (元の #1e9a55 は 3.6:1) */
   `;
   (document.head || document.documentElement).appendChild(style);
 };

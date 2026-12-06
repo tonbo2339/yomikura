@@ -13,6 +13,7 @@ import androidx.core.graphics.drawable.IconCompat
 object Shortcuts {
     const val ACTION_RESUME = "com.tonbo2339.yomikura.RESUME"
 
+    /** ショートカットを出し直す (ショートカットに対応しない端末では何もしない) */
     fun publish(ctx: Context) {
         val app = ctx.applicationContext
         fun shortcut(id: String, label: String, icon: Int, action: String, rank: Int) = ShortcutInfoCompat.Builder(app, id)

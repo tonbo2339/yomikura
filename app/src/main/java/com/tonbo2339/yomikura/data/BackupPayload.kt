@@ -33,6 +33,7 @@ object BackupPayload {
             .toString()
     }
 
+    /** 閲覧履歴のうち、since (ミリ秒) より後にアプリで読んだ作品を、古い順の配列にする */
     fun history(d: JSONObject, since: Long): JSONArray {
         val h = d.optJSONArray("history") ?: return JSONArray()
         val picked = (0 until h.length()).mapNotNull { h.optJSONObject(it) }

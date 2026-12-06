@@ -43,6 +43,7 @@ object R18Subs {
             ids.filter { NCODE.matches(it) && tried.add(it) }.also { if (it.isNotEmpty()) running = true }
         }
         if (todo.isEmpty()) return
+        // 1 件ずつ開いて判別する (結果の扱いは HamelnRating と同じ形。やめたら残りは試したことにしない)
         ProbeRun.run(ctx, todo, { "https://novel18.syosetu.com/$it/" }, emptySet(), stop = stop, onResult = { id, r ->
             if (r.status == 0) {
                 // 開けなかった・時間切れ (オフラインなど)。試したことにせず、ここでやめる (あとで、もう一度判別できるように)

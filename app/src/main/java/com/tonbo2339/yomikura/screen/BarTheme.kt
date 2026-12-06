@@ -49,6 +49,28 @@ class BarTheme(private val ctx: Context) {
     fun ripple(mask: GradientDrawable, content: GradientDrawable? = null) =
         RippleDrawable(ColorStateList.valueOf(pal.ripple), content, mask)
 
+    /** 端末の「アニメーションの倍率」が 0 でないか (0 のときは、バネの動きを出さない・跳ねさせない) */
+    val animationsOn: Boolean
+        get() = android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+
+    /**
+     * 押したとき縮み、離すとバネで戻る動きを v に付ける (DesignBookmark の Rubber dock を参考)。タップは邪魔しない (touch は消費しない)。
+     * 端末の「アニメーションの倍率」が 0 のときは付けない。
+     */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    fun springPress(v: android.view.View, pressed: Float = 0.92f) {
+        if (!animationsOn) return
+        val spring = android.view.animation.OvershootInterpolator(3f)
+        v.setOnTouchListener { view, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(pressed).scaleY(pressed).setDuration(80).setInterpolator(null).start()
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(380).setInterpolator(spring).start()
+            }
+            false
+        }
+    }
+
     /** 角を丸めた一色の形 (丸いボタン・色の点・バッジ)。 */
     fun pill(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = 999 * dp }
 

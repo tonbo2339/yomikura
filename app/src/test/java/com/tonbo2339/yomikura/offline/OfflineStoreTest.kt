@@ -12,15 +12,18 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.util.Base64
 
+// OfflineStore: オフライン保存の本文・作品情報・挿絵の書き込みと読み出し、不正な名前の拒否を検査する
 class OfflineStoreTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
+    // テスト用: 一時フォルダの中に、オフライン保存の保存先を作る
     private fun store() = OfflineStore(File(tmp.root, "offline"))
 
     // 先頭だけ本物の JPEG の並びにした小さな中身
     private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 1, 2, 3)
     private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+    // テスト用: バイト列を base64 の文字列にする
     private fun b64(b: ByteArray) = Base64.getEncoder().encodeToString(b)
 
     // 本文は gzip で保存し、読むと元の文字列に戻る (日本語の長い本文は小さくなる)
@@ -86,6 +89,38 @@ class OfflineStoreTest {
         val f = s.imageFile("narou", "n1", "i0a1b2c3d.jpg")
         assertNotNull(f)
         assertEquals(jpeg.toList(), f!!.readBytes().toList())
+    }
+
+    @Test
+    // 中身そのまま (putImageBytes) でも、名前・種類・大きさの確かめ方は base64 と同じ。一時ファイルは残らない
+    fun savesImageBytesWithSameChecks() {
+        val s = store()
+        assertTrue(s.putImageBytes("narou", "n1", "i0a1b2c3d.jpg", jpeg))
+        assertEquals(jpeg.toList(), s.imageFile("narou", "n1", "i0a1b2c3d.jpg")!!.readBytes().toList())
+        assertFalse(File(File(tmp.root, "offline"), "narou/n1/img/i0a1b2c3d.jpg.tmp").exists())
+        assertFalse(s.putImageBytes("narou", "n1", "i0a1b2c3d.png", jpeg))
+        assertFalse(s.putImageBytes("narou", "n1", "../i0a1b2c3d.jpg", jpeg))
+        assertFalse(s.putImageBytes("narou", "n1", "i0a1b2c3d.jpg", jpeg + ByteArray(OfflineStore.MAX_IMAGE_BYTES)))
+    }
+
+    @Test
+    // 目録があるかは、中身を読まずに分かる (壊れた名前は false)
+    fun hasMetaChecksOnlyTheFile() {
+        val s = store()
+        assertFalse(s.hasMeta("narou", "n1"))
+        assertTrue(s.putMeta("narou", "n1", """{"title":"作品"}"""))
+        assertTrue(s.hasMeta("narou", "n1"))
+        assertFalse(s.hasMeta("../x", "n1"))
+    }
+
+    @Test
+    // 種類の表は 1 つ (ImageSaver.kindOf と looksLike が同じ答えになる)
+    fun imageKindTableIsShared() {
+        assertEquals("jpg", OfflineStore.imageKind(jpeg))
+        assertEquals("png", ImageSaver.kindOf(png))
+        assertTrue(OfflineStore.looksLike(jpeg, "i0a1b2c3d.jpg"))
+        assertFalse(OfflineStore.looksLike(jpeg, "i0a1b2c3d"))
+        assertNull(OfflineStore.imageKind("<svg>".toByteArray()))
     }
 
     @Test

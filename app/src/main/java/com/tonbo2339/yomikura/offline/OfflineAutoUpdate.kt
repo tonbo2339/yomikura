@@ -32,7 +32,7 @@ object OfflineAutoUpdate {
         return out.toList()
     }
 
-    /** 更新の確認が終わったとき (Collector から) */
+    /** 更新の確認が終わったとき (Collector から)。ファイルを読み書きするので、裏のスレッドで呼ぶ */
     fun onCollected(ctx: Context, logJson: String) {
         try {
             if (!NHData.settings(ctx).optBoolean("offlineAutoUpdate", false)) return
@@ -42,10 +42,12 @@ object OfflineAutoUpdate {
                 DevLog.eventOf(DevLog.Category.OFFLINE, "auto update skipped", "reason" to "low space", "freeMB" to free / 1_000_000)
                 return
             }
+            // 保存先の置き場と、保存キュー (サービスと同じファイル) を開く
             val store = OfflineStore(File(ctx.filesDir, "offline"))
             val queue = SaveQueue(File(ctx.filesDir, SaveQueue.FILE_NAME))
-            val list = candidates(logJson, { s, id -> store.meta(s, id).isNotEmpty() }, NHData.nsfwOn(NHData.settings(ctx)))
+            val list = candidates(logJson, store::hasMeta, NHData.nsfwOn(NHData.settings(ctx))) // ここではあるかだけ見る (目録は下で 1 回だけ読む)
             var added = 0
+            // 保存済みの作品だけを、自動更新の作業としてキューに入れる (目次は保存を始めるときに読む)
             for ((site, id) in list) {
                 val meta = store.meta(site, id).toJsonOrNull() ?: continue
                 val url = meta.optString("url")

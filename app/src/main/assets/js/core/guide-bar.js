@@ -32,6 +32,7 @@ window.NH.define('guide-bar', function (NH) {
     return c.contains('nh-v') || c.contains('nh-vbars') || (onApp() && /\/offline\.html$/.test(location.pathname) && /[?&]ep=/.test(location.search));
   };
 
+  // 案内バーの DOM を 1 枚だけ作る (文字・ボタンは後で書き換える)
   function make() {
     bar = document.createElement('div');
     bar.setAttribute('role', 'status');
@@ -52,7 +53,9 @@ window.NH.define('guide-bar', function (NH) {
     bar.append(badge, text, stopBtn);
     document.documentElement.appendChild(bar);
   }
+  // 案内バーを画面から外す
   function remove() { if (bar) { bar.remove(); bar = null; } }
+  // 案内バーに手順の番号 (label) と文 (message) を出す。label が空なら、終えたときの一言
   function show(label, message) {
     if (!bar) make();
     // サイトの一覧の下に絞り込みバー (ui-style.js の .nh-filter) が出ているときは、その上に避ける
@@ -62,8 +65,10 @@ window.NH.define('guide-bar', function (NH) {
     stopBtn.style.display = label ? '' : 'none'; // 終えたときの一言には、やめるボタンは要らない
     if (text.textContent !== message) text.textContent = message;
   }
+  // 1 秒おきの見張りを止める
   const stopTimer = () => { if (timer) { clearInterval(timer); timer = 0; } };
 
+  // 1 秒ごとの確認: 手順を進め、案内バーの表示を決める (見えていないときは何もしない)
   function tick() {
     if (!visible()) return;
     const d = NH.load();
@@ -74,6 +79,7 @@ window.NH.define('guide-bar', function (NH) {
     if (!NH.guideActive(d)) { remove(); stopTimer(); return; }
     const next = NH.guideNext(d, observe());
     if (next !== NH.guideStep(d)) NH.update((x) => NH.guideSet(x, next)); // 進んだときだけ書く (毎秒書くと、アプリが毎秒保存の変化を受ける)
+    // 全部終えたら、一言を出してから消す (設定などの画面では出さず、見張りだけ止める)
     if (next >= NH.GUIDE_STEPS.length) {
       if (!QUIET_PAGES.test(location.pathname) || !onApp()) { doneUntil = Date.now() + DONE_SHOW_MS; show('', NH.GUIDE_DONE_TEXT); }
       else stopTimer();
@@ -84,6 +90,7 @@ window.NH.define('guide-bar', function (NH) {
     show((NH.guideStep(now) + 1) + ' / ' + NH.GUIDE_STEPS.length, NH.guideText(now));
   }
 
+  // 見張りを始める (ガイドが進行中のときだけ)
   function start() {
     if (timer || !NH.guideActive(NH.load())) return;
     tick();

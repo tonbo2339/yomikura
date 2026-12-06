@@ -9,6 +9,7 @@ window.NH_UI_LIST_BLOCK = function (ctx) {
   const curKey = curWork ? NH.workKey(curWork) : '';
   // 1 つの作品 (key) へのリンクだけを含む、いちばん外側の囲み
   const linkBox = (anchor, key) => climbBox(anchor, (p) => [...p.querySelectorAll('a[data-nh-wk]')].some((x) => x.dataset.nhWk !== key));
+  // ブロックに一致する作品へのリンクの囲みを隠す / 戻す (ブロックが変わったときに呼ぶ)
   function sweepBlocked() {
     const d = NH.load();
     const on = NH.hasBlock(d);
@@ -27,7 +28,9 @@ window.NH_UI_LIST_BLOCK = function (ctx) {
         links.push({ a, key });
       });
     }
+    // ブロックに一致した作品の囲みを集める (同じ囲みは 1 つにまとめる)
     const boxes = new Set(links.filter(({ a, key }) => NH.blockReason(d, { key, title: a.textContent.trim() })).map(({ a, key }) => linkBox(a, key)));
+    // 前に隠した囲みのうち、今回の対象でないものは表示に戻す
     before.forEach((b) => { if (!boxes.has(b)) b.classList.remove('nh-blocked-link'); });
     boxes.forEach((b) => b.classList.add('nh-blocked-link'));
   }

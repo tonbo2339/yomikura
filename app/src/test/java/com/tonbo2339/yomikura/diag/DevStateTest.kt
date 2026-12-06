@@ -9,10 +9,12 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
+// DevState: 診断画面に出すサイトの休止の残り時間・キューの要約・経過時間の表示と、スクリーンショットの整理を検査する
 class DevStateTest {
     @get:Rule val tmp = TemporaryFolder()
     private val min = 60_000L
 
+    // 休止の記録があるサイトだけを、残りの長い順に並べる
     @Test
     fun restsListOnlyRecordedSitesLongestLeftFirst() {
         val now = 1_000 * min
@@ -26,18 +28,21 @@ class DevStateTest {
         assertEquals(0L, list[2].leftMin)
     }
 
+    // 記録の無い休止・0 の休止は、一覧に出さない
     @Test
     fun restsIgnoreMissingOrZeroRecords() {
         assertTrue(DevState.rests(null, 1L).isEmpty())
         assertTrue(DevState.rests(JSONObject().put("hameln", 0L), 1_000_000L).isEmpty())
     }
 
+    // 保存キューは、状態ごとの件数を数えて 1 行にする (空なら「なし」)
     @Test
     fun queueSummaryCountsByStatus() {
         assertEquals("なし", DevState.queueSummary(emptyList()))
         assertEquals("RUNNING=1 WAITING=2", DevState.queueSummary(listOf("RUNNING", "WAITING", "WAITING")))
     }
 
+    // 経過時間は、分・時間・日のうち一番大きい単位で出す
     @Test
     fun agoUsesTheLargestUnit() {
         assertEquals("5 分前", DevState.ago(5))
@@ -45,6 +50,7 @@ class DevStateTest {
         assertEquals("3 日前", DevState.ago(3 * 24 * 60 + 10))
     }
 
+    // スクリーンショットは新しいものから上限の数まで残し、画像以外のファイルは触らない
     @Test
     fun shotStoreKeepsOnlyTheNewestFiles() {
         val dir = tmp.newFolder("shots")
@@ -55,6 +61,7 @@ class DevStateTest {
         assertTrue(File(dir, "other.txt").isFile)
     }
 
+    // スクリーンショットのファイル名は、時刻の順に並ぶ形にする
     @Test
     fun shotNameSortsByTime() {
         assertTrue(ShotStore.nameOf(1_000_000_000_000L) < ShotStore.nameOf(1_000_000_000_001L))

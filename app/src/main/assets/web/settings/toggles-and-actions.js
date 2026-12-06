@@ -1,10 +1,11 @@
-
 // 設定のスイッチ (data-setting / data-default を持つ checkbox) は app.js の bindToggles / paintToggles でまとめて結ぶ
 bindToggles(() => S, commit);
-$('clearHistory').onclick = () => ask('閲覧履歴をすべて消去します。リストと読書位置は消えません。', '閲覧履歴を消去', () => {
-  NH.update((d) => { d.history = []; }); paint(); snack('閲覧履歴を消去しました');
+// 閲覧履歴を消す (確認してから)
+$('clearHistory').onclick = () => ask('閲覧履歴をすべて削除します。リストと読書位置は消えません。', '閲覧履歴を削除', () => {
+  NH.update((d) => { d.history = []; }); paint(); snack('閲覧履歴を削除しました');
 });
-$('reset').onclick = () => ask('設定を初期状態に戻します。リストと閲覧履歴は消えません。', '初期状態に戻す', () => {
+// 設定を初期状態に戻す (年齢・NSFW モード・初回の画面の印は残す)
+$('reset').onclick = () => ask('設定を初期状態に戻します (「18 歳以上」・「NSFW モード」はそのまま)。リスト・お気に入り・閲覧履歴・読書位置・ミュート・オフライン保存・統計・ログインは消えません。', '初期状態に戻す', () => {
   S = Object.assign({}, DEFAULTS, { sites: Object.assign({}, SITE_DEFAULT), adult: S.adult, nsfw: S.nsfw, welcomed: S.welcomed }); // 年齢の答え・NSFW モード・初回の画面を済ませた印は初期化しない (人前で急に R18 が出ないように。初回の画面も出し直さない)
   if (!adultOn()) NH.R18_SITES.forEach((k) => (S.sites[k] = false));
   NH.update((d) => { if (d.settings) LIVE_KEYS.forEach((k) => delete d.settings[k]); }); // 初期化ではランキングの行き先なども戻す
@@ -14,17 +15,21 @@ $('reset').onclick = () => ask('設定を初期状態に戻します。リスト
 const LH_STD = NH_TEXTLOOK.LH.std, LH_MAX = NH_TEXTLOOK.LH.max; // 範囲と変換は、話ページの TT と共通 (site/readbg.js の NH_TEXTLOOK)
 const lhPos = () => NH_TEXTLOOK.lhPos(S.lh);
 const lhFromPos = NH_TEXTLOOK.lhFromPos;
+// 文字の大きさのスライダー
 $('size').oninput = (e) => { S.size = Number(e.target.value); commitSoon(); };
+// 行間のスライダー
 $('lh').oninput = (e) => { S.lh = lhFromPos(Number(e.target.value)); commitSoon(); };
 $$('.step').forEach((b) => (b.onclick = () => {
   const d = Number(b.dataset.d);
-  if (b.dataset.t === "size") S.size = Math.min(NH_TEXTLOOK.SIZE.max, Math.max(NH_TEXTLOOK.SIZE.min, S.size + d));
+  if (b.dataset.t === 'size') S.size = Math.min(NH_TEXTLOOK.SIZE.max, Math.max(NH_TEXTLOOK.SIZE.min, S.size + d));
   else S.lh = lhFromPos(Math.max(LH_STD, Math.min(LH_MAX, lhPos() + d)));
   commitSoon();
 }));
 
 // ---- 色を自由に決める部品: 色の四角 (彩度 × 明るさ) と色合いの帯。色の計算は Kotlin の MainActivity.buttonColor と同じ (HSV) ----
+// HSV の色を #rrggbb の文字にする (h は 0〜360、s・v は 0〜1)
 const hsv2hex = (h, s, v) => { const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); }; return '#' + [f(5), f(3), f(1)].map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join(''); };
+// #rrggbb の文字を HSV の値に直す (hsv2hex の逆)
 const hex2hsv = (hex) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
   const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
@@ -68,7 +73,9 @@ function makeColorPicker(onPick) {
     sync(hex) { if (hex && hex.toLowerCase() !== hsv2hex(c.h, c.s, c.v)) { c = hex2hsv(hex); paint(); } },
   };
 }
+// #rrggbb の形の色か調べる
 const isHexColor = (c) => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
+// 大文字・小文字を区別せず、同じ色か比べる
 const sameColor = (a, b) => !!a && !!b && a.toUpperCase() === b.toUpperCase();
 // 「自由」の丸 (虹色)。色の見本の並びの最後に置く
 function customSwatch(label, ring) {
@@ -104,6 +111,7 @@ $('barBgCustom').appendChild(barBgPicker.el);
 const barBgCustomBtn = customSwatch('タブバーの背景色: 自由', true);
 barBgCustomBtn.onclick = () => { if (!isBarBgCustom()) { S.barBg = barBgPicker.current(); commit(); } };
 $('barBgSwatches').appendChild(barBgCustomBtn);
+// バーの背景色が「自由」の色か (既定の色や選択肢のどれでもないとき)
 const isBarBgCustom = () => isHexColor(S.barBg) && !BAR_BGS.some(([c]) => sameColor(c, S.barBg));
 const swatches = {}; // サイト → [{color, button}] (最後の color: 'custom' は「自由」の丸)
 const sitePickers = {}; // サイト → {picker, box} (「自由」の色の四角と帯)
@@ -115,6 +123,7 @@ const isSiteColorCustom = (k) => {
 const tabMoves = {}; // サイト → [上へ, 下へ]
 // タブの並び (settings.tabOrder。TopBar.tabSpecs と同じ: 書いていないサイトは既定の順で後ろに)
 const TAB_KEYS = SITES.map(([k]) => k);
+// タブの並び (保存の順。書いていないサイトは既定の順で後ろへ)
 const tabOrder = () => {
   const o = (Array.isArray(S.tabOrder) ? S.tabOrder : []).filter((k, i, a) => TAB_KEYS.includes(k) && a.indexOf(k) === i);
   return [...o, ...TAB_KEYS.filter((k) => !o.includes(k))];
@@ -130,6 +139,7 @@ function moveTab(k, dir) {
   S.tabOrder = full;
   commit();
 }
+// サイトごとの行: タブの名前の入力欄・並べ替え・色の見本を作る
 SITES.forEach(([k, label]) => {
   const row = el('div', 'cell name-cell');
   const top = el('label', 'name-top');
@@ -180,7 +190,7 @@ SITES.forEach(([k, label]) => {
   $('nameList').appendChild(row);
 });
 
-// 表示するサイトのスイッチ (一度だけ作る)
+// 表示するサイトのスイッチを作る (一度だけ。R18 のサイトの行には data-r18 を付ける)
 SITES.forEach(([k, label, r18]) => {
   const row = el('label', 'cell');
   const name = el('span', 'text');
@@ -194,6 +204,7 @@ SITES.forEach(([k, label, r18]) => {
 const adultOn = () => NH.flagOf(S, 'adult');
 // R18 のサイトを使えるか。18 歳以上で、さらに R18 のサイトを「使う」版 (NH.R18_OPT_IN) なら、使うと決めている (NSFW モードがオフ) とき
 const r18Usable = () => adultOn() && !NH.nsfwOn({ settings: S }); // NSFW モードがオンの間は、どの版でも一切アクセスしない (Kotlin の nsfwOn と同じ)
+// 18 歳以上のスイッチ: オフにしたら、R18 のサイトもオフにする
 $('adult').onchange = (e) => {
   S.adult = e.target.checked;
   NH.R18_SITES.forEach((k) => (S.sites[k] = S.adult && SITE_DEFAULT[k]));
@@ -222,6 +233,7 @@ $('nsfw').onchange = (e) => {
 // アイコンの選択 (切り替えは Kotlin 側: ランチャーの別名を有効にする)
 let currentIcon = (window.NHStore && NHStore.launcherIcon) ? NHStore.launcherIcon() : 'paper';
 const ICON_LABEL = { paper: '紙', green: '緑', ocean: '海', purple: '紫', sakura: '桜', aigold: '藍と金', yuyake: '夕焼け', matcha: '抹茶', night: '夜', dusk: '夕暮れ', wood: '木', sea: '海辺' };
+// アイコンの一覧を描く (今のアイコン・「後で」で予約したアイコン)
 function paintIcons() {
   const g = $('iconGrid'); g.innerHTML = '';
   // 「後で」で予約したアイコン (次に開いたとき変わる)。点線の枠で示し、今のアイコンを押すと予約を取り消せる
@@ -259,23 +271,28 @@ function barPosNow() {
   const raw = (load().settings || {}).barButtonPos;
   return Math.round(Math.min(1, Math.max(0, typeof raw === 'number' ? raw : 0.5)) * 100);
 }
+// 小さなボタンの縦の位置を保存する (pct は 0〜100 の %)
 function setBarPos(pct) {
   NH.update((d) => { d.settings = d.settings || {}; d.settings.barButtonPos = Math.min(100, Math.max(0, pct)) / 100; });
   paint();
 }
+// 位置のスライダーを動かしたとき
 $('barPosRange').oninput = (e) => setBarPos(Number(e.target.value));
 $$('.stepper[data-pos]').forEach((b) => (b.onclick = () => setBarPos(barPosNow() + Number(b.dataset.pos))));
 
 // 使い方: チュートリアルをもう一度見る・ヒントをもう一度出す (ヒントの出し方は app.js の showHint)
+// 「チュートリアルを見る」: チュートリアルを設定から開いた印を付けて開く
 $('tutorialBtn').onclick = () => openUrl('tutorial.html?from=settings');
 $('guideBtn').onclick = () => { NH.update((d) => NH.guideStart(d)); openUrl(NH.LIST_URL); }; // 体験型のガイド (core/guide.js)。リストから始める
+// 「ヒントをもう一度出す」: 見たヒントの印を消す
 $('hintsReset').onclick = () => {
   NH.update((d) => { if (d.settings) delete d.settings.hintsSeen; });
   snack('ヒントをもう一度出します');
 };
 
 // 小さなボタンの色を自由に決める (部品は上の makeColorPicker と同じ作り。こちらは HTML に置いた四角と帯を使い、色は 3 つの値 (barButtonHue / Sat / Val) で持つ)
-const cpick =() => ({ h: S.barButtonHue != null ? S.barButtonHue : 150, s: (S.barButtonSat != null ? S.barButtonSat : 80) / 100, v: (S.barButtonVal != null ? S.barButtonVal : 70) / 100 });
+const cpick = () => ({ h: S.barButtonHue != null ? S.barButtonHue : 150, s: (S.barButtonSat != null ? S.barButtonSat : 80) / 100, v: (S.barButtonVal != null ? S.barButtonVal : 70) / 100 });
+// 小さなボタンの色の四角と帯を、今の色に合わせて描く
 function paintBarPicker() {
   const { h, s, v } = cpick();
   $('cpickSv').style.background = 'linear-gradient(to top, #000, rgba(0,0,0,0)), linear-gradient(to right, #fff, ' + hsv2hex(h, 1, 1) + ')';
@@ -289,6 +306,7 @@ function dragIn(el, onMove) {
   el.addEventListener('pointermove', (e) => { if (el.hasPointerCapture(e.pointerId)) onMove(...at(e)); });
   el.addEventListener('pointerup', () => commit());
 }
+// 小さなボタンの色を自由に変えたとき: 色の種類を「自由」にし、見本と保存を直す
 const barColorChanged = () => { S.barButtonColor = 'custom'; paintBarPicker(); commitSoon(); };
 dragIn($('cpickSv'), (x, y) => { S.barButtonSat = Math.round(x * 100); S.barButtonVal = Math.round(Math.max(0.2, 1 - y) * 100); barColorChanged(); });
 dragIn($('cpickHue'), (x, y) => { S.barButtonHue = Math.min(359, Math.round(y * 360)); barColorChanged(); });

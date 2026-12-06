@@ -9,6 +9,7 @@
 
 const RICH = (() => {
   // ---- 色 (ハーメルンの夜間モード: novel_sp_main.js の getInvertedAndHueRotatedColor と同じ式) ----
+  // RGB (0〜255) を HSL に変える (色相は 0〜360、彩度と明るさは 0〜1)
   const rgbToHsl = (r, g, b) => {
     r /= 255; g /= 255; b /= 255;
     const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, add = max + min;
@@ -21,6 +22,7 @@ const RICH = (() => {
     else h = (60 * (r - g)) / d + 240;
     return [Math.round(h) % 360, s, l]; // 色相は整数に丸める (サイトが使う jQuery Color と同じ)
   };
+  // HSL を RGB (0〜255) に戻す (rgbToHsl の逆)
   const hslToRgb = (h, s, l) => {
     const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
     const ch = (t) => {
@@ -95,7 +97,9 @@ const RICH = (() => {
   // 印を押している間だけ、吹き出しを出す (サイトと同じ: 離すと消える)。吹き出しは画面に固定し、押した所の上 (入らなければ下) に出す
   const bindPopups = (root, html) => {
     let tip = null;
+    // 吹き出しを消す
     const hide = () => { if (tip) { tip.remove(); tip = null; } };
+    // 印 a の中身を吹き出しにして、押した位置 (x, y) の近くに置く。中身が無ければ何もしない
     const show = (a, x, y) => {
       hide();
       const body = a.classList.contains('footnote_number') ? footnoteHtml(root, a) : refHtml(html, a.dataset.resNum);
@@ -111,6 +115,7 @@ const RICH = (() => {
       tip.style.left = left + 'px';
       tip.style.top = Math.max(4, Math.min(top, window.innerHeight - h - 4)) + 'px';
     };
+    // 触れた・動いた要素が吹き出しの印 (POPUP) なら、その要素を返す (違えば null)
     const popupOf = (e) => (e.target.closest ? e.target.closest(POPUP) : null);
     root.addEventListener('touchstart', (e) => {
       const a = popupOf(e);
@@ -150,6 +155,7 @@ const RICH = (() => {
   };
 
   // ---- 本文に適用する ----
+  // 本文の背景色の明るさから、暗いテーマかを判定する
   const isDark = () => {
     const m = getComputedStyle(document.body).backgroundColor.match(/\d+(\.\d+)?/g);
     return !!m && (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) < 128;
@@ -157,25 +163,28 @@ const RICH = (() => {
   // サイトは、背景色つきの枠 (.bgcolor) を作者の明るい背景のままにして、中の色を反転しない。アプリのリーダーは暗い画面なので、
   // (アプリのサイト表示でも、WebView の自動ダークテーマが同じ枠を暗くしている) 枠の背景も中の色も反転して、暗い画面に合わせる。枠の文字の色は CSS (#text.night .bgcolor)
   const nightColors = (root) => {
+    // CSS の色の文字 (rgb(...) など) を数値の配列にする
     const toRgb = (css) => (css.match(/\d+(\.\d+)?/g) || []).slice(0, 4).map(Number); // [r, g, b] か、透明度つきの [r, g, b, a]
+    // 要素 1 つの色 (prop) を反転する。書かれていない色と、透明な色は触らない
     const flip = (el, prop) => {
       if (!el.style[prop]) return; // 色が書かれている (style にある) 要素だけ。書かれていない要素は、色を引き継ぐので反転しない
       const c = toRgb(getComputedStyle(el)[prop]);
       if (c.length === 4 && c[3] === 0) return; // 透明 (transparent。見えない余白に使われる) は、反転すると見えてしまうので、そのまま
       if (c.length >= 3) el.style[prop] = 'rgb(' + nightRgb(c.slice(0, 3)).join(', ') + ')';
     };
-    root.querySelectorAll('.color').forEach((el) => flip(el, 'color'));
-    root.querySelectorAll('.bordercolor').forEach((el) => flip(el, 'borderColor'));
-    root.querySelectorAll('.bgcolor').forEach((el) => flip(el, 'backgroundColor'));
+    // 色は、サイトの書式のクラス (.color など) が無い要素にも style で書かれていることがある (保存のときの clean.js は、どの要素の色も残す)。
+    // クラスで選ばず、style を持つ要素の 3 つの色をどれも見る (書かれていない色は flip が触らない)
+    root.querySelectorAll('[style]').forEach((el) => { flip(el, 'color'); flip(el, 'borderColor'); flip(el, 'backgroundColor'); });
     root.classList.add('night');
   };
+  // 本文に書式ごとの動きを付ける。その書式がある本文だけ、必要な処理を行う
   const apply = (root) => {
     const html = root.innerHTML; // 目印の間の中身を取るのに使う (リンク化や色の変更より前の形)
     if (root.querySelector('span[id^="jump.r"]')) linkifyRefs(root);
     if (root.querySelector('span[id^="jump.r"], a.footnote_number')) bindPopups(root, html);
     if (root.querySelector('a.footnote_link, a.jump_link')) bindJumps(root);
     if (root.querySelector('.tag_inview')) bindInview(root);
-    if (root.querySelector('.color, .bordercolor, .bgcolor') && isDark()) nightColors(root);
+    if (root.querySelector('.color, .bordercolor, .bgcolor, [style]') && isDark()) nightColors(root);
   };
 
   return { nightRgb, refHtml, apply };

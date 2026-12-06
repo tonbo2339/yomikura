@@ -4,6 +4,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+// CollectCooldown: 手動の「もう一度」の待ち時間と、自動の確認の時期の判定を検査する
 class CollectCooldownTest {
     private val min = 60_000L
 
@@ -53,5 +54,15 @@ class CollectCooldownTest {
         assertEquals(false, CollectCooldown.autoDue(CollectCooldown.lastOf(data), 1, now))
         assertEquals(true, CollectCooldown.autoDue(0L, 3, now)) // 一度も確認していない
         assertEquals(false, CollectCooldown.autoDue(now - hour, 1, now)) // ちょうど 1 時間: まだ
+    }
+
+    @Test
+    fun clockMovedBackDoesNotBlockChecks() {
+        val hour = 3_600_000L
+        val now = 100 * hour
+        // 端末の時計が戻り、前回の確認が未来の時刻になった: ずっと前に確認したものとして扱い、確認を止めない
+        assertEquals(true, CollectCooldown.autoDue(now + 5 * hour, 1, now))
+        assertEquals(Long.MAX_VALUE, CollectCooldown.elapsedMs(now + 1, now))
+        assertEquals(60_000L, CollectCooldown.elapsedMs(now - 60_000L, now))
     }
 }

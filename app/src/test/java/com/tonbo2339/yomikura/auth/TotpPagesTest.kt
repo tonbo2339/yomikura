@@ -4,6 +4,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// TotpPages: なろうの 2 段階認証の画面の URL 判定と、鍵を登録してよい画面の判定を検査する
 class TotpPagesTest {
     private val input = "https://syosetu.com/user2stepauth/totpinput/authtoken/AbCdEf/"
     // 認証アプリの設定のページ (パスは「…totpedit/」)。公開版の検査に引っかからないよう、前半を分けて書く

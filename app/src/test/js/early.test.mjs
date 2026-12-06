@@ -5,18 +5,23 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
+// app/src/main/assets/js/ の中の JS のパスを返す。
 const JS = (name) => fileURLToPath(new URL('../../main/assets/js/' + name, import.meta.url));
+// JS のファイルを文字列で読む。
 const read = (name) => fs.readFileSync(JS(name), 'utf8');
 
 // host / path のページで early.js を動かす。戻り値: {styles: 付いた <style>, nav(path): history.pushState で移る, back(path): 戻る操作}
 function open(host, path, { settings, ratio, mode, dom } = {}) {
+  // 付いた <style> の一覧と、localStorage の仮の値 (文字サイズの控えなど) を入れる。
   const styles = [];
   const store = {};
   if (ratio) store['nh-size-ratio'] = String(ratio);
   if (mode) store['nh-size-mode'] = mode;
   const listeners = {};
   const location = { hostname: host, pathname: path, hash: '', search: '' };
-  const documentElement = { appendChild: (el) => styles.push(el), toggleAttribute() {} };
+  // <html> の仮の物。<style> を付けると styles に入る。
+  const documentElement = { appendChild: (el) => styles.push(el), prepend: (el) => styles.unshift(el), attrs: {}, hasAttribute(n) { return n in this.attrs; }, toggleAttribute(n, on) { if (on) this.attrs[n] = ''; else delete this.attrs[n]; } };
+  // history.pushState・replaceState の仮の物 (URL の pathname だけを変える)。
   const history = {
     pushState(_s, _t, url) { location.pathname = url; },
     replaceState(_s, _t, url) { location.pathname = url; },
@@ -29,6 +34,7 @@ function open(host, path, { settings, ratio, mode, dom } = {}) {
   const nhSize = () => styles.find((x) => x.id === 'nh-size');
   let observed = null; // MutationObserver の見せかけ: 本文の囲みが変わったことを知らせる (mutate)
   class FakeObserver { constructor(cb) { observed = cb; } observe() {} }
+  // early.js が使う大域 (location・document・localStorage など) の仮の物。
   const ctx = {
     location, history, console,
     document: {
@@ -49,24 +55,29 @@ function open(host, path, { settings, ratio, mode, dom } = {}) {
     MutationObserver: FakeObserver,
     addEventListener: (type, fn) => { listeners[type] = fn; },
   };
+  // window を自分自身にして、ページと同じ大域の形にする。
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(read('site/fonts.js'), ctx); // 書体の表 (scripts.json の early の先頭)
   vm.runInContext(read('site/readbg.js'), ctx); // 背景色の表
   vm.runInContext(read('site/sites.js'), ctx);
   vm.runInContext(read('site/early.js'), ctx);
+  // テストから使う操作 (ページの読み込み・移動・戻る・本文の変化) を返す。
   return {
     styles, store,
     mutate: () => observed && observed(), // 本文の囲みの style が変わった
     load: () => listeners.load && listeners.load(), // ページの読み込みが終わった
     bars: () => styles.find((s) => s.id === 'nh-bars'),
+    reading: () => 'data-nh-reading' in documentElement.attrs, // <html data-nh-reading> (読書ページ) が付いているか
     nav: (p) => ctx.history.pushState(null, '', p),
     back: (p) => { location.pathname = p; listeners.popstate(); },
   };
 }
 
+// テストの一覧 (名前と関数の組)。末尾でまとめて実行する。
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
+// 文字サイズの <style> (id が nh-size) の中身。無ければ undefined。
 const sizeOf = (p) => (p.styles.find((s) => s.id === 'nh-size') || {}).textContent;
 
 test('読書ページ: ヘッダー・フッターの CSS が有効 (media = all)', () => {
@@ -149,6 +160,7 @@ test('文字サイズ: 比が控えと違っていたら (初めてのサイト�
   assert.equal(p.store['nh-size-ratio'], '1.067');
 });
 
+// id の無い <style> (本文の書体・行間など) をすべて連結した CSS。
 const bodyCss = (p) => p.styles.filter((s) => !s.id).map((s) => s.textContent).join('\n');
 
 test('書体: ゴシックは本文の font-family に付き、@font-face は付かない', () => {
@@ -188,10 +200,35 @@ test('カクヨム: 背景色と bars の両方があっても、history の包�
   assert.equal(readbg().media, 'not all');
 });
 
+
+test('読書ページだけ <html data-nh-reading> が付き、カクヨムのページ内の移動で付け外しされる', () => {
+  const p = open('kakuyomu.jp', '/works/1');
+  assert.equal(p.reading(), false);
+  p.nav('/works/1/episodes/2');
+  assert.equal(p.reading(), true);
+  p.back('/works/1');
+  assert.equal(p.reading(), false);
+});
+
+test('畳む欄の CSS は、読書ページ (html[data-nh-reading]) の中だけで効く', () => {
+  const p = open('ncode.syosetu.com', '/n1234ab/', { settings: {} });
+  const all = p.styles.map((s) => s.textContent || '').join('');
+  assert.ok(/html\[data-nh-reading\] \.p-recommend:not\(\[data-nh-open\]\)/.test(all), 'おすすめの欄の規則に前置きが無い');
+  assert.ok(!/(^|[},])\.p-recommend:not/.test(all), '前置きの無い規則が残っている');
+});
+
+test('ハーメルンの短編 (作品のトップに本文がある) は、読書ページとして扱う', () => {
+  const p = open('syosetu.org', '/novel/4/', { dom: { std: 16, base: 16, honors: true } });
+  assert.equal(p.reading(), true);
+  assert.equal(p.bars().media, 'all');
+  const q = open('syosetu.org', '/novel/4/'); // 本文の囲みが無い = 連載の目次
+  assert.equal(q.reading(), false);
+});
 test('対応サイトでなければ何も付けない', () => {
   assert.equal(open('example.com', '/').styles.length, 0);
 });
 
+// 結果の集計。失敗は名前と理由を表示し、終了コードを 1 にする。
 let failed = 0;
 for (const [name, fn] of tests) {
   try { fn(); console.log('ok  ', name); } catch (e) { failed++; console.log('FAIL', name, '\n    ', e.message); }

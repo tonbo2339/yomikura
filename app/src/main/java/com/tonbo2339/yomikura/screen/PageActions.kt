@@ -29,6 +29,7 @@ class PageActions(
         activity.startActivity(Intent.createChooser(send, null))
     }
 
+    /** 今のページの URL をクリップボードへ入れて、知らせを出す */
     fun copyUrl() {
         val url = web().url ?: return
         Clip.copy(activity, "url", url)
@@ -61,7 +62,7 @@ class PageActions(
     fun diagnose() {
         web().evaluateJavascript("window.nhSiteCheck ? nhSiteCheck() : null") { r ->
             val text = runCatching { JSONTokener(r).nextValue() as? String }.getOrNull()
-            showTextDialog("このページの表示の診断", text ?: "このページは診断できません。対応サイト (なろう・ハーメルン・カクヨム) のページで開いてください。")
+            showTextDialog("このページの表示の診断", text ?: "このページは診断できません。対応サイト (なろう・ハーメルン・カクヨム) のページを開いてください。")
         }
     }
 

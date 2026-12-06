@@ -18,10 +18,12 @@ object FontNames {
     private const val LANG_EN_WIN = 0x409
     private const val LANG_JA_WIN = 0x411
 
+    /** フォントのファイルから名前を読む。読めなければ null */
     fun read(file: File): Names? = try {
         RandomAccessFile(file, "r").use { parse(it) }
     } catch (e: IOException) { null } catch (e: RuntimeException) { null }
 
+    /** ファイルの先頭の表 (ttc なら先頭のフォント) から name テーブルを探して読む */
     private fun parse(f: RandomAccessFile): Names? {
         val len = f.length()
         var base = 0L
@@ -92,5 +94,6 @@ object FontNames {
         return CustomFonts.tidy(raw).ifEmpty { null }
     }
 
+    /** 2 バイトの数 (ビッグエンディアン) を読む */
     private fun u16(b: ByteArray, i: Int): Int = ((b[i].toInt() and 0xFF) shl 8) or (b[i + 1].toInt() and 0xFF)
 }

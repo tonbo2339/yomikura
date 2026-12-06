@@ -3,8 +3,6 @@ package com.tonbo2339.yomikura
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Rect
-import android.os.Handler
-import android.os.Looper
 import android.view.PixelCopy
 import android.view.View
 
@@ -23,6 +21,7 @@ object RenderProbe {
         view.postDelayed({ sample(activity, view, reason) }, delayMs)
     }
 
+    /** 表示を PixelCopy で縮小して読み、一色かどうかを開発用ログに残す (画面が出ていなければ、その旨だけ残す) */
     private fun sample(activity: Activity, view: View, reason: String) {
         if (activity.isFinishing || !view.isShown || view.width <= 0 || view.height <= 0) {
             DevLog.eventOf(DevLog.Category.SCREEN, "render", "after" to reason, "skipped" to "not shown")
@@ -44,7 +43,7 @@ object RenderProbe {
                     DevLog.eventOf(DevLog.Category.SCREEN, "render", "after" to reason, "copyFailed" to result)
                 }
                 bmp.recycle()
-            }, Handler(Looper.getMainLooper()))
+            }, MainThread.handler)
         } catch (e: Exception) {
             DevLog.eventOf(DevLog.Category.SCREEN, "render", "after" to reason, "error" to e.javaClass.simpleName)
         }
@@ -65,7 +64,7 @@ object RenderProbe {
                     DevLog.eventOf(DevLog.Category.SCREEN, "render shot saved", "file" to name, "after" to reason)
                 }
                 bmp.recycle()
-            }, Handler(Looper.getMainLooper()))
+            }, MainThread.handler)
         } catch (e: Exception) {
             bmp.recycle()
         }

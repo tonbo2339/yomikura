@@ -15,6 +15,7 @@ import android.os.Handler
  * 従量課金かどうかは、電波の強さなどでも何度も届くので、変わったときだけ知らせる。
  */
 class NetworkWatch(private val ctx: Context, private val main: Handler, private val listener: Listener) {
+    /** 回線の変化を受け取る先 (main で呼ばれる) */
     interface Listener {
         /** つながった / 切れた (online が変わったかもしれない) */
         fun onLinkChanged(available: Boolean)
@@ -32,10 +33,12 @@ class NetworkWatch(private val ctx: Context, private val main: Handler, private 
     fun start() {
         metered = runCatching { !Connectivity.unmetered(ctx) }.getOrDefault(false)
         online = Connectivity.hasNetwork(ctx)
+        // 回線の変化 (つながった・切れた・従量課金かどうか) を受け取るコールバックを登録する
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onLost(network: Network) { online = Connectivity.hasNetwork(ctx); main.post { listener.onLinkChanged(false) } }
             override fun onAvailable(network: Network) { online = Connectivity.hasNetwork(ctx); main.post { listener.onLinkChanged(true) } }
+            /** 従量課金かどうかの変化を、変わったときだけ知らせる */
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
                 main.post {
                     val now = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
@@ -49,6 +52,7 @@ class NetworkWatch(private val ctx: Context, private val main: Handler, private 
         runCatching { cm.registerDefaultNetworkCallback(cb) }
     }
 
+    /** 回線の見張りをやめる (登録したコールバックを外す) */
     fun stop() {
         callback?.let { runCatching { ctx.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         callback = null

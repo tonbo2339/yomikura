@@ -47,7 +47,9 @@ class BottomSheet(
             LinearLayout.LayoutParams(px(36), px(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = px(16) })
     }
 
+    /** dp の数字を px にする */
     private fun px(v: Int) = (v * dp).toInt()
+    /** 角を丸めた一色の形 (つまみ・色の点) */
     private fun pill(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = 999 * dp }
 
     /** 見出し: サイト (名前, 点の色) と問いかけ */
@@ -94,6 +96,7 @@ class BottomSheet(
 
     fun dismiss() = dialog.dismiss()
 
+    /** シートを画面の下に出す。外側タップや戻るで閉じ、そのとき onCancel を呼ぶ */
     fun show(onCancel: () -> Unit) {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.setContentView(body)
@@ -104,6 +107,7 @@ class BottomSheet(
             v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, px(16) + b)
             insets
         }
+        // 背景は透明にして、角丸の body だけを見せる。下寄せにして、横幅は 560dp まで
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setGravity(Gravity.BOTTOM)

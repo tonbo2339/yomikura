@@ -6,6 +6,7 @@ window.NH.define('clean', function (NH) {
   // 見た目の CSS は、読む画面 (web/offline/style.css) が同じ名前で用意する (サイトの CSS は保存先に無いため)
   const KEEP = new Set(['P', 'BR', 'HR', 'RUBY', 'RT', 'RP', 'RB', 'B', 'STRONG', 'I', 'EM', 'SUP', 'SUB']);
   const SKIP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'INS', 'NOSCRIPT', 'IMG', 'SVG', 'FORM', 'BUTTON', 'AUDIO', 'VIDEO']);
+  // 文字を HTML の文字参照にする (& < > だけ)
   const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   // 挿絵は、端末に保存した物 (img/<名前>) だけ残す。サイトの画像の URL は残さない (保存のときに data-nh-local を付けてある)
   const IMG_LOCAL = /^img\/i[0-9a-f]{8}\.(jpg|png|gif|webp)$/;
@@ -17,6 +18,7 @@ window.NH.define('clean', function (NH) {
     'tag_blink', 'tag_fade', 'tag_telop', 'tag_opacity', 'tag_blur', 'tag_shake', 'tag_vib', 'tag_inview', 'marquee', 'inner_marquee',
     'footnote', 'footnote_line', 'footnote_text']);
   const CLASS_PATTERN = /^(shake|vib)-\d{1,2}$/;
+  // クラス名が残す対象か (一覧にあるか、shake-1 などの数字つきか)
   const classOk = (c) => FORMAT_CLASSES.has(c) || CLASS_PATTERN.test(c);
 
   // スタイル: 許可した項目だけ、値の形を確かめて残す (url() や expression などは通さない)。値の !important は外す
@@ -29,6 +31,7 @@ window.NH.define('clean', function (NH) {
     NUM + '(?:deg|px|em|%)?(?:\\s*,\\s*' + NUM + '(?:deg|px|em|%)?)*\\s*\\)';
   const TRANSFORM = TRANSFORM_FN + '(?:\\s+' + TRANSFORM_FN + ')*';
   const TIME = POS + '(?:s|ms)';
+  // 語の選択肢 (a|b|c) を、グループ化しない正規表現の部品にする
   const KEYWORDS = (words) => '(?:' + words + ')';
   const WRITING = KEYWORDS('vertical-rl|vertical-lr|horizontal-tb|tb-rl|lr-tb');
   const STYLE_RULES = {
@@ -66,9 +69,11 @@ window.NH.define('clean', function (NH) {
     'background-size': '\\d{1,3}%\\s+\\d{1,3}%',
     'background-clip': 'text', '-webkit-background-clip': 'text',
   };
+  // 項目名ごとの正規表現 (font-size は下の styleOk で別に確かめる)
   const STYLE_RE = Object.create(null); // 「constructor」「__proto__」などの名前が、継承された値に当たらないように
   Object.keys(STYLE_RULES).forEach((k) => { if (STYLE_RULES[k]) STYLE_RE[k] = new RegExp('^(?:' + STYLE_RULES[k] + ')$'); });
   const SIZE_VALUE = /^(\d{1,2}(\.\d{1,3})?)(em|%)$/;
+  // style の 1 項目 (prop: val) の値が許可した形か確かめる (font-size だけは大きさの範囲も見る)
   const styleOk = (prop, val) => {
     if (prop === 'font-size') {
       if (!SIZE_VALUE.test(val)) return false;
@@ -77,6 +82,7 @@ window.NH.define('clean', function (NH) {
     }
     return !!STYLE_RE[prop] && STYLE_RE[prop].test(val);
   };
+  // 要素の style 属性を、許可した項目だけの文字列にする (値の !important は外す)
   const styleOf = (n) => {
     const out = [];
     String(n.getAttribute('style') || '').split(';').forEach((decl) => {
@@ -88,6 +94,7 @@ window.NH.define('clean', function (NH) {
     });
     return out.join(';');
   };
+  // 要素の class 属性を、残す物だけの文字列にする
   const classesOf = (n) => String(n.getAttribute('class') || '').split(/\s+/).filter(classOk).join(' ');
 
   // ページ内の目印と脚注の ID。目印: jump.r233 (掲示板形式の引用元)・jump.uenohou (ページ内ジャンプの行き先)。脚注: f_ と fn_ の組
@@ -95,11 +102,12 @@ window.NH.define('clean', function (NH) {
   const FN_ID = /^(?:f|fn)_[A-Za-z0-9]{1,24}$/;
   const JUMP_HREF = /^#jump\.[\w.-]{1,40}$/;
   const FN_HREF = /^#(?:f|fn)_[A-Za-z0-9]{1,24}$/;
-  // 表のセルの結合
+  // 表のセルの結合 (colspan / rowspan の属性を作る。1 以下・数字でない物は無し)
   const spanOf = (n, name) => { const v = String(n.getAttribute(name) || ''); return /^\d{1,2}$/.test(v) && Number(v) > 1 ? ' ' + name + '="' + Number(v) + '"' : ''; };
 
   // 書式を残す要素。書式 (クラス・スタイル・目印) が何も付かない span / div は、中身だけ残す (今までと同じ)
   const FORMATTED = new Set(['SPAN', 'DIV', 'TABLE', 'TBODY', 'THEAD', 'TR', 'TD', 'TH']);
+  // 書式つきの開きタグを作る。残す書式が何も無ければ null (呼び出し側は中身だけ残す)
   const open = (tag, n) => {
     const cls = classesOf(n);
     const style = styleOf(n);
@@ -126,6 +134,7 @@ window.NH.define('clean', function (NH) {
     const out = [];
     const block = /@keyframes\s+([A-Za-z][\w-]{0,40})\s*\{((?:\s*(?:\d{1,3}(?:\.\d+)?%|from|to)\s*\{[^{}]*\})+)\s*\}/g;
     for (let m = block.exec(css); m; m = block.exec(css)) {
+      // 1 つの定義の各コマを見る。1 つでも外れたら定義ごと捨てる
       const frames = [];
       let ok = true;
       const frame = /(\d{1,3}(?:\.\d+)?%|from|to)\s*\{([^{}]*)\}/g;
@@ -139,14 +148,18 @@ window.NH.define('clean', function (NH) {
     return out.join('');
   };
 
+  // 子ノードを安全な HTML の文字列にする (再帰。テキストは escape し、許可しない要素は中身だけ残す)
   NH.cleanNode = function clean(node) {
     let out = '';
     node.childNodes.forEach((n) => {
+      // テキストはそのまま (escape して) 残す
       if (n.nodeType === 3) { out += esc(n.nodeValue); return; }
+      // 要素以外 (コメントなど) は捨てる
       if (n.nodeType !== 1) return;
       const t = n.tagName.toUpperCase();
       // 画像へのリンク (ハーメルンの「【挿絵表示】」) は、保存した画像があれば、リンクの代わりにその画像を置く (保存のときに data-nh-local を付けてある)
       const linkedLocal = t === 'A' ? n.getAttribute('data-nh-local') : '';
+      // 画像は端末に保存した物だけ <img> にする (それ以外は捨てる)
       if (t === 'IMG' || (linkedLocal && IMG_LOCAL.test(linkedLocal))) {
         const local = n.getAttribute('data-nh-local') || n.getAttribute('src') || '';
         if (IMG_LOCAL.test(local)) out += '<img src="' + local + '" alt="">';
@@ -157,8 +170,10 @@ window.NH.define('clean', function (NH) {
         if (kf) out += '<style>' + kf + '</style>';
         return;
       }
+      // スクリプト・フォームなど危ない要素は捨てる
       if (SKIP.has(t)) return;
       const tag = t.toLowerCase();
+      // 要素の種類ごとに、残し方を決める (改行・残す要素・リンク・書式・そのほか)
       if (t === 'BR' || t === 'HR') out += '<' + tag + '>';
       else if (t === 'EM' && /(^|\s)emphasisDots(\s|$)/.test(String(n.getAttribute('class') || ''))) out += '<em class="emphasisDots">' + clean(n) + '</em>'; // カクヨムの傍点 (《《》》)。ただの <em> は斜体
       else if (KEEP.has(t)) out += '<' + tag + '>' + clean(n) + '</' + tag + '>';

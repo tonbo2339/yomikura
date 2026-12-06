@@ -8,6 +8,7 @@ window.NH_UI_FOLD = function (ctx) {
   const openers = {};
   const repaints = {};
   const foldSite = window.NH_siteKeyOf(location.hostname) || 'narou'; // 判定は sites.js の NH_siteKeyOf (対応外はなろう扱い)
+  // 開閉を設定 (foldOpen) に覚える。foldRemember がオフなら何もしない
   const rememberFold = (k, open) => {
     if (!NH.flag(NH.load(), 'foldRemember')) return;
     NH.update((d) => {
@@ -23,31 +24,37 @@ window.NH_UI_FOLD = function (ctx) {
     if (document.getElementById(id)) return;
     const style = mk('style');
     style.id = id;
-    style.textContent = sel.split(',').map((x) => x + ':not([data-nh-open])').join(',') + '{display:none!important}';
+    style.textContent = sel.split(',').map((x) => 'html[data-nh-reading] ' + x + ':not([data-nh-open])').join(',') + '{display:none!important}'; // 読書ページだけ (early.js と同じ形)
     (document.head || document.documentElement).appendChild(style);
   }
+  // 畳む枠ごとに開閉のボタンを置く (枠が後から増えたら、描き直すだけ)
   function setupFold() {
     const groups = adapter.foldGroups;
-    if (!groups) return;
+    if (!groups || !document.documentElement.hasAttribute('data-nh-reading')) return; // 畳むのは読書ページだけ (目次・トップにはボタンを置かない)
     const st = NH.load().settings || {};
     FOLD.forEach(([k, flag, label]) => {
       if (!groups[k] || !NH.flagOf(st, flag)) return;
-      // 置いたあとに増えた枠 (広告のスクリプトが後から差し込む) も、開閉の対象に入れる
-      if (repaints[k]) { repaints[k](); return; }
+      // 置いたあとに増えた枠 (広告のスクリプトが後から差し込む) も、開閉の対象に入れる。
+      // ボタンがページから消えていたら (カクヨムの描き直しなど)、下で置き直す (開いた状態は open を引き継げないので、設定の覚えから読み直す)
+      if (repaints[k] && document.getElementById('nh-fold-' + k)) { repaints[k](); return; }
       // ボタンは、ページ上部のヘッダー・ナビの中にある枠 (ログインの案内など) の手前には置かず、本文側の最初の枠の手前に置く
       const first = [...document.querySelectorAll(groups[k])].find((e) => !e.closest('header, nav'));
       if (!first) return;
       const btn = mk('button', 'nh-fold');
       btn.id = 'nh-fold-' + k;
+      // 開いたままかどうか (foldRemember がオンなら、前に開いたままの状態を読む)
       let open = NH.flagOf(st, 'foldRemember') && !!((st.foldOpen || {})[foldSite] || {})[k];
+      // 開閉の状態を、枠の属性とボタンの文字に反映する
       const paint = () => {
         ensureFoldHide(k, groups[k]);
-        document.querySelectorAll(groups[k]).forEach((b) => (open ? b.setAttribute('data-nh-open', '') : b.removeAttribute('data-nh-open')));
+        document.querySelectorAll(groups[k]).forEach((b) => { if (b.hasAttribute('data-nh-open') !== open) b.toggleAttribute('data-nh-open', open); }); // 変わる枠だけ書く (探し直しのたびに全部の枠のスタイルを計算し直させない)
         // 同じ文字なら代入しない (代入すると childList の監視が反応し、探し直しが続いてしまう)
         const text = (open ? '▲ ' : '▼ ') + label + (open ? 'を隠す' : 'を表示');
         if (btn.textContent !== text) btn.textContent = text;
       };
+      // 押したら開閉を切り替えて、設定に覚える
       btn.onclick = () => { open = !open; paint(); rememberFold(k, open); };
+      // 畳んだ欄を開く (「感想を書く」のリンクから呼ぶ)
       openers[k] = () => { if (!open) { open = true; paint(); rememberFold(k, true); } };
       repaints[k] = paint;
       first.insertAdjacentElement('beforebegin', btn);
@@ -63,6 +70,7 @@ window.NH_UI_FOLD = function (ctx) {
     const foldWatch = new MutationObserver(() => { if (!foldTimer) foldTimer = setTimeout(() => { foldTimer = null; setupFold(); }, 400); });
     foldWatch.observe(document.documentElement, { childList: true, subtree: true });
     setTimeout(() => foldWatch.disconnect(), 20000);
+    // 「感想を書く」のリンクを押したら、畳んだ感想欄も開く
     document.addEventListener('click', (e) => {
       const a = e.target.closest && e.target.closest('a');
       if (a && /感想を書く/.test(a.textContent) && openers.comments) openers.comments();

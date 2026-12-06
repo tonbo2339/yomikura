@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// MenuPlacement: メニューを、タブの隣で画面からはみ出さない位置に置く計算を検査する
 class MenuPlacementTest {
     // 画面 1000×2000、バーは左端 (タブは x=10〜210)、メニューは 600×500
     private fun left(top: Int) = MenuPlacement.beside(10, top, 200, 100, 600, 500, 1000, 2000, 8)

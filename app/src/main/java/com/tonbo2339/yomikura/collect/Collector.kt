@@ -1,16 +1,10 @@
 package com.tonbo2339.yomikura
 
 import android.content.Context
-import android.os.Handler
 import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
-import android.webkit.RenderProcessGoneDetail
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import android.webkit.WebViewClient
-import java.io.ByteArrayInputStream
 
 /**
  * 画面に出さない WebView で、更新の巡回 (ui.js の #nh-collect-bg / #nh-collect-fg) を動かす。
@@ -37,8 +31,6 @@ class Collector(
     private var ready: PageReady? = null // 巡回中のページの、読み込みの見張り
     private val stall = Runnable { Diag.w(TAG, "stalled at ${web?.url}"); finish(null) }
 
-    val running get() = web != null
-
     /** 確認画面で止まって待っているか (画面に出して通してもらう) */
     @Volatile var holding = false
         private set
@@ -47,6 +39,7 @@ class Collector(
     val view: WebView? get() = web
 
     init {
+        // 巡回の JS (合言葉 + サイト用の注入 JS) を用意してから、WebView を作って読み込む
         val js = NHData.tokenJs + AppAssets.siteScripts(ctx)
         // 注意: この apply の中で handler と書くと WebView 自身の (画面に出していないので null の) Handler になる。mainHandler を使う
         web = WebView(ctx).apply {
@@ -54,52 +47,27 @@ class Collector(
             settings.domStorageEnabled = true
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true) // 確認画面 (Turnstile) は別オリジンの枠を使う
             addJavascriptInterface(Store(), "NHStore")
-            val client = object : WebViewClient() {
-                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) =
-                    NetLog.webError("collect", request, response.statusCode, response.responseHeaders)
-
-                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                    NetLog.page("collect", request)
-                    // 対応サイトの https 以外のページは開かせない (合言葉と保存の窓口を、サイトの外へ渡さないため)
-                    if (request.isForMainFrame && !allowedPage(request.url.scheme, request.url.host)) {
-                        Diag.w(TAG, "off-site: ${request.url.host}")
-                        mainHandler.post { if (web === view) finish(null) } // WebView の別のスレッドから呼ばれるので、画面のスレッドで片付ける
-                        return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
-                    }
-                    return if (blocker.shouldBlock(request.url.host)) WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) else null
-                }
-
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
-                    !allowedPage(request.url.scheme, request.url.host)
-
-                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                    Diag.w(TAG, "render process gone")
-                    mainHandler.post { if (web === view) finish(null) }
-                    return true
-                }
-
-                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { ready?.started(url) }
-
-                override fun onPageFinished(view: WebView, url: String?) {
-                    Log.d(TAG, "page $url")
-                    if (ready?.finished(url) == true) return // 見張り (PageReady) がもう入れた
-                    inject(view, url)
-                }
+            // 安全のための決まり (対応サイトの https だけ・止める通信・表示用プロセスの落ち) は HeadlessClient
+            val client = object : HeadlessClient(TAG, "collect", blocker, { ready }) {
+                override fun onOffSite(view: WebView, url: android.net.Uri) { mainHandler.post { if (web === view) finish(null) } }
+                override fun onCrash(view: WebView) { mainHandler.post { if (web === view) finish(null) } }
 
                 /** 巡回の JS を入れる (onPageFinished か、完了の来ないときの見張りから) */
-                fun inject(view: WebView, url: String?) {
-                    val u = android.net.Uri.parse(url.orEmpty())
-                    if (!allowedPage(u.scheme, u.host)) { mainHandler.post { if (web === view) finish(null) }; return }
+                override fun inject(view: WebView, url: String?) {
+                    Log.d(TAG, "page $url")
+                    if (!allowed(url)) { mainHandler.post { if (web === view) finish(null) }; return }
                     mainHandler.removeCallbacks(stall)
                     mainHandler.postDelayed(stall, if (holding) HOLD_MS else STALL_MS) // 通してもらっている間は長く待つ
                     try { view.evaluateJavascript(js, null) } catch (e: Exception) { Diag.e(TAG, "inject", e); mainHandler.post { finish(null) } }
                 }
             }
             webViewClient = client
+            // 読み込みを始める (見張りは、onPageFinished が来ない場合に備えるもの)
             loadUrl(url)
             // 公開版は広告を止めないので、広告の枠が終わらず onPageFinished が来ないことがある。本文が読めたら入れる
             ready = PageReady(mainHandler, { v -> if (web === v) v.loadUrl(url) }) { v, u -> if (web === v) client.inject(v, u) }.also { it.watch(this) }
         }
+        // 始まったまま進まなければ、STALL_MS で打ち切る
         mainHandler.postDelayed(stall, STALL_MS)
         alive += this
     }
@@ -117,6 +85,7 @@ class Collector(
         web = null
     }
 
+    /** 巡回を終える。WebView を片付けてから onDone(log) を呼ぶ (もう終わっていれば何もしない)。 */
     private fun finish(log: String?) {
         if (web == null) return
         cancel()
@@ -128,12 +97,14 @@ class Collector(
         @JavascriptInterface
         fun startUrl(): String = SiteConfig.LIST_URL
 
+        /** 巡回の結果 (log) を受け取る。オフライン保存の自動更新に渡してから、この巡回を終える。 */
         @JavascriptInterface
         fun bgDone(log: String, t: String?) {
             if (t != NHData.token) return // 合言葉の無い呼び出し (広告などの別フレーム) は無視する
-            mainHandler.post {
-                OfflineAutoUpdate.onCollected(ctx, log)
-                finish(log)
+            // 自動更新の準備 (目録の読み込み・キューへの書き込み) は裏のスレッドで。済んでから、画面のスレッドで巡回を終える (順番は前と同じ)
+            mainHandler.removeCallbacks(stall) // その間に、見張りで打ち切らない
+            runBackground("Yomikura-offline-auto") {
+                try { OfflineAutoUpdate.onCollected(ctx, log) } finally { mainHandler.post { finish(log) } }
             }
         }
 
@@ -166,6 +137,7 @@ class Collector(
             DevLog.event(DevLog.Category.CHECK, "js " + message.take(120), fields.take(600))
         }
 
+        /** 何サイト目 (i) / 全何サイト (n) かを画面へ知らせる。通ったあとの続きでは知らせない。 */
         @JavascriptInterface
         fun progress(i: String, n: String, t: String?) {
             if (t != NHData.token) return
@@ -189,18 +161,11 @@ class Collector(
         /** 確認画面で待っているもの (通してもらったあと、そのサイトを取っている途中のことがある) も含めて、動いているか。裏での確認はこれで待つ */
         fun anyAlive(): Boolean = alive.isNotEmpty()
 
-        /** 巡回してよいページか (対応サイトの https のページだけ) */
-        private fun allowedPage(scheme: String?, host: String?) =
-            scheme == "https" && SiteUrls.isSupportedHost(host.orEmpty())
-
         private const val TAG = "Yomikura.collect"
         private const val STALL_MS = 90_000L
         private const val HOLD_MS = 10 * 60_000L
 
         /** 次のサイトとして渡された巡回ページか (対応サイトの https のページだけ) */
-        private fun nextPageOk(url: String): Boolean {
-            val u = android.net.Uri.parse(url)
-            return allowedPage(u.scheme, u.host)
-        }
+        private fun nextPageOk(url: String): Boolean = HeadlessClient.allowed(url)
     }
 }

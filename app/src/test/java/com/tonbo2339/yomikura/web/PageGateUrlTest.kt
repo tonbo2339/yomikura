@@ -39,4 +39,17 @@ class PageGateUrlTest {
         assertEquals("", g.url)
         assertFalse(TotpPages.isLoginInput(g.url))
     }
+
+    @Test fun `アプリ内ページから対応サイトへ移るときは、読み込みの前にアプリ内ページの扱いを外す`() {
+        val g = PageGate()
+        g.set("https://yomikura.local/list.html")
+        assertTrue(g.app)
+        g.leaveApp(other)
+        assertFalse(g.app) // 全データの削除などは、もう使えない
+        assertTrue(g.trusted) // 保存データ (読書位置など) は対応サイトとして使える
+        assertEquals(other, g.url)
+        assertTrue(g.closedForNavigation) // 前のページの遅れた onPageFinished で戻さない
+        g.set(other)
+        assertFalse(g.closedForNavigation)
+    }
 }

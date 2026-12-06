@@ -27,7 +27,6 @@ class ReadAloud(
 ) {
     private var tts: TextToSpeech? = null
     private var ready = false
-    private var unavailable: String? = null
     private var pending: Pair<List<TtsChunker.Chunk>, Float>? = null
     @Volatile private var chunks: List<TtsChunker.Chunk> = emptyList() // 音声合成の知らせ (別のスレッド) からも読む
     @Volatile private var gen = 0 // 読み始めるたびに増やす。止めた前の読み上げの終了通知を、今のものと取り違えない
@@ -42,8 +41,7 @@ class ReadAloud(
 
     /** 読み始める。始められないときは理由 (画面に出す文) を返す。rate = 速さ (1.0 が標準) */
     fun start(paragraphs: List<String>, rate: Float): String? {
-        // 前に使えなかったときも、押されたらもう一度準備から試す (あとから日本語の声を入れた、など)。使えなければ onProblem で知らせる
-        unavailable = null
+        // 前に使えなかったときも、押されたらもう一度準備から試す (あとから日本語の声を入れた、など。fail で tts を片付けてある)。使えなければ onProblem で知らせる
         val list = TtsChunker.chunk(paragraphs)
         if (list.isEmpty()) return "読み上げられる本文がありません"
         stop()
@@ -58,13 +56,16 @@ class ReadAloud(
         return null
     }
 
+    /** 音声合成の準備ができたとき: 日本語の声を設定し、発話の知らせを受ける。使えなければ理由を知らせて終える */
     private fun onInit(status: Int) {
         val t = tts ?: return
         if (status != TextToSpeech.SUCCESS) { fail("音声合成を使えませんでした (Android の設定の「音声合成の出力」を確かめてください)"); return }
+        // 日本語の声があるか確かめる (無ければ、端末の設定で入れてもらう)
         val r = t.setLanguage(Locale.JAPANESE)
         if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
             fail("日本語の音声データがありません (Android の設定の「音声合成の出力」で、日本語の声を入れてください)"); return
         }
+        // 段の始まり・終わり・失敗の知らせを受けて、色と読み上げの状態を直す (知らせは音声合成のスレッドから来る)
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
                 val i = indexOf(utteranceId) ?: return
@@ -87,6 +88,7 @@ class ReadAloud(
         pending?.let { (list, rate) -> pending = null; speak(list, rate) }
     }
 
+    /** 段の列を順に音声合成へ渡して、読み始める。発話 id に世代 (gen) と段の番号を付ける */
     private fun speak(list: List<TtsChunker.Chunk>, rate: Float) {
         val t = tts ?: return
         chunks = list
@@ -107,8 +109,8 @@ class ReadAloud(
         return id.removePrefix("g$gen-c").toIntOrNull()
     }
 
+    /** 使えないとき: 音声合成を片付け、理由を onProblem で知らせて、読み上げを終える */
     private fun fail(message: String) {
-        unavailable = message
         pending = null
         tts?.shutdown(); tts = null; ready = false
         post { onProblem(message) }
@@ -140,6 +142,7 @@ class ReadAloud(
         post { onPaused(false) }
     }
 
+    /** 読み上げを止める (待っている段も捨てる)。色も消す */
     fun stop() {
         pending = null
         tts?.stop()
@@ -153,7 +156,4 @@ class ReadAloud(
         tts = null
         ready = false
     }
-
-    /** 準備できていない・声が無いなど、始められない理由 (無ければ null)。メニューを出す前の確認に使える */
-    val problem: String? get() = unavailable
 }

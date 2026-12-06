@@ -45,10 +45,12 @@ class PageMenu(
         val rankKey = ranking.siteOf(url)
         val onSite = url != null && (url.startsWith("http://") || url.startsWith("https://"))
         val onWork = SiteUrls.isWorkUrl(url)
+        // 項目は、見た目 (MainMenu) に渡す「記号・名前・使えるか・動作」の組として作る
         fun action(icon: Int, label: String, enabled: Boolean = true, run: () -> Unit) = MainMenu.Action(icon, label, enabled, run)
         // 下段の項目は、設定 (上部バー → メニューに出す項目) で出すと選んだものだけ (MenuItems)
         val st = cfg.settings()
         fun shown(key: String) = MenuItems.on(st, key)
+        // 上段 (戻る・進む・再読み込み・先頭へ・末尾へ) と、下段のグループを組み立てて出す
         theme.menu().show(
             anchor,
             top = listOf(
@@ -63,7 +65,7 @@ class PageMenu(
                 buildList {
                     if (shown(MenuItems.LATER)) {
                         if (inList) add(action(R.drawable.ic_close, "この作品をリストから削除") { removeCurrentFromList() })
-                        else if (onWork) add(action(R.drawable.ic_bookmark_add, "この作品を後で読むに追加") { addCurrentToList() })
+                        else if (onWork) add(action(R.drawable.ic_bookmark_add, "この作品を「後で読む」に追加") { addCurrentToList() })
                     }
                     // オフライン保存 (作品のページを #nh-save 付きで開くと、リストからの保存と同じ画面になる)
                     work?.optString("url")?.takeIf { shown(MenuItems.SAVE) && it.startsWith("https://") }?.let { workUrl ->
@@ -73,7 +75,7 @@ class PageMenu(
                     // ランキングの行き先がこのページなら「初期設定に戻す」
                     if (rankKey != null && shown(MenuItems.RANKING)) {
                         if (ranking.isHere(rankKey, url)) add(action(R.drawable.ic_trophy, "ランキングの行き先を初期設定に戻す") { ranking.reset(rankKey) })
-                        else add(action(R.drawable.ic_trophy, "このページをランキングに設定") { ranking.setHere(rankKey) })
+                        else add(action(R.drawable.ic_trophy, "このページをランキングの行き先に設定") { ranking.setHere(rankKey) })
                     }
                 },
                 // 読書の補助: 作品のページだけ (表示の設定・本文の読み上げ・ゆっくり下へ進む自動スクロール)
@@ -111,6 +113,7 @@ class PageMenu(
         }
     }
 
+    /** 今開いている作品をリストから外す (ページ側の nhRemoveCurrent を呼ぶ) */
     private fun removeCurrentFromList() {
         webView().evaluateJavascript("window.nhRemoveCurrent ? nhRemoveCurrent() : ''") { r ->
             Messages.show(activity, if (r?.trim('"') == "removed") "リストから削除しました" else "リストにありませんでした")

@@ -16,8 +16,10 @@ object BackupSchedule {
     /** 失敗してから、次に自動でやり直すまで */
     const val RETRY_MS = HOUR_MS
 
+    /** 選べる間隔ならその値。違えば既定 (12 時間) */
     fun hoursOrDefault(n: Int): Int = if (n in HOURS) n else DEFAULT_HOURS
 
+    /** 残す数。範囲外は既定に戻す (allowUnlimited のとき 0 は無制限) */
     fun keepOrDefault(n: Int, allowUnlimited: Boolean = true): Int =
         if ((allowUnlimited && n == 0) || n in 1..KEEP_MAX) n else DEFAULT_KEEP
 

@@ -4,16 +4,13 @@ const H_FILTERS = [['all', 'すべて'], ['app', 'アプリで読んだ'], ['sit
 const H_MATCH = { all: () => true, app: (e) => !!e.appAt, site: (e) => !e.appAt && !!e.siteAt };
 const H_OFFICIAL = { narou: 'https://yomou.syosetu.com/rireki/list/', hameln: 'https://syosetu.org/?mode=rireki', kakuyomu: 'https://kakuyomu.jp/my/antenna/reading_histories' };
 const H_TIME = new Intl.DateTimeFormat('ja-JP', { hour: '2-digit', minute: '2-digit' });
+// 時刻 t を、その日の 0 時の時刻にそろえた値を返す (日数の計算に使う)
 const midnight = (t) => { const x = new Date(t); x.setHours(0, 0, 0, 0); return x.getTime(); };
+// 時刻 t を「今日」「昨日」、それ以外は「M月D日」の文字にする
 function dayLabel(t) {
   const days = Math.round((midnight(Date.now()) - midnight(t)) / 86400000);
   const d = new Date(t);
   return days === 0 ? '今日' : days === 1 ? '昨日' : (d.getMonth() + 1) + '月' + d.getDate() + '日';
-}
-// 開く先: リストにあれば「続きから」、そうでなければ履歴の URL (アプリで読んだ話 → 公式の続き)
-function historyOpenUrl(d, e) {
-  const it = d.readLater.find((x) => x.key === e.key);
-  return it ? NH.resumeUrl(d, it) : NH.resumeUrl(d, { key: e.key, url: e.url || e.siteUrl || NH.workUrl(e.site, e.id) }); // 履歴に URL が無ければ、作品のページ
 }
 // 「読んだ話」の欄を開いている作品 (画面を描き直しても開いたままにする)
 const H_OPEN = new Set();
@@ -26,24 +23,25 @@ function historyLog(d, e) {
   days.slice(0, 10).forEach((k) => {
     const [y, m, dd] = k.split('-').map(Number);
     const row = el('div', 'hlog-row');
-    row.append(el('span', 'hlog-day', dayLabel(new Date(y, m - 1, dd, 12).getTime())), el('span', 'hlog-eps', NH.fmtEpisodes(e.reads[k], 12) + '話' + (e.reads[k].length > 12 ? ' (計 ' + e.reads[k].length + '話)' : '')));
+    row.append(el('span', 'hlog-day', dayLabel(new Date(y, m - 1, dd, 12).getTime())), el('span', 'hlog-eps', NH.fmtEpisodes(e.reads[k], 12) + ' 話' + (e.reads[k].length > 12 ? ' (計 ' + e.reads[k].length + ' 話)' : '')));
     box.appendChild(row);
   });
   if (days.length > 10) box.appendChild(el('div', 'hlog-none', 'ほか ' + (days.length - 10) + ' 日分'));
   const go = el('div', 'go');
   const resume = el('button', 'go-btn primary'); resume.innerHTML = svg('play'); resume.append('続きから');
-  resume.onclick = (ev) => { ev.stopPropagation(); NH.update((x) => NH.setReadSeq(x, null)); openUrl(historyOpenUrl(d, e)); };
+  resume.onclick = (ev) => { ev.stopPropagation(); NH.update((x) => NH.setReadSeq(x, null)); openUrl(workOpenUrl(d, e)); };
   const toc = el('button', 'go-btn'); toc.innerHTML = svg('toc'); toc.append('目次');
   toc.onclick = (ev) => { ev.stopPropagation(); openUrl(tocTarget({ key: e.key, site: e.site, id: e.id, url: e.url || e.siteUrl })); };
   go.append(resume, toc);
   box.appendChild(go);
   return box;
 }
+// 履歴の 1 行を作る (題名・サイト・読んだ時刻と話数・読み具合・読んだ話の欄・後で読むとお気に入りのボタン)
 function historyRow(d, e, inList) {
   const r = el('div', 'card hrow');
-  asButton(r, () => { NH.update((x) => NH.setReadSeq(x, null)); openUrl(historyOpenUrl(d, e)); }); // 履歴から開いたら、前の絞り込みの読む順は使わない
+  asButton(r, () => { NH.update((x) => NH.setReadSeq(x, null)); openUrl(workOpenUrl(d, e)); }); // 履歴から開いたら、前の絞り込みの読む順は使わない
   const main = el('div', 'main');
-  main.appendChild(el('div', 'title', e.title || '(作品名不明)'));
+  main.appendChild(el('div', 'title', NH.titleOf(e)));
   const meta = el('div', 'meta');
   const site = el('span'); site.append(el('span', 'dot ' + e.site), document.createTextNode(' ' + NH.siteLabel(e)));
   meta.appendChild(site);
@@ -75,6 +73,7 @@ function historyRow(d, e, inList) {
       meta.appendChild(mark);
     }
   }
+  // 公式の閲覧履歴にある作品は「公式」の印を出す (話数があれば並べる)
   if (e.siteAt) meta.appendChild(el('span', 'hsrc site', '公式' + (e.total ? ' ・ ' + e.total + '話' : '')));
   if (inList) meta.appendChild(el('span', 'hsrc list', 'リスト'));
   // 長編は、「読んだ話」の欄を開閉する印 (押すと日ごとに読んだ話と、続きから・目次のボタンが出る)。短編は目次が無いので出さない
@@ -97,13 +96,7 @@ function historyRow(d, e, inList) {
   add.onclick = (ev) => {
     ev.stopPropagation();
     if (inList) return;
-    NH.update((dd) => {
-      // 追加の規則は NH.addLater に任せる (連載状態・全話数・読書位置を履歴から引き継ぐ)
-      const w = { site: e.site, id: e.id, url: e.url || e.siteUrl };
-      if (NH.addLater(dd, w, e.title || e.id, e.status) === 'added' && e.sub) NH.findItem(dd, w).sub = e.sub;
-    });
-    snack('後で読むに追加しました');
-    render();
+    addLaterFrom(e, add); // actions.js (書けなかったときは、追加したと知らせない)
   };
   r.appendChild(add);
   if (NH.favOn(d)) {
@@ -112,11 +105,12 @@ function historyRow(d, e, inList) {
     const star = el('button', 'icon-btn hadd fav' + (faved ? ' on' : ''));
     star.innerHTML = svg(faved ? 'starOn' : 'star');
     star.setAttribute('aria-label', faved ? 'お気に入りから外す' : 'お気に入りに追加');
-    star.onclick = (ev) => { ev.stopPropagation(); favToggle(work, e.title, e.status); };
+    star.onclick = (ev) => { ev.stopPropagation(); favToggle(work, e.title, e.status, star); };
     r.appendChild(star);
   }
   return r;
 }
+// 履歴のタブを描く (履歴の種類・サイトの絞り込み、検索、公式の履歴ページへのリンク)
 function renderHistory(d) {
   const terms = queryTerms();
   const h = (d.history || []).filter((e) => !NH.nsfwHides(d, e));
@@ -142,7 +136,7 @@ function renderHistory(d) {
     if (!shown.length) {
       if (terms.length && h.length) {
         const b = el('button', 'btn', '検索をやめる'); b.onclick = () => closeSearch();
-        root.appendChild(emptyState('search', '「' + ui.q.trim() + '」に合う履歴がありません', '別の言葉でも探せます', b));
+        root.appendChild(emptyState('search', '「' + ui.q.trim() + '」に一致する履歴がありません', '別の言葉でも探せます', b));
       } else {
         root.appendChild(emptyState('book', h.length ? '条件に合う履歴がありません' : '履歴はまだありません', h.length ? '絞り込みを変えてください' : '作品を開くと、ここに記録されます'));
       }
@@ -158,7 +152,7 @@ function renderHistory(d) {
   }
   // 公式の閲覧履歴は、各サイトの履歴ページを開いたときにアプリの履歴と突き合わせる (自動では取りに行かない)
   const off = el('div', 'card hofficial');
-  off.appendChild(el('p', '', '公式の閲覧履歴は、各サイトの履歴ページを開いたときにアプリの履歴と突き合わせます (自動では取りに行きません)。別の端末で読んだ作品は「公式」として表示されます。'));
+  off.appendChild(el('p', '', '公式の閲覧履歴は、各サイトの履歴ページを開いたときにアプリの履歴と突き合わせます (自動では取得しません)。別の端末で読んだ作品は「公式」と表示されます。'));
   const btns = el('div', 'btns');
   MAIN_SITES.forEach(([k, label]) => { // app.js のサイトの表 (R18 を除く)
     const b = el('button', 'btn tonal'); b.append(el('span', 'dot ' + k), document.createTextNode(label + 'の履歴'));

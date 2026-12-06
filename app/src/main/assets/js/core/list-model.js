@@ -20,13 +20,19 @@ window.NH.define('list-model', function (NH) {
   // 作品のジャンル・タグ (x.tag に、スペース・読点・カンマで区切って複数入る。以前の 1 つだけの値もそのまま読める)。重複は除く
   NH.tagsOf = (x) => [...new Set(String((x && x.tag) || '').split(/[\s,、，]+/).filter(Boolean))];
 
+  // 作品のキー ('サイト:ID') を作る
   NH.workKey = (w) => w.site + ':' + w.id;
+  // 画面に出す作品名 (題名が空なら「(作品名不明)」。リスト・履歴・お気に入りで同じ文にする)
+  NH.titleOf = (x) => (x && x.title) || '(作品名不明)';
+  // 「後で読む」「更新」のリストの中から、キーで作品を探す
   NH.itemByKey = (d, key) => d.readLater.find((x) => x.key === key); // キーからリストの作品 (無ければ undefined)
+  // 作品 (w = NH.parseWork の結果) から、リストの作品を探す
   NH.findItem = (d, w) => NH.itemByKey(d, NH.workKey(w));
 
   // 絞り込み・検索したリストの順で読み進める (readSeq = {keys: [作品のキー], at})。
   // リストで絞り込み中に作品を開いたとき、リストが並べた順を控える。1 日以上前の並びは使わない。
   NH.READ_SEQ_TTL = NH.DAY_MS;
+  // 絞り込みの並び (作品のキーの配列) を控える。null なら消す
   NH.setReadSeq = (d, keys) => { d.readSeq = keys ? { keys, at: Date.now() } : null; };
   // 今の作品が控えた並びに入っていれば、その後ろで読んでいない作品の列 (順番どおり)。入っていなければ null
   NH.seqRest = function (d, it) {
@@ -43,6 +49,7 @@ window.NH.define('list-model', function (NH) {
     const seq = NH.seqRest(d, it);
     const active = d.readLater.filter((x) => x !== it && !NH.nsfwHides(d, x)); // NSFW モードで隠れている作品は、次に選ばない
     const same = active.filter((x) => NH.kindOf(x) === NH.kindOf(it));
+    // 候補の順: 並びの続き → 同じ種類の作品 → 残り全体
     const pool = seq || (same.length ? same : active);
     return { seq: !!seq, pool, next: pool[0], remaining: pool.length };
   };
@@ -64,6 +71,7 @@ window.NH.define('list-model', function (NH) {
     let trace = []; // 作品ごとの取り込みの判定 (開発用ログに残す。戻り値の trace)
     NH.update((d) => {
       added = 0; updates = 0; fresh = []; freshKeys = []; trace = []; counted.clear(); // NH.update がやり直したときのために、ここで数え直す
+      // 取得した作品ごとに、既存の作品か新規かで扱いを分ける
       items.forEach((u) => {
         const key = NH.workKey({ site, id: u.id });
         const it = NH.itemByKey(d, key);
@@ -72,6 +80,7 @@ window.NH.define('list-model', function (NH) {
         // ただし、アプリで読んだ位置がサイトの行き先と同じか先 (話番号で比べられるとき) なら、アプリの位置を残す
         // (サイトのしおりを更新していないと、新しい話が出るたびに、しおりの古い位置へ戻ってしまうため)
         // 比べるのは、サイトの行き先 (しおり・次の未読の話) と、アプリで「次に読む話」(読み終えていれば、その次)
+        // サイトの行き先の話番号 (読めなければ null)
         const siteEp = NH.epFromUrl(site, u.url);
         const appAhead = (x) => {
           const p = NH.progressOf(d, x);
@@ -82,11 +91,12 @@ window.NH.define('list-model', function (NH) {
           const n = NH.epNumber(p);
           return n != null && (p.done && p.next ? n + 1 : n) >= siteEp;
         };
+        // 行き先か最終話が変わったか (アプリで先に読んでいれば変わったとは見ない)
         const moved = (x) => !appAhead(x) && (x.url !== u.url || (u.lastEp != null && (x.lastEp == null || u.lastEp > x.lastEp)));
         // 最終話が取れなかった回 (カクヨムは、取れないことがある) は、覚えている最終話を空で上書きしない。
         // 空にすると、次に取れたとき「話が増えた」と取り違えて、読み終えた作品が未読に戻ってしまう
         const lastEpOf = (x) => (u.lastEp != null ? u.lastEp : x.lastEp);
-        // 「後で読む」の作品は、更新に数えない
+        // 「後で読む」の作品は、更新に数えず、未読も付けない
         if (it && NH.kindOf(it) === 'later') {
           Object.assign(it, { url: u.url, lastEp: lastEpOf(it), urlAt: moved(it) ? Date.now() : it.urlAt, kind: 'later' });
           delete it.unread;
@@ -94,6 +104,7 @@ window.NH.define('list-model', function (NH) {
           return;
         }
         if (!counted.has(key)) { counted.add(key); updates++; } // 同じ作品が 1 回の取得に 2 度あっても 1 つに数える
+        // 既存の作品: 新着かを見て、行き先・最終話・未読を更新する
         if (it) {
           // 最終話が増えた (最終話が分からないサイトでは未読が増えた) なら新着
           const grew = u.lastEp != null && it.lastEp != null ? u.lastEp > it.lastEp : (u.unread || 0) > (it.unread || 0);
@@ -105,6 +116,7 @@ window.NH.define('list-model', function (NH) {
           if (u.cat != null) it.cat = u.cat;
           delete it.manualKind; // サイトの一覧に出たので、ふつうの更新の作品として扱う
         } else {
+          // 新しい作品は「更新」として入れ、履歴から引き継げる物は引き継ぐ
           const item = { key, site, id: u.id, url: u.url, title: u.title, addedAt: Date.now(), kind: 'update', unread: u.unread, lastEp: u.lastEp, urlAt: Date.now(), ...(u.cat != null ? { cat: u.cat } : {}) };
           const h = NH.inheritFromHistory(d, item); // 読み終えて外したあとの再入場でも、R18 の印 (NSFW モードで隠すため)・連載状態・全話数を失わない
           if (item.r18 === undefined && (NH.parseUrl(u.url) || {}).hostname === 'h.syosetu.org') item.r18 = true; // ハーメルンの R-18 は h.syosetu.org にある

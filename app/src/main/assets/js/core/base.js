@@ -16,6 +16,7 @@
     NH.modules[name] = true;
     fn(NH, token);
   };
+  // 指定のモジュールが読み込み済みか確かめる (未読込なら例外を投げる)
   NH.need = function (name) {
     if (!NH.modules[name]) throw new Error('NH: ' + name + ' を先に読み込んでください');
   };
@@ -30,9 +31,10 @@
     return e;
   };
 
-  NH.LIST_URL = 'https://yomikura.local/list.html';
-  NH.HISTORY_URL = 'https://yomikura.local/list.html#history';
-  NH.SETTINGS_URL = 'https://yomikura.local/settings.html';
+  NH.APP_ORIGIN = 'https://yomikura.local'; // アプリ内ページのオリジン (Kotlin の TrustGate.APP_HOST と同じ。site/fonts.js は core より前に入るので、自分で持つ)
+  NH.LIST_URL = NH.APP_ORIGIN + '/list.html';
+  NH.HISTORY_URL = NH.LIST_URL + '#history';
+  NH.SETTINGS_URL = NH.APP_ORIGIN + '/settings.html';
 
   // 保存データなど、データから来た URL を開いてよいか (https で空白・制御文字を含まないものだけ)。
   // javascript: などを location に渡さないための共通の確認 (Kotlin の SiteUrls.safeNavUrl と同じ規則)

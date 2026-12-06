@@ -11,6 +11,7 @@ package com.tonbo2339.yomikura
 object TrustGate {
     const val APP_HOST = "yomikura.local"
 
+    /** 1 つのページの信頼の状態 (フラグの組)。 */
     data class Page(val app: Boolean, val trusted: Boolean, val settings: Boolean, val queue: Boolean, val reader: Boolean) {
         /** 対応サイトの https ページ (アプリ内ページを除く) か。ここにだけ合言葉と画面の部品を注入する */
         val injectable: Boolean get() = trusted && !app
@@ -20,6 +21,7 @@ object TrustGate {
         }
     }
 
+    /** URL から、そのページの信頼の状態を決める */
     fun classify(url: String?): Page {
         if (SiteUrls.schemeOf(url) != "https") return Page.NONE
         val host = SiteUrls.hostOf(url).lowercase()

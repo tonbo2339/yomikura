@@ -20,6 +20,7 @@ window.nhCollecting = (on) => {
 // 手動の確認は、前回の確認から 10 分は押せない (残りは Kotlin の CollectCooldown が NHStore.collectWaitMs で返す)。
 // 待つ間はボタンを押せなくして「次は N 分後から」を出し、時間が来たら描き直して押せるように戻す
 var waitTimer = 0;
+// 手動の確認の待ち時間 (次に押せるまでの分) を表示し、ボタンの有効・無効を決める。待ちが過ぎたら描き直す予約をする
 function paintCollectWait() {
   clearTimeout(waitTimer);
   const ms = !checking && window.NHStore && NHStore.collectWaitMs ? Number(NHStore.collectWaitMs()) || 0 : 0;

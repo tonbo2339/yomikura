@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// Updater: 更新の確認結果の判定、版の比較、ダウンロード先 URL の安全性を検査する
 class UpdaterTest {
     @Test
     fun 非公開のリポジトリは404かログイン画面でlogin() {
@@ -29,6 +30,7 @@ class UpdaterTest {
         assertEquals("error", Updater.earlyResult(200, "", false)?.state)
     }
 
+    // 新しい版かどうかを、数字の並びとして比べる (足りない桁は 0)
     @Test
     fun newerVersions() {
         assertTrue(Updater.isNewer("0.17.0", "0.16.0"))
@@ -37,6 +39,7 @@ class UpdaterTest {
         assertTrue(Updater.isNewer("0.16.1", "0.16"))
     }
 
+    // 同じ版・古い版は、新しい版とは判定しない
     @Test
     fun sameOrOlder() {
         assertFalse(Updater.isNewer("0.16.0", "0.16.0"))
@@ -61,6 +64,15 @@ class UpdaterTest {
         assertFalse(Updater.isExpectedApkUrl("https://github.com/tonbo2339/yomikura-fake/releases/download/v1/a.apk", "tonbo2339/yomikura"))
         assertFalse(Updater.isExpectedApkUrl("http://github.com/tonbo2339/yomikura/releases/download/v1/a.apk", "tonbo2339/yomikura"))
         assertFalse(Updater.isExpectedApkUrl("https://evil.example/tonbo2339/yomikura/releases/download/v1/a.apk", "tonbo2339/yomikura"))
+    }
+
+    @Test
+    fun 署名は新しい形を優先し_無いときだけ古い形に戻る() {
+        assertEquals(listOf("new"), Updater.pickSigners(listOf("new"), listOf("old")))
+        assertEquals(listOf("old"), Updater.pickSigners(null, listOf("old")))       // Android 9〜12 のファイルの APK (signingInfo が null)
+        assertEquals(listOf("old"), Updater.pickSigners(emptyList(), listOf("old")))
+        assertTrue(Updater.pickSigners(null, null).isEmpty())                       // 署名の無い APK は空 (verify が断る)
+        assertTrue(Updater.pickSigners(emptyList(), emptyList()).isEmpty())
     }
 
     @Test

@@ -5,16 +5,19 @@
   // 窓口の合言葉 (OfflineService が入れる)。読んだらページから消す (core/base.js の __nhT と同じ。iframe には無い)
   const T = window.__nhBgT || '';
   try { delete window.__nhBgT; } catch (e) { /* 消せなくても動く */ }
+  // 保存キューの作品を開いたときだけ動く (二重には動かさない)
   if (!window.NH || !window.NH_BG_JOB || document.documentElement.dataset.nhBg) return;
   document.documentElement.dataset.nhBg = '1';
   const job = window.NH_BG_JOB;
   const native = window.NHOffline; // 窓口は OfflineService が用意する (保存・止める・待つ・進み・終わり)
 
+  // 保存キューの 1 作品を保存する (job の内容で保存の計画を作り、実行する)
   NH.offlineBgRun = async function () {
     const adapter = NH.adapter();
+    // サイトが分からなければ、エラーで終わる
     if (!adapter) return native.finished(JSON.stringify({ error: 'サイトを判別できません' }), T);
     const w = { id: job.id, url: job.url };
-    // 自動更新 (job.refresh): 話の一覧は渡されないので、この作品のページ (目次) を読んで、保存していない話を求める
+    // 保存する話の計画: 自動更新 (job.refresh) は話の一覧が渡されないので、この作品のページ (目次) を読んで保存していない話を求める。キューは選んだ話から求める
     let plan;
     if (job.refresh) {
       // 目次の代わりに確認画面 (Cloudflare・年齢確認) が出ていたら、話が 0 件に見えて「何も無かった」で終わってしまう。止められたと知らせる
@@ -27,6 +30,7 @@
     } else {
       plan = NH.offlinePlanFrom(adapter, w, job.eps, job.title, job.total, job.images);
     }
+    // 保存本体: 止める・待つ・進みの知らせは、Kotlin の窓口 (native) に任せる
     const st = await NH.offlineRun(adapter, w, plan, plan.todo, {
       shouldStop: () => native.stopRequested(T),
       offline: () => !!(native.offline && native.offline(T)),
@@ -34,11 +38,13 @@
       wait: async () => { for (let ms = 2000; native.waiting(T) && !native.stopRequested(T); ms = Math.min(5000, ms + 1000)) await NH.sleep(ms); },
       onEpisode: (e, s) => native.progress(JSON.stringify({ ok: s.ok, total: plan.todo.length, title: e.title }), T),
     });
+    // 結果を Kotlin へ返して終わる
     native.finished(JSON.stringify({
       ok: st.ok, failed: st.failedTotal, fails: st.fails, blocked: st.blocked, lastErr: st.lastErr,
       stopped: native.stopRequested(T), total: plan.todo.length, bytes: st.bytes,
     }), T);
   };
 
+  // 読み込まれたら、すぐ保存を始める (失敗は Kotlin へ返す)
   NH.offlineBgRun().catch((e) => native.finished(JSON.stringify({ error: String((e && e.message) || e) }), T));
 })();

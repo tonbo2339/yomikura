@@ -5,6 +5,7 @@
 // ロジックは持たない (描画前に動くので NH は無い)。二重に読まれても同じ値を作るだけ。
 window.NH_READBG = (function () {
   const SITE = 'site';
+  // 印の規則の選択子に付ける前置き (:not(#_) を重ねて強さを上げる。下の css の注記)
   const P = ':root:not(#_):not(#_) ';
   // key, 表示名, 背景, 文字, リンク ('' = サイトの色のまま。背景が明るい組はサイトの青で読めるので、暗い組だけ明るい青にする)
   const LIST = [
@@ -14,6 +15,7 @@ window.NH_READBG = (function () {
     ['dark', '濃い灰色', '#2b2b2b', '#d6d6d6', '#8ab4f8'],
     ['black', '黒', '#000000', '#c8c8c8', '#8ab4f8'],
   ];
+  // key の行を LIST から探す (無ければ null)
   const find = (key) => LIST.find((x) => x[0] === key) || null;
   // 設定の画面の選択肢 ([[key, 表示名], …]。先頭は「サイト標準」)
   const choices = () => [[SITE, 'サイト標準']].concat(LIST.map((x) => [x[0], x[1]]));
@@ -23,7 +25,8 @@ window.NH_READBG = (function () {
     if (!c || !body || !body.text) return '';
     return 'html,body{background:' + c[2] + '!important}' + body.text + '{color:' + c[3] + '!important}' +
       // 印の規則は、サイトの CSS (ID 付きの規則・!important) に負けないよう、:not(#_) で選択子の強さを上げる (_ という id は使われない)
-      P + '[data-nh-surface]{background-color:' + c[2] + '!important}' + P + '[data-nh-ink]{color:' + c[3] + '!important}' +
+      // リストのリンクの色が '' (サイトの色のまま) の組では、リンクを文字の色で塗らない (前へ・次へ・前書きのリンクが本文と見分けられなくなる)
+      P + '[data-nh-surface]{background-color:' + c[2] + '!important}' + P + '[data-nh-ink]' + (c[4] ? '' : ':not([data-nh-link])') + '{color:' + c[3] + '!important}' +
       (c[4] ? P + '[data-nh-link]{color:' + c[4] + '!important}' : '');
   };
   // 設定の画面の見本用 ({bg, fg}。サイト標準は null)
@@ -37,8 +40,11 @@ window.NH_TEXTLOOK = (function () {
   const SIZE = { min: 80, max: 250, step: 5, def: 100 }; // 文字の大きさ (%)。100% は端末の標準の大きさ
   // 行間のスライダー: 位置 std = 標準 (設定の lh = 0)、それより右は 1.2〜3.0 (位置 12〜30 = 値 × 10)。オフラインの読み画面の行の間隔 (1.2〜3.0) と同じ範囲
   const LH = { std: 11, max: 30 };
+  // 行間の値 → スライダーの位置 (値が 0 = 標準なら標準の位置)
   const lhPos = (v) => (v ? Math.round(v * 10) : LH.std);
+  // スライダーの位置 → 行間の値 (標準の位置なら 0)
   const lhFromPos = (n) => (n <= LH.std ? 0 : Math.min(LH.max, n) / 10);
+  // 行間の表示名 (0 は「標準」)
   const lhLabel = (v) => (v ? Number(v).toFixed(1) : '標準');
   const FONTS = [['site', 'サイト標準'], ['gothic', 'ゴシック'], ['mincho', '明朝']]; // 自分で入れたフォントは、設定の画面で足す
   return { SIZE, LH, lhPos, lhFromPos, lhLabel, FONTS };

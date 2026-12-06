@@ -1,8 +1,6 @@
 package com.tonbo2339.yomikura
 
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.webkit.WebView
@@ -34,6 +32,7 @@ class ReadingAids(
     private var continuing = false
     private val giveUp = Runnable { if (continuing) { continuing = false; ReadAloudService.hide(ctx) } }
 
+    /** 読み上げの本体を、まだ無ければ作る。ページの JS・通知・メッセージへの橋渡しを、ここでつなぐ */
     private fun readAloud(): ReadAloud = readAloud ?: ReadAloud(
         ctx.applicationContext,
         { js -> web().evaluateJavascript(js, null) },
@@ -42,7 +41,7 @@ class ReadingAids(
         { msg -> continuing = false; Messages.show(ctx, msg) },
         { paused -> showNotice(paused) },
         { goNext() },
-    ).also { readAloud = it; ReadAloudControl.handler = ::onControl }
+    ).also { readAloud = it; ReadAloudControl.handler = controlHandler }
 
     /** 最後まで読み終わった: 設定がオンで、次の話があれば、開く。無ければ (最終話・話ページでない) そのまま終わる */
     private fun goNext() {
@@ -90,10 +89,13 @@ class ReadingAids(
     // 読み上げを始めた (自分で始めた) ときに数え始め、時間がきたら止める。次の話へ自動で進んで読み直すときは、数え直さない。
     // 時刻 (elapsedRealtime) でも確かめる: 画面を消している間は Handler の呼び出しが遅れることがあるので、話の終わりでも見る
 
-    private val handler = Handler(Looper.getMainLooper())
+    private val handler = MainThread.handler
+    /** 通知のボタンの受け口 (ReadAloudControl.handler)。同じ物を持っておき、外すときに自分のものか比べる */
+    private val controlHandler: (String) -> Unit = { onControl(it) }
     private val sleepStop = Runnable { stopByTimer() }
     private var timerDeadline = 0L
 
+    /** 読み上げのタイマーを、設定の分数で掛け直す (0 = なし) */
     private fun armTimer() {
         disarmTimer()
         val min = settings().optInt("ttsTimer", 0)
@@ -102,6 +104,7 @@ class ReadingAids(
         handler.postDelayed(sleepStop, min * 60_000L)
     }
 
+    /** タイマーを外す */
     private fun disarmTimer() {
         timerDeadline = 0L
         handler.removeCallbacks(sleepStop)
@@ -152,12 +155,14 @@ class ReadingAids(
         readAloud?.stop()
     }
 
+    /** アプリを閉じるとき: 次の話への継続とタイマーを止め、読み上げを片付けて通知を消す */
     fun shutdown() {
         continuing = false
         disarmTimer()
         readAloud?.shutdown()
         readAloud = null
-        ReadAloudControl.handler = null
+        // 自分の受け口のときだけ外す (表示が落ちて画面を作り直したとき、古い画面の onDestroy が、新しい画面の後に来て、新しい受け口を消さないように)
+        if (ReadAloudControl.handler === controlHandler) ReadAloudControl.handler = null
         ReadAloudService.hide(ctx)
     }
 
@@ -195,5 +200,4 @@ class ReadingAids(
         /** ページを開き終えてから、読み始める (本文の準備を待つ) までの間 */
         const val START_DELAY_MS = 1_200L
     }
-
 }

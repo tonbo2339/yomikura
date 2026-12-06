@@ -6,6 +6,7 @@ import org.junit.Test
 
 /** ハーメルンの小説情報のタグ行から R-18 を判別する (HamelnRating.isR18)。 */
 class HamelnRatingTest {
+    // テスト用: ハーメルンの小説情報のページ (タグの行と掲載開始の行) を作る
     private fun page(tags: String) = "<table><tr><th>タグ</th><td>$tags</td></tr><tr><th>掲載開始</th><td>2026年</td></tr></table>"
 
     @Test fun R18のタグがあればtrue() {

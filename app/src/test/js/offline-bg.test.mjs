@@ -5,12 +5,15 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { jsPath } from './scripts.mjs';
 
+// 確かめる対象の offline-bg.js の中身 (パスは scripts.mjs の jsPath で得る)。
 const SRC = fs.readFileSync(jsPath('offline/offline-bg.js'), 'utf8');
 
 // job = Kotlin が置く NH_BG_JOB。nh = NH の差し替え。結果は finished に渡された JSON を並べる
 async function run(job, nh = {}) {
+  // 結果の記録先: finished (終わりの報告) と marked (休止した作品)。
   const finished = [];
   const marked = [];
+  // NH の仮の物。既定は成功する動きで、引数 nh で一部だけ差し替える。
   const NH = {
     CHALLENGE: 'challenge',
     adapter: () => ({ id: 'narou' }),
@@ -22,6 +25,7 @@ async function run(job, nh = {}) {
     offlineRun: async () => ({ ok: 1, failedTotal: 0, fails: 0, blocked: false, lastErr: '', bytes: 10 }),
     ...nh,
   };
+  // スクリプトの大域 (NHOffline の窓口・ジョブ・document など) の仮の物。
   const ctx = {
     NH,
     NH_BG_JOB: job,
@@ -33,15 +37,19 @@ async function run(job, nh = {}) {
     document: { documentElement: { dataset: {} } },
     JSON, String,
   };
+  // window を自分自身にして、ページと同じ大域の形にする。
   ctx.window = ctx;
   vm.createContext(ctx);
+  // offline-bg.js を仮の大域の中で動かす (読み込むと保存が始まる)。
   vm.runInContext(SRC, ctx);
   await new Promise((r) => setTimeout(r, 0)); // offlineBgRun の非同期の終わりを待つ
   return { finished, marked };
 }
 
+// テストの一覧 (名前と関数の組)。末尾でまとめて実行する。
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
+// 自動更新のジョブの見本 (refresh: true。目次を読んで保存する)。
 const refresh = { site: 'narou', id: 'n1', url: 'https://ncode.syosetu.com/n1/', refresh: true };
 
 test('自動更新: 目次の代わりに確認画面が出ていたら、休止して「止められた」と知らせる', async () => {
@@ -82,6 +90,7 @@ test('キューからの保存 (refresh でない): 渡された話の一覧で�
   assert.equal(finished[0].ok, 1);
 });
 
+// 結果の集計。失敗は名前と理由を表示し、終了コードを 1 にする。
 let failed = 0;
 for (const [name, fn] of tests) {
   try { await fn(); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + e.message); }

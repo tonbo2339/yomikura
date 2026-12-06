@@ -40,12 +40,13 @@ class SaveStrip(ctx: Context, private val theme: BarTheme, private val queue: Sa
 
     /** キューとサービスの様子に合わせて直す。onQueuePage = 保存キューの画面 (出さない) */
     fun refresh(onQueuePage: Boolean) {
+        // キューの作品と、保存サービスの進み (OfflineStatus.live) を読んで、出す文と色を決める
         val jobs = queue.all()
         val live = OfflineStatus.live
         val active = jobs.count { it.status.active }
         val needsCheck = jobs.any { it.status == SaveQueue.Status.NEEDS_CHECK }
         if (onQueuePage || (active == 0 && !needsCheck)) { view.visibility = View.GONE; return }
-        val more = if (active > 1) " ・ 他 ${active - 1} 作品" else ""
+        val more = if (active > 1) " ・ ほか ${active - 1} 作品" else ""
         // 題名は長いことがあるので最後に置く (1 行に収まらなければ題名の末尾だけが「…」になり、件数は必ず見える)
         val progress = live?.let { " ${it.ok} / ${it.total} 話$more ・ ${it.title}" }.orEmpty()
         val wifiJobs = jobs.count { it.status == SaveQueue.Status.WAIT_WIFI }
@@ -58,6 +59,7 @@ class SaveStrip(ctx: Context, private val theme: BarTheme, private val queue: Sa
             active > 0 -> Triple("順番待ち", " $active 作品", BarTheme.ACCENT)
             else -> Triple("確認が必要", " タップして保存キューを開く", BarTheme.SAVE_ALERT)
         }
+        // 状態の言葉を色付きの太字にして、そのあとに説明をつなげる
         text.text = SpannableString(head + rest).apply {
             setSpan(ForegroundColorSpan(color), 0, head.length, 0)
             setSpan(StyleSpan(Typeface.BOLD), 0, head.length, 0)

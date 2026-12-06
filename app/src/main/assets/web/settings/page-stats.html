@@ -4,8 +4,9 @@
     <label class="cell"><span class="text">読書の統計を記録する</span><input type="checkbox" class="switch" id="stats" data-setting="stats"></label>
   </div>
   <div class="hint"><ul>
-    <li>話の最後まで読むと、1 話として数える</li>
-    <li>記録は端末の中だけにあり、バックアップにも入らない</li>
+    <li>話を最後まで読むと、1 話として数える (オフライン保存で読んだ話も数える)</li>
+    <li>オフにしても、これまでの記録は消えない</li>
+    <li>記録は端末の中だけにあり、書き出しやバックアップにも含まれない</li>
   </ul></div>
   <div class="section-label">読んだ量</div>
   <div class="group" id="statsTable"></div>
@@ -15,9 +16,9 @@
     <div class="cell"><span class="text">最長</span><span class="value" id="stBest"></span></div>
   </div>
   <div class="hint">今日まだ読んでいないときは、昨日までの日数 (今日これから読めば続く)。</div>
-  <div class="section-label">直近 14 日に読んだ話数</div>
+  <div class="section-label">直近 14 日間に読んだ話数</div>
   <div class="group"><div class="cell stat-chart" id="statsChart" role="img"></div></div>
-  <div class="section-label">この 30 日に多く読んだ作品</div>
+  <div class="section-label">過去 30 日間に多く読んだ作品</div>
   <div class="group" id="statsTop"></div>
   <div class="group" style="margin-top:20px">
     <button class="cell danger" id="statsReset">統計の記録を消す</button>

@@ -11,7 +11,7 @@ import org.json.JSONObject
  * NSFW モード中は R18 のドメインへ行くおそれがあるので通信しない (呼ぶ側が確かめる)。アプリ内ページからだけ受け付ける確認は呼ぶ側 (StoreBridge)。
  * どちらも画面のスレッドから呼ばれ、ページは画面に出さない WebView で開く (PageProbe。結果もメインスレッドで返る)。
  */
-class ListFill(private val host: BridgeHost) {
+class ListFill(private val host: PageJs) {
     private val ctx get() = host.activity
 
     /** ids = 作品の ID。ハーメルンの R-18 を判別して作品の r18 を書く。 */
@@ -26,7 +26,7 @@ class ListFill(private val host: BridgeHost) {
         // 判別が止められても、ハーメルン全体は休ませない (更新の確認まで止めない)。判別だけの休みを別に記録する。ハーメルン全体が休み中のときは、判別も行かない
         }, { SiteRest.isResting(ctx, "hameln", auto = true) || SiteRest.isResting(ctx, HAMELN_RATING_REST, auto = true) }, { SiteRest.mark(ctx, HAMELN_RATING_REST) },
             onStopped = { hintAdultGate(AdultGate.Gate.HAMELN) },
-            stop = { NHData.nsfwOn(NHData.settings(ctx)) }) // 判別の途中で NSFW モードがオンになったら、残りは取りに行かない
+            stop = ::shouldStop)
     }
 
     /** ids = 作品の ID。サイトが分からない R18 の作品の sub を書く。 */
@@ -40,8 +40,14 @@ class ListFill(private val host: BridgeHost) {
         }, {
             if (found > 0) host.evalJs("window.nhSubsFilled && nhSubsFilled()")
         }, { SiteRest.isResting(ctx, "narou18", auto = true) }, { SiteRest.mark(ctx, "narou18") },
-            stop = { NHData.nsfwOn(NHData.settings(ctx)) }) // 判別の途中で NSFW モードがオンになったら、残りは取りに行かない
+            stop = ::shouldStop)
     }
+
+    /**
+     * 判別の残りをやめるか: 画面が閉じられた (閉じた画面を持ったまま、誰も見ないページを読み続けない)、
+     * または途中で NSFW モードがオンになった (R18 のドメインへ行かない)
+     */
+    private fun shouldStop(): Boolean = ctx.isDestroyed || NHData.nsfwOn(NHData.settings(ctx))
 
     /**
      * R18 の年齢確認に答えていないとき、答えるよう案内する (アプリの起動 1 回につき、サイトごとに 1 度)。

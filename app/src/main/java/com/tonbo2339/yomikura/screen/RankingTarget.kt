@@ -21,6 +21,7 @@ class RankingTarget(
     /** このページが、設定してあるランキングの行き先そのものか (初期設定のままなら false)。 */
     fun isHere(key: String, url: String?): Boolean = url != null && cfg.hasRankingSetting(key) && cfg.siteRanking(key) == url
 
+    /** そのサイトのランキングの行き先を初期設定に戻し、知らせを出す */
     fun reset(key: String) {
         NHData.update(ctx) { data -> NHData.settingsOf(data).optJSONObject("rankings")?.remove(key) }
         onChanged()

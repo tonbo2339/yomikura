@@ -15,6 +15,7 @@ object MenuItems {
     /** group = 設定画面の見出し */
     data class Item(val key: String, val label: String, val group: String, val default: Boolean)
 
+    /** 項目のキー (保存データの settings.menuItems のキーになるので、変えない) */
     const val LATER = "later"
     const val SAVE = "save"
     const val RANKING = "ranking"
@@ -27,8 +28,9 @@ object MenuItems {
     const val OPEN_BROWSER = "openBrowser"
     const val DIAGNOSE = "diagnose"
 
+    /** メニューに出せる項目の全部 (並びは設定画面の並び) */
     val ALL = listOf(
-        Item(LATER, "後で読むに追加・リストから削除", "作品", true),
+        Item(LATER, "「後で読む」に追加・リストから削除", "作品", true),
         Item(SAVE, "オフライン保存", "作品", true),
         Item(RANKING, "ランキングの行き先に設定", "作品", true),
         Item(VIEWER, "表示の設定", "読書の補助", true),

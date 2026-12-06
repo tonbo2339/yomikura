@@ -4,6 +4,7 @@ import org.json.JSONObject
 
 /** 対応サイトの定義 (サイト一覧・メニュー・更新の確認の対象)。画面 (MainActivity) から切り離した、Android の画面に依存しない値と計算。 */
 object SiteConfig {
+    /** 1 つのサイトの定義。key = 内部の id、label = 表示名、ranking = ランキングの URL、top = トップの URL、r18 = R18 のサイトか。 */
     class Site(val key: String, val label: String, val ranking: String, val top: String, val r18: Boolean = false)
 
     // ---- アプリ内ページ ----
@@ -39,25 +40,25 @@ object SiteConfig {
 
     // タブのメニュー: どのサイトも トップページ / ランキング / 作品検索 / しおり・ブックマーク / マイページ
     val NAROU_MENU = listOf(
-        "トップページ" to "https://yomou.syosetu.com/",
-        "ランキング" to RANKING_SLOT,
-        "作品検索" to "https://yomou.syosetu.com/search.php",
-        "ブックマーク" to "https://syosetu.com/favnovelmain/list/",
-        "マイページ" to NAROU_MYPAGE,
+        MenuItem(MenuKind.HOME, "トップページ", "https://yomou.syosetu.com/"),
+        MenuItem(MenuKind.RANKING, "ランキング", RANKING_SLOT),
+        MenuItem(MenuKind.SEARCH, "作品検索", "https://yomou.syosetu.com/search.php"),
+        MenuItem(MenuKind.BOOKMARK, "ブックマーク", "https://syosetu.com/favnovelmain/list/"),
+        MenuItem(MenuKind.MYPAGE, "マイページ", NAROU_MYPAGE),
     )
     val HAMELN_MENU = listOf(
-        "トップページ" to "https://syosetu.org/",
-        "ランキング" to RANKING_SLOT,
-        "作品検索" to "https://syosetu.org/search/?mode=search",
-        "しおり" to "https://syosetu.org/?mode=siori2_view&type=2",
-        "マイページ" to "https://syosetu.org/?mode=login",
+        MenuItem(MenuKind.HOME, "トップページ", "https://syosetu.org/"),
+        MenuItem(MenuKind.RANKING, "ランキング", RANKING_SLOT),
+        MenuItem(MenuKind.SEARCH, "作品検索", "https://syosetu.org/search/?mode=search"),
+        MenuItem(MenuKind.BOOKMARK, "しおり", "https://syosetu.org/?mode=siori2_view&type=2"),
+        MenuItem(MenuKind.MYPAGE, "マイページ", "https://syosetu.org/?mode=login"),
     )
     val KAKUYOMU_MENU = listOf(
-        "トップページ" to "https://kakuyomu.jp/",
-        "ランキング" to RANKING_SLOT,
-        "作品検索" to "https://kakuyomu.jp/search",
-        "フォロー中の小説" to "https://kakuyomu.jp/my/antenna/works",
-        "マイページ" to "https://kakuyomu.jp/my",
+        MenuItem(MenuKind.HOME, "トップページ", "https://kakuyomu.jp/"),
+        MenuItem(MenuKind.RANKING, "ランキング", RANKING_SLOT),
+        MenuItem(MenuKind.SEARCH, "作品検索", "https://kakuyomu.jp/search"),
+        MenuItem(MenuKind.BOOKMARK, "フォロー中の小説", "https://kakuyomu.jp/my/antenna/works"),
+        MenuItem(MenuKind.MYPAGE, "マイページ", "https://kakuyomu.jp/my"),
     )
 
     /** 各サイトのログイン画面 (巡回の結果の「ログイン」ボタン) */
@@ -93,8 +94,10 @@ object SiteConfig {
         return shown && (st.optJSONObject("collectSites")?.optBoolean(id, true) ?: true)
     }
 
+    /** 更新の確認の対象になるサイトの id か */
     fun isCollectSite(id: String): Boolean = id in COLLECT_ORDER
 
+    /** 更新の確認の対象のサイトが 1 つでもあるか (collectOn の判定) */
     fun collectAny(data: JSONObject): Boolean = COLLECT_ORDER.any { collectOn(data, it) }
 
     /**
@@ -104,6 +107,7 @@ object SiteConfig {
     fun collectActive(data: JSONObject, id: String): Boolean =
         collectOn(data, id) && (data.optJSONObject("logins")?.optBoolean(if (id == "narou18") "narou" else id, true) ?: true)
 
+    /** collectActive の対象 (ログインしているサイト) が 1 つでもあるか */
     fun collectAnyActive(data: JSONObject): Boolean = COLLECT_ORDER.any { collectActive(data, it) }
 
     /**
@@ -119,3 +123,9 @@ object SiteConfig {
             ?.let { COLLECT_PAGES.getValue(it) + "#nh-collect-$mode" }
     }
 }
+
+/** タブのメニュー項目の種類 (記号を選ぶ元。項目名を変えても記号が変わらないよう、名前の文字列では決めない)。 */
+enum class MenuKind { HOME, RANKING, SEARCH, BOOKMARK, MYPAGE }
+
+/** タブのメニューの 1 項目。label = 表示名、url = 行き先 (ランキングは SiteConfig.RANKING_SLOT のまま渡し、設定の行き先へ差し替える)。 */
+class MenuItem(val kind: MenuKind, val label: String, val url: String)

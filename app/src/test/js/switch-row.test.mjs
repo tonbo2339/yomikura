@@ -7,7 +7,9 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
+// app 内の資産 (assets/) のパスを返す。
 const MAIN = (p) => fileURLToPath(new URL('../../main/assets/' + p, import.meta.url));
+// linkedom を候補の場所から探して読み込む。見つからなければ null。
 function findLinkedom() {
   const bases = [process.env.NH_TEST_DEPS, fileURLToPath(new URL('../../../../', import.meta.url)), process.cwd()].filter(Boolean);
   for (const b of bases) {
@@ -15,18 +17,22 @@ function findLinkedom() {
   }
   return null;
 }
+// linkedom が無ければ、このテストは飛ばす (終了コードは 0)。
 const linkedom = findLinkedom();
 if (!linkedom) {
   console.log('skip switch-row.test.mjs: linkedom が見つかりません (npm i --no-save linkedom)');
   process.exit(0);
 }
 
+// 空のページを作り、共通の部品 (core/base.js の NH.el など) を読める大域を用意する。
 const { document, window } = linkedom.parseHTML('<!doctype html><html><body></body></html>');
 const ctx = vm.createContext({ document, window, console, NHStore: undefined, localStorage: { getItem: () => null, setItem: () => {} } });
 vm.runInContext(fs.readFileSync(MAIN('js/core/base.js'), 'utf8'), ctx);
 const app = fs.readFileSync(MAIN('web/app.js'), 'utf8');
+// switchRow の関数の本体を、最初の閉じ波括弧 (行頭の }) まで切り出す。
 const src = app.match(/function switchRow[\s\S]*?\r?\n}\r?\n/);
 assert.ok(src, 'app.js に switchRow が見つからない');
+// 切り出した switchRow を、テストから呼べるように大域へ出す。
 vm.runInContext('const el = window.NH.el;\n' + src[0] + '\nglobalThis.switchRow = switchRow;', ctx);
 const switchRow = ctx.switchRow;
 

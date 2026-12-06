@@ -11,12 +11,15 @@ import android.webkit.JavascriptInterface
  */
 open class BgStore(private val ctx: Context, private val onChanged: () -> Unit) {
 
+    /** 保存データの JSON を返す。合言葉が違えば空。 */
     @JavascriptInterface
     fun get(t: String?): String = if (t == NHData.token) NHData.get(ctx) else ""
 
+    /** 保存データの版番号 */
     @JavascriptInterface
     fun version(): Long = NHData.version
 
+    /** 保存データを書き、onChanged を呼ぶ。合言葉が違えば何もしない。 */
     @JavascriptInterface
     fun set(json: String, t: String?) {
         if (t != NHData.token) return
@@ -24,6 +27,7 @@ open class BgStore(private val ctx: Context, private val onChanged: () -> Unit) 
         onChanged()
     }
 
+    /** 版が v のままなら書いて true (違えば false。書けたときだけ onChanged を呼ぶ)。 */
     @JavascriptInterface
     fun setIf(json: String, v: Long, t: String?): Boolean {
         if (t != NHData.token) return false

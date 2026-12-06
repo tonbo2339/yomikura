@@ -21,6 +21,7 @@ class ChallengeScreen(private val activity: Activity) {
     /** いま出しているサイト (閉じたら null) */
     private var shownSite: String? = null
 
+    /** WebView を全画面のダイアログに入れて出す。出ていた画面は先に閉じる */
     fun show(site: String, title: String, web: WebView) {
         dismiss()
         if (activity.isFinishing || activity.isDestroyed) return

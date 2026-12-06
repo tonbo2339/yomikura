@@ -17,8 +17,8 @@ import android.widget.TextView
 /**
  * 上部バー右端の「⋮」から開くメニュー。Chrome / Edge のように、上段に記号付きのボタン (戻る・進む・先頭へ・末尾へ)、
  * 下段に記号付きの項目を並べる。使えない項目は薄く出し、押しても何も起きない。
+ * いまメニューが開いているか (開いている間は、端から出したバーを隠さない) は [opened] で分かる。
  */
-/** いまメニューが開いているか (開いている間は、端から出したバーを隠さない)。[opened] で分かる */
 class MainMenu(
     private val ctx: Context,
     private val dp: Float,
@@ -42,17 +42,18 @@ class MainMenu(
         private var current: PopupWindow? = null
         /** 開いているメニューを閉じる (回転・窓の大きさの変更で、押したボタンの位置が動くので) */
         fun dismissOpen() { current?.dismiss() }
-        /** メニューが開いた (true) / 全部閉じた (false) ときに呼ぶ。UI スレッド */
-        var onOpenChanged: ((Boolean) -> Unit)? = null
     }
 
+    /** dp の数字を px にする */
     private fun px(v: Int) = (v * dp).toInt()
 
+    /** 記号の色を配色にそろえ、使えない項目は薄くする */
     private fun tint(icon: ImageView, enabled: Boolean) {
         icon.imageTintList = ColorStateList.valueOf(fg)
         icon.alpha = if (enabled) 1f else 0.35f
     }
 
+    /** 押したらメニューを閉じてから動作する。使えない項目は押せないようにする */
     private fun press(view: View, a: Action) {
         view.isEnabled = a.enabled
         if (a.enabled) view.setOnClickListener { popup?.dismiss(); a.run() }
@@ -94,6 +95,7 @@ class MainMenu(
         return row.also { it.minimumHeight = px(48) }
     }
 
+    /** 区切り線 (1dp の半分ほどの細さ) */
     private fun divider() = View(ctx).apply { setBackgroundColor(line) }
 
     /**
@@ -101,6 +103,7 @@ class MainMenu(
      * alignEnd = anchor の右端にそろえる (右端のボタン用)。false なら左端にそろえる (左側のタブ用)。
      */
     fun show(anchor: View, top: List<Action>, groups: List<List<Action>>, alignEnd: Boolean = true, widthDp: Int = 310) {
+        // 中身は縦の 1 本: 上段 (あれば) が先頭、下段はグループごとに区切り線で分ける
         val content = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         groups.forEachIndexed { i, g ->
             if (top.isNotEmpty() || i > 0) content.addView(divider(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, maxOf(1, px(1) / 2)))
@@ -125,7 +128,7 @@ class MainMenu(
         popup = w
         current = w
         opened++
-        onOpenChanged?.invoke(true)
+
         // 外を押して閉じたときの位置を覚えておく (閉じたあと、そこにあるバーのボタンを押したことにする。OutsideTap)
         var outside: Pair<Float, Float>? = null
         // 外の押下は、ACTION_OUTSIDE か、メニューの外の座標の ACTION_DOWN で届く (実機では、後者で届いた)
@@ -135,7 +138,7 @@ class MainMenu(
             false
         }
         w.setOnDismissListener {
-            opened--; if (current === w) current = null; onOpenChanged?.invoke(opened > 0)
+            opened--; if (current === w) current = null
             outside?.let { (x, y) -> OutsideTap.press(anchor, x, y) }
         }
         val loc = IntArray(2).also { anchor.getLocationInWindow(it) }
@@ -147,6 +150,7 @@ class MainMenu(
         }
         // 下に収まるときは、ふつうに押したボタンの下へ。画面の下の方 (左右のバーの ⋮ など) で下に収まらないときや、横にはみ出すときは、
         // ボタンの横・上へずらして、全部が画面に入る位置に出す
+        // 下に収まるかで出し方を分ける (下 / 横へずらす / 上へ伸ばす)
         val fitsBelow = winH - (loc[1] + anchor.height) >= h
         val x0 = if (alignEnd) loc[0] + anchor.width - wpx else loc[0]
         val fitsSide = x0 >= 0 && x0 + wpx <= winW

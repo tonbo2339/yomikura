@@ -13,8 +13,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- 端末の再起動後に、確認のアラームを掛け直す -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- 決めた時刻どおりに確認する (Android 13 以降はこちら。ストア外のアプリはインストール時に許可される) -->
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- 決めた時刻どおりに確認する (Android 12 まで。13 以降の USE_EXACT_ALARM は、版ごとの manifest で決める。付けない版は 10 分の幅のアラームで確認する) -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
 
     <!-- 「ほかのブラウザで開く」(MainActivity.openInBrowser) が、入っているブラウザを探すため -->

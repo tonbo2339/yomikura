@@ -6,6 +6,20 @@ function saveFailed(wrote) {
   if (NH.updateGaveUp) { render(); snack('保存できませんでした。もう一度お試しください'); return true; } // 書き込みを断られ続けた (ほかが書き続けている)
   return false;
 }
+// 履歴・お気に入りの行の「後で読むに追加」。x = 履歴かお気に入りの項目 (url が無ければ公式の履歴の siteUrl)、btn = 押したボタン (追加の動きを見せてから描き直す)
+function addLaterFrom(x, btn) {
+  let r = null; // NH.update がやり直したときのために、fn の中で決め直す。書かなかったときは null のまま
+  NH.update((dd) => {
+    // 追加の規則は NH.addLater に任せる (連載状態・全話数・読書位置を履歴から引き継ぐ)
+    const w = { site: x.site, id: x.id, url: x.url || x.siteUrl };
+    r = NH.addLater(dd, w, x.title || x.id, x.status);
+    if (r === 'added' && x.sub) NH.findItem(dd, w).sub = x.sub;
+  });
+  if (saveFailed(r)) return;
+  snack('後で読むに追加しました');
+  burstAdd(btn, render);
+}
+// データを変える操作の共通の流れ。変更前後を取り、message があれば「元に戻す」つきで知らせる (無ければ前の「元に戻す」を消す)
 function mutate(fn, message) {
   let before = null, after = null; // 変更前と変更後の写し
   const copy = (d) => JSON.parse(JSON.stringify({ readLater: d.readLater, progress: d.progress || {} }));
@@ -44,13 +58,16 @@ function mutateOrder(fn, message) {
   if (message && before.join('\n') !== after.join('\n')) snack(message, () => { NH.update((x) => { x.readLater = restoreOrder(x.readLater, before); }); render(); });
   else hideSnack();
 }
+// 作品 1 つの中身を fn で書き換える (元に戻せる)
 function patch(key, fn) { mutate((d) => { const x = d.readLater.find((y) => y.key === key); if (x) fn(x); }); }
+// 作品をリストから削除し、その読書位置も消す (元に戻せる)
 function remove(key) { mutate((d) => { d.readLater = d.readLater.filter((x) => x.key !== key); NH.dropProgress(d, [key]); }, 'リストから削除しました'); }
 // 選択モードでまとめて削除 (1 回で元に戻せる)
 function removeMany(keys) {
   if (!keys.length) return;
   mutate((d) => { const gone = new Set(keys); d.readLater = d.readLater.filter((x) => !gone.has(x.key)); NH.dropProgress(d, keys); }, keys.length + ' 作品をリストから削除しました');
 }
+// 作品を「後で読む」と「更新」のタブの間で移す (手で移したことも覚える)
 function switchKind(key) {
   const it = load().readLater.find((y) => y.key === key);
   if (!it) return;
@@ -63,12 +80,14 @@ function switchKind(key) {
     if (to === 'update') x.manualKind = true; else delete x.manualKind;
   }, '「' + (to === 'later' ? '後で読む' : '更新') + '」タブへ移しました');
 }
+// 作品を一覧の先頭へ移す
 function toTop(key) {
   mutateOrder((d) => {
     const i = d.readLater.findIndex((x) => x.key === key);
     if (i > 0) d.readLater.unshift(d.readLater.splice(i, 1)[0]);
   }, '先頭へ移しました');
 }
+// 作品を一覧の末尾へ移す
 function toBottom(key) {
   mutateOrder((d) => {
     const i = d.readLater.findIndex((x) => x.key === key);
@@ -80,15 +99,21 @@ function move(key, delta, visible) {
   const pos = visible.findIndex((x) => x.key === key);
   const to = pos + delta;
   if (pos < 0 || to < 0 || to >= visible.length) return;
+  const btnsOf = () => [...document.querySelectorAll('[data-move]')].filter((b) => b.dataset.key === key);
+  const topOf = () => { const b = btnsOf()[0]; const c = b && b.closest('.item'); return c ? c.getBoundingClientRect().top : null; };
+  const before = topOf();
   mutate((d) => {
     const a = d.readLater.findIndex((x) => x.key === key);
     const b = d.readLater.findIndex((x) => x.key === visible[to].key);
     if (a < 0 || b < 0) return; // 動かしているあいだに、どちらかが消えた (更新の確認など)。入れ替えると、リストに空の項目が入る
     [d.readLater[a], d.readLater[b]] = [d.readLater[b], d.readLater[a]];
   });
+  // 動かした作品が、押した指の下に残るようにスクロールする (続けて押せる。動かさないと、作品だけが 1 つ先へ逃げる)
+  const after = topOf();
+  if (before != null && after != null && after !== before) scrollBy(0, after - before);
   // 描き直すとボタンが作り直されるので、動かした作品の同じ向きのボタンへフォーカスを戻す (端に着いたら反対の向き。TalkBack・キーボードで続けて動かせるように)
-  const btns = [...document.querySelectorAll('[data-move]')].filter((b) => b.dataset.key === key);
+  const btns = btnsOf();
   const want = delta < 0 ? 'up' : 'down';
   const b = btns.find((x) => x.dataset.move === want && !x.disabled) || btns.find((x) => !x.disabled);
-  if (b) b.focus({ preventScroll: false });
+  if (b) b.focus({ preventScroll: true });
 }

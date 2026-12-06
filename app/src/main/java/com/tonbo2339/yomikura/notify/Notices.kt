@@ -12,7 +12,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
 /**
@@ -27,7 +29,7 @@ object Notices {
     /** チャンネル (id はユーザーの端末に残るので変えない)。 */
     enum class Channel(val id: String, val label: String, val importance: Int) {
         UPDATES("updates", "更新のお知らせ", NotificationManager.IMPORTANCE_DEFAULT),
-        OFFLINE_PROGRESS("offline_progress", "オフライン保存の進み", NotificationManager.IMPORTANCE_LOW),
+        OFFLINE_PROGRESS("offline_progress", "オフライン保存の進み具合", NotificationManager.IMPORTANCE_LOW),
         OFFLINE_DONE("offline_done", "オフライン保存のお知らせ", NotificationManager.IMPORTANCE_DEFAULT),
         READ_ALOUD("read_aloud", "読み上げ", NotificationManager.IMPORTANCE_LOW),
     }
@@ -44,9 +46,26 @@ object Notices {
     private const val LARGE_PX = 128
     private const val TAG = "Yomikura.notify"
 
-    /** 通知を出してよいか (Android 13 以降は許可が要る)。 */
-    fun allowed(ctx: Context): Boolean = Build.VERSION.SDK_INT < 33 ||
+    /** 通知を出せるか: Android 13 以降の許可があり、端末の設定でこのアプリの通知がオフにされていないとき (canPost)。 */
+    fun allowed(ctx: Context): Boolean =
+        canPost(Build.VERSION.SDK_INT, permissionGranted(ctx), NotificationManagerCompat.from(ctx).areNotificationsEnabled())
+
+    /** 通知の許可 (Android 13 以降の実行時の許可) があるか。12 以下は許可が無いので true。OS の許可の画面を出すかの判断に使う */
+    fun permissionGranted(ctx: Context): Boolean = Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    /** 通知を出せるかの判断 (Android に依存しない。単体テストで使う)。appEnabled = 端末の設定でこのアプリの通知がオンか (12 以下でも切れる) */
+    fun canPost(sdk: Int, granted: Boolean, appEnabled: Boolean): Boolean = (sdk < 33 || granted) && appEnabled
+
+    /** 端末の設定の、このアプリの通知の画面を開く (許可はあるのに、通知がオフにされているとき)。開けなければ false */
+    fun openSettings(ctx: Context): Boolean = try {
+        ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (e: android.content.ActivityNotFoundException) {
+        Diag.w(TAG, "通知の設定", e)
+        false
+    }
 
     /** チャンネルを (無ければ) 作り、そのチャンネルの組み立て役を返す。 */
     fun builder(ctx: Context, ch: Channel, branded: Boolean = true): NotificationCompat.Builder {
@@ -69,6 +88,7 @@ object Notices {
         false
     }
 
+    /** 番号 id の通知を消す */
     fun cancel(ctx: Context, id: Int) {
         ctx.getSystemService(NotificationManager::class.java).cancel(id)
     }

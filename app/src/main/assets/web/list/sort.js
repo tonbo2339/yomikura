@@ -15,6 +15,32 @@ const SORT_KEY = {
 const COLLATOR = new Intl.Collator('ja'); // 名前順・サイト順の文字比較 (比べるたびに localeCompare で照合の設定を作らない)
 // 保存データの並べ替えの種類を返す (知らない値や未設定なら、手動の並び)
 const sortMode = (d) => (SORT_KEY[d.settings && d.settings.listSort] ? d.settings.listSort : 'manual');
+
+// ---- 並べ替えの選択メニュー (ばねで開く。部品は web/spring-dropdown.js) ----
+var sortDd = null; // いまの #sortDd に作った部品 (render から読むので var)
+// 選択メニューを (無ければ) 作り、今の並べ替え mode に合わせる。選ぶと設定 listSort に覚えて、描き直す
+// タブを切り替えると #sortDd ごと新しくなる (tabswipe.js の paneSkeleton) ので、そのときは前の部品を捨てて作り直す
+function sortPicker(mode) {
+  const host = $('sortDd');
+  if (!sortDd || sortDd.host !== host) {
+    if (sortDd) sortDd.destroy();
+    sortDd = springDropdown(host, {
+      items: SORTS.map(([key, label]) => ({ key, label })),
+      selectedKey: mode,
+      label: '並べ替え',
+      align: 'right',
+      back: true, // Android の「戻る」でメニューだけ閉じる (シートと同じく、履歴に 1 つ積む)
+      // メニューは、上に貼り付いている帯 (タブ・選択中の帯) の下から、画面の下端までに収める
+      bounds: () => ({ top: Math.max(0, ...[...document.querySelectorAll('.tabbar, .selbar:not([hidden])')].map((b) => b.getBoundingClientRect().bottom)) }),
+      onPick: (it) => { NH.setSetting('listSort', it.key); render(); },
+    });
+  }
+  sortDd.select(mode);
+  if ($('sortRow').hidden) sortPickerClose();
+}
+// 並べ替えの欄を隠すとき、開いたままのメニューを残さない (動かさずに閉じる)
+function sortPickerClose() { if (sortDd && sortDd.isOpen) sortDd.close({ instant: true, focus: false }); }
+
 // 同じ値の作品は手動の順のまま (Array.prototype.sort は安定)
 function sortItems(items, mode) {
   const k = SORT_KEY[mode];

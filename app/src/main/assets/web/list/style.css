@@ -1,5 +1,6 @@
-  .sortrow { display: flex; justify-content: flex-end; margin: 0 0 8px; font-size: 13px; color: var(--sub); }
-  .sortrow select { font: inherit; color: var(--fg); background: var(--surface-2); border: 0; border-radius: 10px; padding: 6px 10px; }
+  /* 並べ替えの欄: 見出しと、ばねで開く選択メニュー (spring-dropdown.js)。メニューが、下の絞り込み・カードより上に重なるように、欄ごと前へ出す */
+  .sortrow { position: relative; z-index: 4; display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; color: var(--sub); }
+  .sortrow > span { flex: none; }
   .check-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; min-height: 1em; font-size: 13px; color: var(--sub); }
   .check-row[hidden] { display: none; }
   .hday { font-size: 12px; font-weight: 700; color: var(--sub); letter-spacing: .08em; margin: 18px 4px 8px; }

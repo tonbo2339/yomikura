@@ -47,8 +47,8 @@ function renderList() {
   tabIndicator(tabs); // 選びの印を、今のタブ (動いている途中なら、その続き) に描く (list/tabswipe.js)
 
   // お気に入り・履歴のタブは専用の描画に任せ、ここから下の作品の一覧は作らない
-  if (ui.tab === 'fav') { $('sortRow').hidden = true; syncSelect(null); return renderFav(d); }
-  if (ui.tab === 'history') { $('sortRow').hidden = true; syncSelect(null); return renderHistory(d); } // 並べ替えは作品の一覧だけ
+  if (ui.tab === 'fav') { $('sortRow').hidden = true; sortPickerClose(); syncSelect(null); return renderFav(d); }
+  if (ui.tab === 'history') { $('sortRow').hidden = true; sortPickerClose(); syncSelect(null); return renderHistory(d); } // 並べ替えは作品の一覧だけ
   // 絞り込み (このタブにある分だけ)。検索中も、いまのタブの中だけを探す
   const terms = queryTerms();
   const tabItems = shown.filter((x) => kindOf(x) === ui.tab);
@@ -74,15 +74,9 @@ function renderList() {
   const mode = sortMode(d);
   const visible = sortItems(inTab.filter((x) => (!ui.site || NH.siteKey(x) === ui.site) && (!ui.tag || NH.tagsOf(x).includes(ui.tag)) && (!ui.status || x.status === ui.status)), mode);
   // 並べ替えの欄 (選ぶと設定に覚える)
-  const sel = $('sortSel');
-  if (!sel.dataset.ready) {
-    sel.dataset.ready = '1';
-    SORTS.forEach(([k, label]) => sel.appendChild(el('option', '', label)).value = k);
-    sel.addEventListener('change', () => { NH.setSetting('listSort', sel.value); render(); });
-  }
-  sel.value = mode;
   syncSelect(visible);
   $('sortRow').hidden = inTab.length < 2; // 並べる作品が 2 つ以上あるときだけ
+  sortPicker(mode); // 選択メニューを (無ければ) 作り、今の並べ替えに合わせる (list/sort.js)
   // 上のカードと作品の一覧の置き場を、空にして作り直す準備をする
   const hero = $('hero'); hero.innerHTML = '';
   const root = $('active'); root.innerHTML = '';

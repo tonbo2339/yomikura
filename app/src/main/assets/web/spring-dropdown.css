@@ -1,0 +1,23 @@
+/* ばねで開く選択メニュー (spring-dropdown.js)。色・角丸は app.css の値を使う (アプリの色・ライト / ダークに付いていく) */
+.sdd { position: relative; display: inline-block; max-width: 100%; }
+.sdd-trigger { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 32px; padding: 6px 8px 6px 12px; border-radius: 10px; background: var(--surface-2); color: var(--fg); text-align: left; transition: background .2s; }
+.sdd.open .sdd-trigger { background: var(--surface-3); }
+.sdd-value { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.sdd-chev { flex: none; display: flex; color: var(--sub); will-change: transform; }
+.sdd-chev svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* メニュー: ボタンの下 (.up は上)。高さ・透け・横の伸びは JS が動かす。上に固定の帯 (z-index 5 以上) よりは下、一覧の中身よりは上 */
+.sdd-menu { position: absolute; z-index: 4; top: calc(100% + 8px); left: 0; width: max-content; min-width: 100%; max-width: min(380px, calc(100vw - 16px)); height: 0; overflow: hidden;
+  border-radius: 14px; background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--shadow-lg); transform-origin: 50% 0; opacity: 0; will-change: transform, height, opacity; }
+.sdd-menu.up { top: auto; bottom: calc(100% + 8px); transform-origin: 50% 100%; }
+.sdd-scroll { height: 100%; overflow: hidden; overscroll-behavior: contain; }
+.sdd-scroll.scrolls { overflow-y: auto; } /* 画面に入りきらないときだけ、中をスクロールする */
+.sdd-list { position: relative; padding: 6px; }
+.sdd-list:focus { outline: none; } /* 開いている間、キーを受けるためにフォーカスを置くだけ (今の行はハイライトで示す) */
+.sdd-hl { position: absolute; left: 6px; right: 6px; top: 0; border-radius: 10px; background: var(--accent-soft); opacity: 0; pointer-events: none; will-change: transform, height; }
+/* 行の高さは中身で決まる (文字を大きくしても切れない)。JS が開くときに測る */
+.sdd-row { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 10px 8px 12px; border-radius: 10px;
+  font-size: 15px; line-height: 1.4; color: var(--fg); cursor: pointer; opacity: 0; will-change: transform, opacity; user-select: none; -webkit-user-select: none; }
+.sdd-label { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.sdd-tick { flex: none; display: flex; color: var(--accent); }
+.sdd-tick svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.sdd-tick path { stroke-dasharray: 22; stroke-dashoffset: 22; }

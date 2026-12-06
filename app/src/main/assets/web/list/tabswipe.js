@@ -89,8 +89,8 @@ function paneSkeleton(pane) {
   [...pane.children].forEach((c) => {
     if (c.id !== 'sortRow') { sk.appendChild(c.cloneNode(false)); return; }
     const row = sk.appendChild(c.cloneNode(true));
-    const sel = row.querySelector('select');
-    sel.replaceChildren(); sel.removeAttribute('data-ready');
+    const dd = row.querySelector('#sortDd'); // 選択メニューの置き場は空にする (写した中身には受け口が無い。render の sortPicker が作り直す)
+    dd.replaceChildren(); dd.className = '';
   });
   return sk;
 }

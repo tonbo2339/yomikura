@@ -41,7 +41,7 @@ let scene = null, sceneAt = -1, unwatch = () => {};
 function playMock() {
   if (scene) scene.stop();
   unwatch(); unwatch = () => {};
-  stages.forEach((s) => { s.replaceChildren(); s.style.fontSize = ''; });
+  stages.forEach((s) => { s.replaceChildren(); s.style.fontSize = ''; delete s.dataset.fit; s.classList.remove('tm-tight'); });
   scene = null; sceneAt = cur;
   if (document.visibilityState !== 'visible') return;
   const make = TUT_MOCKS[TUTORIAL_SLIDES[cur].mock];

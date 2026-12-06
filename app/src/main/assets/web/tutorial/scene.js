@@ -60,11 +60,24 @@ function tutFinger(sc) {
   };
 }
 
-// 見本の横の並び (タブバー・ボタンの列など) が箱からはみ出すときは、見本の文字を小さくして収める (端末の文字を大きくしたとき)。
-// 見本の文字の大きさは、箱 (.tm) の大きさに対する em で書いてあるので、箱の文字だけを変えれば足りる。WebView の文字の拡大がかかった値を測って割り戻すと二重に縮むので、小さい方へ順に試す。
-// 縮めるだけで、大きくは戻さない (戻すと、部品の大きさの変化を見張っているとき、縮める・戻すをくり返す)
+// 見本は飾りの絵 (読み上げの対象外) なので、端末の文字の大きさの設定に関係なく、同じ見た目で描く。
+// WebView は文字の拡大 (textZoom) を、指定した px にさらに掛ける。見本の枠は px で決まっているので、そのままだと文字だけが大きくなってはみ出す。
+// そこで、拡大の倍率を測り、箱 (.tm) の文字をその分だけ割り戻す (見本の文字は箱に対する em で書いてあるので、箱だけ変えれば足りる)。
+function tutTextZoom() {
+  const p = document.createElement('i');
+  p.style.cssText = 'position:absolute;visibility:hidden;font-size:100px';
+  document.body.appendChild(p);
+  const z = parseFloat(getComputedStyle(p).fontSize) / 100;
+  p.remove();
+  return z > 0 ? z : 1;
+}
+// それでも見本の横の並び (タブバー・ボタンの列など) が箱からはみ出すとき (狭い画面) は、見本の文字を順に小さくして収める。
+// 縮めるだけで、大きくは戻さない (戻すと、部品の大きさの変化を見張っているとき、縮める・戻すをくり返す)。いまの段階は dataset.fit (拡大を割り戻す前の px)
 const TUT_FIT_SIZES = [12, 11, 10, 9, 8];
 function tutFit(stage) {
+  const z = tutTextZoom();
+  const set = (px) => { stage.dataset.fit = px; stage.style.fontSize = (px / z).toFixed(2) + 'px'; };
+  if (!stage.dataset.fit) set(TUT_FIT_SIZES[0]);
   const rows = stage.querySelectorAll('.tm-bar, .tm-top, .tm-row, .tm-guide, .tm-tabbar');
   // はみ出すか: 横に並ぶ子の幅 (transform の影響を受けない offsetWidth) と隙間・余白の合計が、列の幅を超えるか。
   // scrollWidth は使わない (弾んで出る途中で縮んでいる部品の分を数えないので、はみ出しを見落とす)
@@ -77,17 +90,18 @@ function tutFit(stage) {
   };
   const over = () => [...rows].some((n) => need(n) > n.clientWidth + 1);
   if (!over()) return;
-  const now = parseFloat(stage.style.fontSize) || TUT_FIT_SIZES[0];
+  const now = Number(stage.dataset.fit);
   for (const px of TUT_FIT_SIZES.filter((p) => p < now)) {
-    stage.style.fontSize = px + 'px';
+    set(px);
     if (!over()) return;
   }
+  stage.classList.add('tm-tight'); // 一番小さな文字でも収まらない (とても大きな文字の設定): 短い名前を持つ部品は、短い名前に切り替える
 }
 // 見本の部品の大きさが変わったら (フォントの読み込み・数の表示の変化など)、収まるか測り直す。戻り値は見張りをやめる関数
 function tutWatchFit(stage) {
   tutFit(stage);
   if (typeof ResizeObserver === 'undefined') return () => {};
   const ro = new ResizeObserver(() => tutFit(stage));
-  stage.querySelectorAll('.tm-bar > *, .tm-top > *, .tm-row > *, .tm-guide > *').forEach((n) => ro.observe(n));
+  stage.querySelectorAll('.tm-bar > *, .tm-top > *, .tm-row > *, .tm-guide > *, .tm-tabbar > *').forEach((n) => ro.observe(n));
   return () => ro.disconnect();
 }

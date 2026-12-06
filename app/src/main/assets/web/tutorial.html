@@ -7,14 +7,17 @@
 <title>使い方</title>
 <link rel="stylesheet" href="app.css">
 <style>
-  main { display: flex; flex-direction: column; min-height: 100vh; padding-bottom: 16px; }
+  /* 画面ちょうどの高さに固定する (共通の body の下の余白と足すと、ページ全体が少し縦にスクロールしてしまう)。入りきらない分は、スライドの中だけでスクロールする */
+  body { padding-bottom: 0; }
+  main { display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding-bottom: 16px; }
   .tut-top { display: flex; justify-content: flex-end; padding-top: 8px; }
   .tut-skip { color: var(--accent-text); font-size: 15px; font-weight: 600; padding: 10px 12px; border-radius: 12px; }
-  .tut-track { flex: 1; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -16px; }
+  .tut-track { flex: 1; min-height: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -16px; }
   .tut-track::-webkit-scrollbar { display: none; }
   .tut-slide { flex: 0 0 100%; scroll-snap-align: center; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 16px 32px; box-sizing: border-box; overflow-y: auto; }
   /* 縦に真ん中へ寄せる。入りきらない (小さな画面・大きな文字) ときは、上を切らずにスクロールできるよう、justify-content ではなく余白で寄せる */
   .tut-slide > :first-child { margin-top: auto; } .tut-slide > :last-child { margin-bottom: auto; }
+  .tut-slide > * { flex-shrink: 0; } /* 入りきらないとき、見本を押しつぶさずにスクロールさせる */
   .tut-slide h1 { font-size: 24px; margin: 0 0 14px; line-height: 1.3; }
   .tut-slide p { margin: 0; font-size: 16px; line-height: 1.8; color: var(--sub); max-width: 28em; }
   .tut-dots { display: flex; justify-content: center; gap: 8px; padding: 12px 0; }

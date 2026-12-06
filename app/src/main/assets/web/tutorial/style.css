@@ -37,7 +37,10 @@
   .tm-pos-right .tm-view { padding: 10px 50px 10px 12px; }
   .tm-tabbar { position: absolute; display: flex; align-items: center; gap: 4px; background: var(--surface); box-shadow: 0 1px 0 var(--line); }
   .tm-pos-top .tm-tabbar { left: 0; right: 0; top: 0; height: 32px; padding: 0 6px; }
+  .tm-phone.tm-pos-top { inset: 10px 24px; } /* 上に置くタブバーは横に長いので、枠を広げる */
   .tm-pos-top .tm-chip { height: 20px; padding: 0 6px; font-size: .83em; background: var(--surface-2); }
+  /* 一番小さな文字でも収まらないとき (tutFit が .tm-tight を付ける): サイト名を 1 文字にし、なくてもよい部品 (.tm-wide) を省く */
+  .tm-chip .tm-short, .tm-tight .tm-chip .tm-full, .tm-tight .tm-wide { display: none; } .tm-tight .tm-chip .tm-short { display: inline; }
   .tm-pos-left .tm-tabbar, .tm-pos-right .tm-tabbar { top: 0; bottom: 0; width: 38px; flex-direction: column; justify-content: center; gap: 6px; }
   .tm-pos-left .tm-tabbar { left: 0; } .tm-pos-right .tm-tabbar { right: 0; }
   .tm-pos-left .tm-chip, .tm-pos-right .tm-chip { width: 26px; height: 26px; padding: 0; justify-content: center; border-radius: 9px; background: var(--surface-2); font-size: .92em; }
@@ -56,4 +59,6 @@
   @media (prefers-reduced-motion: reduce) { .tm-finger { display: none; } }
   /* タブバーのスライドの選択: 「タブバーの位置」の上・左・右は、名前の下に行の幅いっぱいで並べる (設定の画面の .cell.stack と同じ形。設定の CSS はこのページに入らない) */
   .tut-seg .cell.stack { flex-wrap: wrap; }
-  .tut-seg .cell.stack .seg { flex: none; width: 100%; margin: 8px 0 2px; }
+  .tut-seg .cell.stack .seg { flex: none; width: 100%; margin: 8px 0 2px; padding: 3px; border-radius: 12px; }
+  .tut-seg .cell.stack .seg button { min-height: 48px; font-size: 17px; border-radius: 9px; } /* 下の表示方法の行と同じくらいの大きさにする (共通の .seg は設定の画面の細い選択向け) */
+  .tut-seg .cell.stack .seg .seg-thumb { top: 3px; bottom: 3px; border-radius: 9px; }

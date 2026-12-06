@@ -10,11 +10,12 @@ function tmBook() {
   box.appendChild(badge);
   return { box, badge };
 }
-// サイトのタブ (色の点と名前)
-function tmChip(site, label) {
+// サイトのタブ (色の点と名前)。short を渡すと、見本の文字を一番小さくしても収まらないとき (tutFit が .tm-tight を付ける) に、短い名前へ切り替える
+function tmChip(site, label, short) {
   const c = el('span', 'tm-chip');
   const dot = el('i', 'tm-dot'); dot.style.background = 'var(--' + site + ')';
-  c.append(dot, document.createTextNode(label));
+  if (short) c.append(dot, el('span', 'tm-full', label), el('span', 'tm-short', short));
+  else c.append(dot, document.createTextNode(label));
   return c;
 }
 const TM_SITES = [['narou', 'なろう'], ['hameln', 'ハーメルン'], ['kakuyomu', 'カクヨム']];
@@ -39,7 +40,7 @@ const TUT_MOCKS = {
   welcome(sc) {
     const bar = el('div', 'tm-bar');
     const book = tmBook(); book.badge.hidden = true;
-    const chips = TM_SITES.map(([k, label]) => tmChip(k, label));
+    const chips = TM_SITES.map(([k, label]) => tmChip(k, label, label.slice(0, 1)));
     bar.append(book.box, ...chips);
     sc.stage.append(bar, tmLines([92, 78, 86, 64, 80]));
     const springs = chips.map(() => spring(0, 300, 14));
@@ -126,7 +127,7 @@ const TUT_MOCKS = {
     const tab = el('span', 'tm-tab on'); const badge = el('span', 'tm-badge in', '0');
     tab.append(document.createTextNode('更新'), badge);
     const btn = el('span', 'tm-btn'); const ico = svgNode('refresh'); btn.append(ico, document.createTextNode('更新を確認'));
-    top.append(tab, el('span', 'tm-tab', '後で読む'), btn);
+    top.append(tab, el('span', 'tm-tab tm-wide', '後で読む'), btn); // tm-wide: 収まらないときは省く
     const rows = TM_SITES.map(([k]) => {
       const row = el('div', 'tm-urow');
       const dot = el('i', 'tm-dot'); dot.style.background = 'var(--' + k + ')';
@@ -162,7 +163,7 @@ const TUT_MOCKS = {
     const frame = el('div', 'tm-phone tm-pos-' + pos);
     const bar = el('div', 'tm-tabbar');
     const book = tmBook(); book.badge.hidden = true;
-    bar.append(book.box, ...TM_SITES.map(([k, label]) => (pos === 'top' ? tmChip(k, label) : tmChip(k, label.slice(0, 1)))));
+    bar.append(book.box, ...TM_SITES.map(([k, label]) => (pos === 'top' ? tmChip(k, label, label.slice(0, 1)) : tmChip(k, label.slice(0, 1)))));
     const view = el('div', 'tm-view');
     const content = tmLines([90, 84, 70, 88, 76, 92, 64, 86, 80, 72, 90, 68]);
     view.appendChild(content);

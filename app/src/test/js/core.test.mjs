@@ -1675,6 +1675,18 @@ test('バーの出し方: 2 つの設定 (hideBarOnScroll・barEdge) と選択�
   assert.deepEqual([NH.barOnSide('left'), NH.barOnSide('right'), NH.barOnSide('top'), NH.barOnSide('x'), NH.barOnSide(undefined)], [true, true, false, false, false]);
 });
 
+test('タブバーの置き場所 (setBarPos): 上へ移すときは「端から表示」を「スクロールで隠す」に変える。左右の間・左右へ移すときは、表示方法を変えない', () => {
+  const NH = loadCore(makeStore({ readLater: [] }));
+  assert.equal(NH.BAR_POSITIONS.map((x) => x[0]).join(), 'top,left,right');
+  const fromEdge = NH.setBarPos(NH.setBarMode({ barPos: 'left' }, 'edge'), 'top');
+  assert.equal(fromEdge.barPos, 'top');
+  assert.equal(NH.barModeOf(fromEdge), 'scroll');
+  assert.equal(fromEdge.barEdge, false);
+  assert.equal(NH.barModeOf(NH.setBarPos(NH.setBarMode({ barPos: 'left' }, 'edge'), 'right')), 'edge');
+  assert.equal(NH.barModeOf(NH.setBarPos(NH.setBarMode({ barPos: 'left' }, 'always'), 'top')), 'always');
+  assert.equal(NH.barModeOf(NH.setBarPos({ barPos: 'top' }, 'left')), 'always'); // 上で「スクロールで隠す」(既定) から左右へ: 常に表示
+});
+
 test('挿絵の保存は、窓口をすぐ戻し、返事 (imageDone) を Promise で待つ。窓口が無い・例外なら {}', async () => {
   const calls = [];
   const NH = loadCore(makeStore({ readLater: [] }), { NHOffline: { saveImage: (...a) => calls.push(a) } });

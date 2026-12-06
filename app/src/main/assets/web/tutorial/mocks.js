@@ -175,7 +175,7 @@ const TUT_MOCKS = {
       bar.style.transform = pos === 'top' ? 'translateY(' + (-off).toFixed(1) + '%)' : 'translateX(' + (pos === 'left' ? -off : off).toFixed(1) + '%)';
     };
     if (mode === 'edge') {
-      const handle = el('i', 'tm-handle');
+      const handle = el('i', 'tm-handle' + (st.barHidden === 'button' ? ' tm-handle-btn' : '')); // 設定のハンドルの種類 (細い棒・小さなボタン) に合わせる
       frame.appendChild(handle);
       const finger = tutFinger(sc);
       const play = () => {

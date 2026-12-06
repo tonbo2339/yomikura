@@ -269,4 +269,12 @@ window.NH.define('store', function (NH, T) { // T = 保存データの窓口に�
     st.hideBarOnScroll = mode !== 'always';
     return st;
   };
+  // タブバーの置き場所 (設定の「タブバー」とチュートリアルが共通で使う)
+  NH.BAR_POSITIONS = [['top', '上'], ['left', '左'], ['right', '右']];
+  // 置き場所を変えて、設定 (st) を書き換える。上へ移すときは「端から表示」を選べないので、「スクロールで隠す」にする
+  NH.setBarPos = (st, pos) => {
+    st.barPos = pos;
+    if (!NH.barOnSide(pos) && NH.flagOf(st, 'barEdge', false)) NH.setBarMode(st, 'scroll');
+    return st;
+  };
 });

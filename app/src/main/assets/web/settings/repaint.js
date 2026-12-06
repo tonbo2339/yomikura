@@ -101,7 +101,7 @@ function paintBarPage() {
   paintBarModeList($('barModeList'), S, (k) => { NH.setBarMode(S, k); commit(); });
   $('barHideBox').hidden = !NH.barOnSide(S.barPos) || NH.barModeOf(S) === 'always'; // 左右に置いていて、バーが隠れることがあるときだけ
   showHint($('barHint'), 'bar-position');
-  segPick($('barPosSeg'), BAR_POSITIONS, knownOr(BAR_POSITIONS, S.barPos, 'top'), (k) => { S.barPos = k; if (k === 'top' && NH.flagOf(S, 'barEdge', false)) NH.setBarMode(S, 'scroll'); commit(); }); // 上に置くときは「端から出す」を使えないので、スクロールで隠すに戻す
+  segPick($('barPosSeg'), BAR_POSITIONS, knownOr(BAR_POSITIONS, S.barPos, 'top'), (k) => { NH.setBarPos(S, k); commit(); }); // 上に置くときは「端から出す」を使えないので、スクロールで隠すに戻す
   $('v-barhandle').textContent = barHandleLabel();
   barBgSwatches.forEach(({ color, button }) => { const on = color === (S.barBg || null); button.classList.toggle('on', on); setPressed(button, on); });
   const bgCustom = isBarBgCustom();

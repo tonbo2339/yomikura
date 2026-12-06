@@ -44,6 +44,7 @@
   .tm-pos-left .tm-chip .tm-dot, .tm-pos-right .tm-chip .tm-dot { display: none; }
   .tm-handle { position: absolute; top: 50%; width: 4px; height: 36px; margin-top: -18px; border-radius: 2px; background: var(--muted); }
   .tm-pos-left .tm-handle { left: 3px; } .tm-pos-right .tm-handle { right: 3px; }
+  .tm-handle.tm-handle-btn { width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: var(--fg); opacity: .85; }
   .tm-guide { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(43, 38, 33, .96); color: #f2ede7; }
   .tm-gbadge { flex: none; padding: 1px 7px; border-radius: 999px; background: var(--accent-fill); color: var(--on-accent); font-weight: 700; font-size: .92em; }
   .tm-gtext { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
@@ -53,3 +54,6 @@
   @keyframes tm-ripple { from { transform: scale(1); opacity: .9; } to { transform: scale(2); opacity: 0; } }
   /* 動きを減らす設定: 指は出さず、最後の様子だけを見せる (scene.js) */
   @media (prefers-reduced-motion: reduce) { .tm-finger { display: none; } }
+  /* タブバーのスライドの選択: 「タブバーの位置」の上・左・右は、名前の下に行の幅いっぱいで並べる (設定の画面の .cell.stack と同じ形。設定の CSS はこのページに入らない) */
+  .tut-seg .cell.stack { flex-wrap: wrap; }
+  .tut-seg .cell.stack .seg { flex: none; width: 100%; margin: 8px 0 2px; }

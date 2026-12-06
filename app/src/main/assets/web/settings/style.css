@@ -6,12 +6,13 @@
   .notes p { margin: 8px 0; }
   .notes ul { margin: 4px 0; padding-left: 1.2em; }
   .notes li { margin: 4px 0; }
-  /* 裏での確認: 曜日のボタンと時刻の入力 */
+  /* 裏での確認: 曜日のボタンと、時刻のボタン (押すと、ドラム式の選択のシートが開く。bg.js の timeInput) */
   .bg-days { display: flex; gap: 6px; width: 100%; justify-content: space-between; }
   .bg-days button { flex: 1; height: 44px; border: 0; border-radius: 999px; background: var(--surface-2); color: var(--fg); font: inherit; font-size: 15px; }
   .bg-days button.on { background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
-  input.bg-time { font: inherit; font-size: 17px; color: var(--accent-text); background: var(--surface-2); border: 0; border-radius: 8px; padding: 4px 8px; min-width: 0; }
-  .bg-range input.bg-time { flex: 1 1 0; }
+  .bg-time { font: inherit; font-size: 17px; font-variant-numeric: tabular-nums; color: var(--accent-text); background: var(--surface-2); border: 0; border-radius: 8px; padding: 4px 12px; min-width: 0; min-height: 36px; }
+  .bg-time:active { opacity: .5; }
+  .bg-range .bg-time { flex: 1 1 0; }
   .bg-range span { white-space: nowrap; flex: none; }
   .bg-del { border: 0; background: none; color: var(--danger-text); font: inherit; font-size: 15px; padding: 4px 4px 4px 12px; min-height: 44px; min-width: 44px; }
   /* タブの名前と色: 1 行目が名前、2 行目が色の丸 */
@@ -52,14 +53,20 @@
   .ico.pink { background: #ff2d55; } .ico.brown { background: #a2845e; } .ico.red { background: #ff3b30; }
   .field { height: 40px; border: 0; border-radius: 10px; padding: 0 12px; background: var(--surface-2); color: var(--fg); font-size: 16px; outline: none; }
   .field:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .picker { appearance: none; -webkit-appearance: none; border: 0; background: none; color: var(--sub); font-size: 15px; text-align: right; max-width: 60%; margin-left: auto; }
   .del { color: var(--danger-text); font-size: 15px; padding: 6px 8px; min-height: 44px; min-width: 44px; flex: none; }
   .del:active { opacity: .5; }
 
   /* 本文の文字 */
-  .slider { display: flex; align-items: center; gap: 8px; width: 100%; }
+  /* スライダーの行: 上の段に名前と今の値、下の段に − ・スライダー (ui/jelly-slider.js)・＋ (スライダーの幅を広く取る)。色は、アプリの色の変数から渡す */
+  .slider { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: start; column-gap: 8px; row-gap: 2px; width: 100%; }
+  .slider .name { grid-row: 1; grid-column: 1 / 3; }
+  .slider .val { grid-row: 1; grid-column: 2 / 4; justify-self: end; }
+  .slider .jelly { margin-top: 4px; --nh-jelly-fill: var(--accent-fill); --nh-jelly-on: var(--on-accent); --nh-jelly-track: var(--surface-3); --nh-jelly-mark: var(--surface-3); --nh-jelly-major: var(--muted); --nh-jelly-lit: var(--accent); --nh-jelly-num: var(--sub); --nh-jelly-num-lit: var(--accent-text); --nh-jelly-focus: var(--accent); }
+  /* しずくが行の上へはみ出すので、スライダーのあるグループは切り取らない (角の丸みは、端の行に付ける) */
+  .group.has-jelly { overflow: visible; }
+  .group.has-jelly > .cell:first-child { border-top-left-radius: var(--r); border-top-right-radius: var(--r); }
+  .group.has-jelly > .cell:last-child { border-bottom-left-radius: var(--r); border-bottom-right-radius: var(--r); }
   .slider .name { width: 3.2em; font-size: 15px; }
-  .slider input { flex: 1; accent-color: var(--accent); height: 32px; margin: 0; }
   .slider .val { width: 3.4em; text-align: right; font-size: 15px; color: var(--sub); font-variant-numeric: tabular-nums; }
   .stepper { width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); font-size: 18px; font-weight: 600; color: var(--accent-text); flex: none; }
   .stepper:active { opacity: .5; }

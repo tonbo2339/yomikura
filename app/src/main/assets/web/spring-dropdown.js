@@ -222,9 +222,14 @@ function springDropdown(host, opt) {
     const n = rows.length;
     if (o) {
       menu.hidden = false;
+      // 角丸のグループ (.group) は中身を切り抜くので、その中に置かれたときは、メニューがはみ出せるようにする (見た目は spring-dropdown.css の .sdd-in)
+      const group = host.closest ? host.closest('.group') : null;
+      if (group) group.classList.add('sdd-in');
       measure(); place();
-      rows.forEach((r, i) => after(reduce ? 0 : 0.05 + i * 0.045, () => { r.s.t = 1; })); // 上から順に落ちる
       hover(Math.max(sel, 0), true);
+      // 上から順に落ちる。長い一覧で、選んでいる行までスクロールして開いたときは、見えている最初の行から数える (それより上の行は待たせない)
+      const top = Math.max(0, rows.findIndex((r) => r.bot > (scroll.scrollTop || 0)));
+      rows.forEach((r, i) => after(reduce ? 0 : 0.05 + Math.max(0, i - top) * 0.045, () => { r.s.t = 1; }));
       document.addEventListener('pointerdown', onDown, true);
       addEventListener('resize', onResize);
       if (opt.back) { history.pushState({ nhDropdown: id }, ''); addEventListener('popstate', onPop); }
@@ -255,12 +260,12 @@ function springDropdown(host, opt) {
   trigger.addEventListener('click', () => setOpen(!open)); // Enter・Space と、TalkBack のダブルタップもここへ来る
   trigger.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setOpen(true); }
-    else if (e.key === 'Escape' && open) { e.preventDefault(); setOpen(false); }
+    else if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); } // シートの中で使うとき、Esc でシートまで閉じないように、ここで止める
   });
   list.addEventListener('keydown', (e) => {
     if (!open) return;
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (hov > -1) pick(hov); }
-    else if (e.key === 'Escape') { e.preventDefault(); setOpen(false); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); }
     else if (e.key === 'Tab') setOpen(false, { focus: false }); // フォーカスは、そのまま次へ進める
     else {
       const to = springDropdownNext(hov, e.key, rows.length);

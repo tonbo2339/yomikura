@@ -1,6 +1,5 @@
 package com.tonbo2339.yomikura
 
-import android.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.tonbo2339.yomikura.SiteConfig.COLLECT_PAGES
 import com.tonbo2339.yomikura.SiteConfig.LIST_URL
@@ -16,6 +15,7 @@ class CollectController(
     private val cfg: AppSettings,
     private val hostFilter: HostFilter,
     private val ui: Ui,
+    private val theme: BarTheme,
 ) {
     /** 確認が画面に頼む操作。実装は画面側 (MainActivity) で行う。 */
     interface Ui {
@@ -35,7 +35,7 @@ class CollectController(
     private var session: CollectSession? = null
     /** 確認画面で止まったサイトを、全画面で出して通してもらう画面と、その前の問いかけ */
     private val challengeScreen by lazy { ChallengeScreen(activity) }
-    private var prompt: AlertDialog? = null
+    private var prompt: AppDialog? = null
     /** prompt がどのサイトの問いかけか */
     private var promptSite: String? = null
     /** 確認画面を通して終わったサイトの「完了しました」(次の結果の知らせに付ける) */
@@ -154,11 +154,11 @@ class CollectController(
             return
         }
         promptSite = site
-        prompt = AlertDialog.Builder(activity)
-            .setTitle("${BgCheck.siteName(site)}で確認画面が出ました")
-            .setMessage(message)
-            .setPositiveButton(positive) { _, _ -> onPositive() }
-            .setNegativeButton("あとで", null)
+        prompt = AppDialog(activity, theme)
+            .title("${BgCheck.siteName(site)}で確認画面が出ました")
+            .message(message)
+            .button(positive, BottomSheet.Style.PRIMARY, onPositive)
+            .button("あとで")
             .show()
     }
 

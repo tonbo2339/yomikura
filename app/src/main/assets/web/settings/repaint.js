@@ -76,7 +76,7 @@ function paintBarHandlePage() {
   segPick($('barHiddenSeg'), BAR_HIDDEN, side ? knownOr(BAR_HIDDEN, S.barHidden, 'line') : 'line', (k) => { S.barHidden = k; commit(); });
   $('barHandleNote').textContent = side ? '細い棒は、タブバーを置いた端に出る目印です (押しても開きません)。端から内側へスワイプすると、タブバーが表示されます。小さなボタンは、押すとタブバーが表示されます。' : '上に置いているときは「細い棒」のみです (「小さなボタン」は左右に置いたときに選べます)。';
   $('barPosBox').hidden = !side; // 縦の位置は、左右に置いているときだけ (上のバーの棒は、横の中央)
-  $('barPosRange').value = barPosNow();
+  barPosSlider.set(barPosNow());
   $('barPosV').textContent = barPosNow() + '%';
   $('barBtnBox').hidden = !side || S.barHidden !== 'button';
   segPick($('barBtnShapeSeg'), BAR_BUTTON_SHAPES, knownOr(BAR_BUTTON_SHAPES, S.barButtonShape, 'circle'), (k) => { S.barButtonShape = k; commit(); });
@@ -145,9 +145,8 @@ function paintTextPage() {
   pickList($('fontList'), fontNames(), S.font, (k) => { S.font = k; commit(); });
   paintFontManage();
   pickList($('readBgList'), NH_READBG.choices(), knownOr(NH_READBG.choices(), S.readBg, NH_READBG.SITE), (k) => { S.readBg = k; commit(); });
-  $('size').value = S.size;
-  $('lh').value = lhPos();
-  $('lh').setAttribute('aria-valuetext', S.lh ? S.lh.toFixed(1) : '標準');
+  sizeSlider.set(S.size);
+  lhSlider.set(lhPos());
   $('sizeV').textContent = S.size + '%';
   $('lhV').textContent = S.lh ? S.lh.toFixed(1) : '標準';
   const p = $('preview');

@@ -28,6 +28,7 @@
     "core/vertical.js"
   ],
   "fold-labels": ["site/sites.js"],
+  "jelly": ["ui/jelly-slider.js"],
   "adapters": ["site/sites.js", "@core", "site/narou.js", "site/hameln.js", "site/kakuyomu.js"],
   "site": [
     "@adapters",
@@ -50,6 +51,7 @@
     "ui/ui-work.js",
     "ui/ui-readpos.js",
     "ui/ui-vertical.js",
+    "@jelly",
     "ui/ui-viewer.js",
     "ui/ui-next.js",
     "ui/ui.js",

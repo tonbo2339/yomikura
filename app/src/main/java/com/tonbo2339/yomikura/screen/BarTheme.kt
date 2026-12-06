@@ -78,7 +78,7 @@ class BarTheme(private val ctx: Context) {
     fun sheetColors() = BottomSheet.Colors(pal.bg, pal.divider, pal.text, pal.subtext, pal.ripple)
 
     /** メニュー (⋮・サイトのタブ) を、いまの配色で作る。 */
-    fun menu(): MainMenu = pal.let { MainMenu(ctx, dp, it.bg, it.text, it.subtext, it.divider, it.ripple) }
+    fun menu(): MainMenu = pal.let { MainMenu(ctx, dp, it.bg, it.text, it.subtext, it.divider, it.ripple, reduced = !animationsOn) }
 
     companion object {
         private val LIGHT = Palette(0xFFF9F9F9.toInt(), 0xFFC6C6C8.toInt(), 0xFF1C1C1E.toInt(), 0x993C3C43.toInt(), 0x1F000000)

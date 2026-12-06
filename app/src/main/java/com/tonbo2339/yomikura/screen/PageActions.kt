@@ -5,9 +5,6 @@ import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.net.Uri
 import android.webkit.WebView
-import android.widget.ScrollView
-import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONTokener
 
@@ -18,7 +15,7 @@ import org.json.JSONTokener
 class PageActions(
     private val activity: AppCompatActivity,
     private val web: () -> WebView,
-    private val dp: Float,
+    private val theme: BarTheme,
 ) {
     /** 今のページの URL を、共有の画面 (Android の共有シート) へ渡す */
     fun share() {
@@ -68,23 +65,20 @@ class PageActions(
 
     /** 文を、選んでコピーできる形で出す (等幅)。「コピー」で全部をクリップボードへ */
     private fun showTextDialog(title: String, text: String) {
-        val body = TextView(activity).apply {
-            this.text = text
-            typeface = Typeface.MONOSPACE
-            textSize = 12f
-            setTextIsSelectable(true)
-            val pad = (16 * dp).toInt()
-            setPadding(pad, pad / 2, pad, pad / 2)
-        }
-        if (activity.isFinishing || activity.isDestroyed) return // ページの答えを待つ間に画面が閉じていたら出さない (落ちないように)
-        AlertDialog.Builder(activity)
-            .setTitle(title)
-            .setView(ScrollView(activity).apply { addView(body) })
-            .setPositiveButton("コピー") { _, _ ->
+        // ページの答えを待つ間に画面が閉じていたら出さない (AppDialog.show が確かめる)
+        val dialog = AppDialog(activity, theme)
+        dialog.title(title)
+            .view(dialog.bodyText().apply {
+                this.text = text
+                typeface = Typeface.MONOSPACE
+                textSize = 12f
+                setTextIsSelectable(true)
+            })
+            .button("コピー", BottomSheet.Style.TONAL) {
                 Clip.copy(activity, title, text)
                 Messages.show(activity, "コピーしました")
             }
-            .setNegativeButton("閉じる", null)
+            .button("閉じる")
             .show()
     }
 

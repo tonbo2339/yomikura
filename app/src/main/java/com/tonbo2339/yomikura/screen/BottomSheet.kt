@@ -34,7 +34,15 @@ class BottomSheet(
     data class Colors(val bg: Int, val divider: Int, val text: Int, val subtext: Int, val ripple: Int)
 
     /** ボタンの種類: 目立たせる / 控えめな塗り / 文字だけ */
-    enum class Style { PRIMARY, TONAL, PLAIN }
+    enum class Style {
+        PRIMARY, TONAL, PLAIN;
+
+        /** ボタンの文字の色 (accent = 目立たせる色、text = ふつうの文字の色)。シートとダイアログ (AppDialog) で同じ色にする */
+        fun fg(accent: Int, text: Int): Int = when (this) { PRIMARY -> Color.WHITE; TONAL -> accent; PLAIN -> text }
+
+        /** ボタンの塗りの色 (TONAL は accent を薄くしたもの、PLAIN は塗らない) */
+        fun fill(accent: Int): Int = when (this) { PRIMARY -> accent; TONAL -> (accent and 0xFFFFFF) or 0x24000000; PLAIN -> Color.TRANSPARENT }
+    }
 
     private val dialog = Dialog(ctx)
     private val body = LinearLayout(ctx).apply {
@@ -72,8 +80,8 @@ class BottomSheet(
 
     /** ボタン 1 つ (sub は 2 行目の小さい文字) */
     fun button(label: String, sub: String?, style: Style, onClick: () -> Unit) {
-        val fg = when (style) { Style.PRIMARY -> Color.WHITE; Style.TONAL -> accent; Style.PLAIN -> palette.text }
-        val fill = when (style) { Style.PRIMARY -> accent; Style.TONAL -> (accent and 0xFFFFFF) or 0x24000000; Style.PLAIN -> Color.TRANSPARENT }
+        val fg = style.fg(accent, palette.text)
+        val fill = style.fill(accent)
         val shape = { c: Int -> GradientDrawable().apply { setColor(c); cornerRadius = 14 * dp } }
         body.addView(LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL

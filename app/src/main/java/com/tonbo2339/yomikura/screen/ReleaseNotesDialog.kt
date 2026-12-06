@@ -1,32 +1,24 @@
 package com.tonbo2339.yomikura
 
-import android.app.AlertDialog
 import android.graphics.Typeface
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.LeadingMarginSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
-import android.widget.ScrollView
-import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 
 /** アプリを更新したあとの最初の起動で 1 回だけ出す、この版の変更点 (文と、出すかの判断は ReleaseNotes)。 */
 object ReleaseNotesDialog {
     /** 変更点のダイアログを出す (blocks が空、または画面が閉じているときは出さない) */
-    fun show(activity: AppCompatActivity, dp: Float, blocks: List<ReleaseNotes.Block>) {
-        if (blocks.isEmpty() || activity.isFinishing || activity.isDestroyed) return
-        val pad = (20 * dp).toInt()
-        val text = TextView(activity).apply {
-            textSize = 15f
-            setLineSpacing(0f, 1.25f)
-            setPadding(pad, (8 * dp).toInt(), pad, pad)
-        }
+    fun show(activity: AppCompatActivity, theme: BarTheme, blocks: List<ReleaseNotes.Block>) {
+        if (blocks.isEmpty()) return
+        val dialog = AppDialog(activity, theme)
+        val text = dialog.bodyText().apply { setLineSpacing(0f, 1.25f) }
         text.text = spanned(blocks, text.paint.measureText(BULLET).toInt())
-        AlertDialog.Builder(activity)
-            .setTitle("${BuildConfig.APP_NAME} ${BuildConfig.VERSION_NAME} の変更点")
-            .setView(ScrollView(activity).apply { addView(text) })
-            .setPositiveButton("閉じる", null)
+        dialog.title("${BuildConfig.APP_NAME} ${BuildConfig.VERSION_NAME} の変更点")
+            .view(text)
+            .button("閉じる", BottomSheet.Style.TONAL)
             .show()
     }
 

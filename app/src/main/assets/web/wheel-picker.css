@@ -1,0 +1,29 @@
+/* ドラム式の選択 (wheel-picker.js)。色・角丸は app.css の値を使う (アプリの色・ライト / ダークに付いていく)。
+   行の高さ・列の高さ・遠近・切り抜きは、JS が style で付ける (寸法を 1 か所で持つため)。
+   Kokonut UI の Wheel picker (MIT License, https://kokonutui.com) を作り直したもの */
+.wp { position: relative; display: flex; justify-content: center; align-items: center; width: fit-content; max-width: 100%; margin: 0 auto; padding: 0 12px;
+  border-radius: var(--r); background: var(--surface); user-select: none; -webkit-user-select: none; }
+/* 選択の帯 (全部の列で共通) と、両端の短い線 */
+.wp-band { position: absolute; left: 8px; right: 8px; top: 50%; transform: translateY(-50%); border-radius: 8px; background: var(--surface-2); pointer-events: none; }
+.wp-tick { position: absolute; top: 50%; width: 4px; height: 1px; transform: translateY(-50%); background: var(--muted); pointer-events: none; }
+.wp-tick.l { left: 2px; }
+.wp-tick.r { right: 2px; }
+/* 列: 指の縦の動きは、シートのスクロールにせず、全部ここで受ける */
+.wp-col { position: relative; flex: none; width: 64px; border-radius: 8px; outline: none; cursor: grab; touch-action: none; }
+.wp-col:active { cursor: grabbing; }
+.wp-col:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+/* 上下を薄くする層 (フォーカスの枠は薄くしないように、列の内側に分ける) */
+.wp-fade { position: absolute; inset: 0; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 34%, #000 66%, transparent); mask-image: linear-gradient(to bottom, transparent, #000 34%, #000 66%, transparent); }
+.wp-drum { position: absolute; inset: 0; pointer-events: none; }
+.wp-spin { position: absolute; left: 0; right: 0; top: 50%; transform-style: preserve-3d; will-change: transform; }
+.wp-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; justify-content: center; font-size: 20px; line-height: 1; white-space: nowrap;
+  font-variant-numeric: tabular-nums; color: var(--sub); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+/* 上に重ねた 1 枚 (選択の帯の形に切り抜く): 濃い色 */
+.wp-on .wp-row { color: var(--fg); font-weight: 500; }
+/* 列の右に添える文字 (「時」「分」) */
+.wp-unit { position: relative; flex: none; margin: 0 8px 0 -4px; font-size: 15px; color: var(--sub); pointer-events: none; }
+
+/* シートに載せるとき (設定の時刻の選択): 見出しと、下のボタンの行 */
+.wp-title { padding: 2px 16px 14px; text-align: center; font-size: 15px; font-weight: 600; }
+.wp-actions { display: flex; gap: 10px; margin-top: 16px; }
+.wp-actions .btn { flex: 1 1 0; min-width: 0; }

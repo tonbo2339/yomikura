@@ -5,6 +5,14 @@
 .sdd-value { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .sdd-chev { flex: none; display: flex; color: var(--sub); will-change: transform; }
 .sdd-chev svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* 角丸のグループ (.group。中身を切り抜く) の中に置いたとき: メニューがはみ出せるように、切り抜きをやめる (JS が開くときに .sdd-in を付ける)。
+   代わりに、最初と最後の行の角を丸める (行は自分の地の色を持つので、そのままだとグループの角から四角くはみ出す) */
+.group.sdd-in { overflow: visible; }
+.group.sdd-in > :first-child { border-top-left-radius: var(--r); border-top-right-radius: var(--r); }
+.group.sdd-in > :last-child { border-bottom-left-radius: var(--r); border-bottom-right-radius: var(--r); }
+/* 設定の行 (.cell)・シートの行の右端に置くとき: 右へ寄せて、長い名前は行の中で折り返す */
+.cell-dd { flex: 0 1 auto; min-width: 0; margin-left: auto; }
+.cell-dd .sdd-trigger { font-size: 15px; }
 /* メニュー: ボタンの下 (.up は上)。高さ・透け・横の伸びは JS が動かす。上に固定の帯 (z-index 5 以上) よりは下、一覧の中身よりは上 */
 .sdd-menu { position: absolute; z-index: 4; top: calc(100% + 8px); left: 0; width: max-content; min-width: 100%; max-width: min(380px, calc(100vw - 16px)); height: 0; overflow: hidden;
   border-radius: 14px; background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--shadow-lg); transform-origin: 50% 0; opacity: 0; will-change: transform, height, opacity; }

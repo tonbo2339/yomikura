@@ -47,5 +47,10 @@ window.NH_TEXTLOOK = (function () {
   // 行間の表示名 (0 は「標準」)
   const lhLabel = (v) => (v ? Number(v).toFixed(1) : '標準');
   const FONTS = [['site', 'サイト標準'], ['gothic', 'ゴシック'], ['mincho', '明朝']]; // 自分で入れたフォントは、設定の画面で足す
-  return { SIZE, LH, lhPos, lhFromPos, lhLabel, FONTS };
+  // スライダー (ui/jelly-slider.js) の作り: 範囲・値の文・しずくの中の短い文字・目盛り。設定と TT が同じ見た目になるよう、ここに置く
+  const SLIDERS = {
+    size: { min: SIZE.min, max: SIZE.max, step: SIZE.step, format: (n) => n + '%', drop: String, ticks: { minor: 10, major: [100, 150, 200, 250] } },
+    lh: { min: LH.std, max: LH.max, step: 1, format: (n) => lhLabel(lhFromPos(n)), ticks: { minor: 1, major: [LH.std, 15, 20, 25, 30] } },
+  };
+  return { SIZE, LH, lhPos, lhFromPos, lhLabel, FONTS, SLIDERS };
 })();

@@ -65,12 +65,12 @@ class MainActivity : AppCompatActivity(), BridgeHost {
     private val renderCrash by lazy { RenderCrash(prefs) }
     private val menus by lazy { SiteMenus(theme, cfg, ::navigate) }
     private val ranking by lazy { RankingTarget(this, cfg, { webView }, ::onDataChanged) }
-    private val pageActions by lazy { PageActions(this, { webView }, theme.dp) }
+    private val pageActions by lazy { PageActions(this, { webView }, theme) }
     /** 読書の補助 (読み上げ・自動スクロール・音量キー)。読み上げは、画面を離れる・別のページへ移るときに止める */
     private val aids by lazy { ReadingAids(this, { webView }, cfg::settings, { !gate.app && SiteUrls.isWorkUrl(webView.url) }) }
     private val pageMenu by lazy { PageMenu(this, theme, cfg, { webView }, aids, pageActions, ranking, { findBar.show() }, ::navigate) }
     private val links by lazy { LinkOpener(this, theme, cfg, prefs, { webView }, startPage::url, ::navigate, { topBar.updateListCount() }) }
-    private val collect by lazy { CollectController(this, cfg, hostFilter, collectUi) }
+    private val collect by lazy { CollectController(this, cfg, hostFilter, collectUi, theme) }
     /** バックアップのファイルへの書き出し・読み込み (設定の「データの管理」)。registerForActivityResult のため、onCreate より前に作る */
     private val backupFiles = BackupFiles(this, ::evalJs, ::emitJs)
     /** 自分で入れたフォント (設定の「本文の見た目」)。ファイルを選ぶ画面も registerForActivityResult なので、ここで作る */
@@ -271,7 +271,7 @@ class MainActivity : AppCompatActivity(), BridgeHost {
             DevLog.eventOf(DevLog.Category.CHECK, "launch auto-check", "due" to ac.due, "enabled" to ac.enabled, "sites" to ac.anySite, "sinceMin" to ac.sinceMin, "hours" to ac.hours)
             if (ac.due) collect.start(auto = true)
             // アプリを更新したあとの最初の起動なら、この版の変更点を 1 回だけ出す (リンクから開いた起動などでは出さず、次のふつうの起動に回す)
-            ReleaseNotes.takeOnce(this, prefs)?.let { ReleaseNotesDialog.show(this, theme.dp, it) }
+            ReleaseNotes.takeOnce(this, prefs)?.let { ReleaseNotesDialog.show(this, theme, it) }
         }
     }
 
@@ -543,12 +543,12 @@ class MainActivity : AppCompatActivity(), BridgeHost {
                 // 説明を出している間に、続けて保存が始まっても、OS の許可の画面を重ねない
             } else if (!prefs.getBoolean("explained", false)) {
                 notifyDialogShowing = true
-                androidx.appcompat.app.AlertDialog.Builder(this)
-                    .setTitle("通知の許可")
-                    .setMessage("保存の進み具合 (何話まで保存したか) を通知で表示するため、許可をお願いします。許可しなくても保存できますが、アプリを閉じている間の進み具合は見えません。")
-                    .setPositiveButton("許可する") { _, _ -> requestNotifyPermission() }
-                    .setNegativeButton("今はしない", null)
-                    .setOnDismissListener { notifyDialogShowing = false; prefs.edit().putBoolean("explained", true).apply() } // 答えたとき (外を押して閉じたときも) 済みにする
+                AppDialog(this, theme)
+                    .title("通知の許可")
+                    .message("保存の進み具合 (何話まで保存したか) を通知で表示するため、許可をお願いします。許可しなくても保存できますが、アプリを閉じている間の進み具合は見えません。")
+                    .button("許可する", BottomSheet.Style.PRIMARY) { requestNotifyPermission() }
+                    .button("今はしない")
+                    .onDismiss { notifyDialogShowing = false; prefs.edit().putBoolean("explained", true).apply() } // 答えたとき (外を押して閉じたときも) 済みにする
                     .show()
             } else requestNotifyPermission()
         }

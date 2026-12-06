@@ -62,13 +62,51 @@ function segRow(items, current, onPick) {
   items.forEach(([k, label]) => { const on = String(k) === String(current); const b = setPressed(el('button', on ? 'on' : '', label), on); b.onclick = () => onPick(k); seg.appendChild(b); });
   c.appendChild(seg); return c;
 }
-// プルダウン (ジャンルなど、選択肢が多いもの)
+// 選択メニューの行 (ジャンルなど、選択肢が多いもの)。メニューは、ばねで開く部品 (web/spring-dropdown.js)。
+// items = [[値, 名前]]、current = 今の値、onPick(値の文字列) = 別の項目を選んだとき (前の <select> と同じく、値は文字列で渡す)
+// 選ぶと、呼ぶ側が保存して画面を描き直す (行ごと作り直される)。そのたびに部品を作り直すと、開いたままのメニューが画面から外れて、
+// チェックを描いて閉じる動きが途切れ、外に付けた受け口も残る。そこで、部品は「見出し + 値の並び」ごとに 1 つだけ作って取っておき、
+// 描き直しのたびに、新しい行へ移して使い回す。
+const SELECT_ROWS = new Map(); // 見出し + 値の並び → {dd: 部品, onPick: いまの行の onPick}
 function selectRow(label, items, current, onPick) {
-  const c = el('label', 'cell'); c.appendChild(el('span', 'text', label));
-  const sel = el('select', 'picker');
-  items.forEach(([k, l]) => { const o = el('option', '', l); o.value = k; if (String(k) === String(current)) o.selected = true; sel.appendChild(o); });
-  sel.onchange = () => onPick(sel.value); c.appendChild(sel); return c;
+  const c = el('div', 'cell'); c.appendChild(el('span', 'text', label));
+  const keys = items.map(([k]) => String(k));
+  const id = label + '\n' + keys.join('\n');
+  let row = SELECT_ROWS.get(id);
+  if (!row) {
+    row = { dd: null, onPick };
+    const host = el('div', 'cell-dd');
+    row.dd = springDropdown(host, {
+      items: items.map(([k, l]) => ({ key: String(k), label: l })),
+      label,
+      align: 'right',
+      // メニューは、上に貼り付いている見出しの帯 (.nav) の下から、画面の下端までに収める
+      bounds: () => { const page = host.closest('.page'), nav = page && page.querySelector('.nav'); return { top: nav ? nav.getBoundingClientRect().bottom : 0 }; },
+      onPick: (it) => {
+        // 描き直しで行ごと移されると、メニューの中のスクロールの位置と、フォーカス (キー・読み上げの位置) が外れるので、元へ戻す
+        const focus = document.activeElement;
+        const inside = !!focus && host.contains(focus);
+        const scroll = host.querySelector('.sdd-scroll'), at = scroll ? scroll.scrollTop : 0;
+        row.onPick(it.key);
+        if (scroll && host.isConnected && at) scroll.scrollTop = at;
+        if (inside && host.isConnected && document.activeElement !== focus) { try { focus.focus({ preventScroll: true }); } catch (e) { /* 戻せない */ } }
+      },
+    });
+    SELECT_ROWS.set(id, row);
+  }
+  row.onPick = onPick;
+  // 今の値が選択肢に無いときは、最初の項目を見せる (前の <select> と同じ。保存はしない)
+  row.dd.select(keys.includes(String(current)) ? String(current) : keys[0]);
+  c.appendChild(row.dd.host);
+  // 開いたまま新しいグループへ移されたときも、メニューが切り抜かれないようにする (部品が .sdd-in を付けるのは開くときだけ。行がグループに入るのは、この関数のあと)
+  Promise.resolve().then(() => { const g = row.dd.isOpen && c.closest('.group'); if (g) g.classList.add('sdd-in'); });
+  // 行のどこを押しても開く (前は <label> だった)。開いている間に外を押したときは、部品が閉じて、この「押した」は届かない
+  c.onclick = (e) => { if (!row.dd.host.contains(e.target)) row.dd.open(); };
+  return c;
 }
+// 設定の画面を移るとき (Android の「戻る」を含む)、開いたままのメニューを残さない (動かさずに閉じる)
+function selectRowsClose() { SELECT_ROWS.forEach((row) => { if (row.dd.isOpen) row.dd.close({ instant: true, focus: false }); }); }
+window.addEventListener('popstate', selectRowsClose);
 // メニューで登録したページ (あれば)
 function customRow(key) {
   const r = rankingsOf()[key];

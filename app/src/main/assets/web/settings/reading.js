@@ -12,15 +12,25 @@ const TTS_TIMERS = [[0, 'なし'], [15, '15 分'], [30, '30 分'], [60, '60 分'
 // 読書の補助の値を画面に描く (読み上げのタイマー・速さ・自動スクロールの速さ)
 function paintReading() {
   pickList($('ttsTimerList'), TTS_TIMERS, Number(S.ttsTimer) || 0, (m) => { S.ttsTimer = m; commit(); });
-  $('autoSpeed').value = autoSpeedNow();
+  autoSpeedSlider.set(autoSpeedNow());
   $('autoSpeedV').textContent = autoSpeedNow() + ' / ' + AUTO_SPEED.max;
-  $('ttsRate').value = ttsRateNow();
-  $('ttsRateV').textContent = (ttsRateNow() / 10).toFixed(1) + ' 倍';
+  ttsRateSlider.set(ttsRateNow());
+  $('ttsRateV').textContent = ttsRateText(ttsRateNow());
 }
-// 自動スクロールのスライダーを動かしたとき
-$('autoSpeed').oninput = (e) => { S.autoScrollSpeed = clampTo(AUTO_SPEED, Number(e.target.value)); commitSoon(); };
-// 読み上げの速さのスライダーを動かしたとき
-$('ttsRate').oninput = (e) => { S.ttsRate = clampTo(TTS_RATE, Number(e.target.value)) / 10; commitSoon(); };
+// 読み上げの速さの文 (10 → 「1.0 倍」)
+const ttsRateText = (n) => (n / 10).toFixed(1) + ' 倍';
+// 自動スクロールの速さのスライダー (動かしている間も、値を直して保存を予約する)
+const autoSpeedSlider = settingSlider('autoSpeed', {
+  min: AUTO_SPEED.min, max: AUTO_SPEED.max, step: 1, value: autoSpeedNow(), label: '自動スクロールの速さ',
+  format: (n) => AUTO_SPEED.max + ' 段階の ' + n, drop: String, ticks: { minor: 1, major: [1, 4, 7, 10], text: String },
+  onInput: (n) => { S.autoScrollSpeed = clampTo(AUTO_SPEED, n); commitSoon(); },
+});
+// 読み上げの速さのスライダー
+const ttsRateSlider = settingSlider('ttsRate', {
+  min: TTS_RATE.min, max: TTS_RATE.max, step: 1, value: ttsRateNow(), label: '読み上げの速さ',
+  format: ttsRateText, drop: (n) => (n / 10).toFixed(1), ticks: { minor: 1, major: [5, 10, 15, 20], text: ttsRateText },
+  onInput: (n) => { S.ttsRate = clampTo(TTS_RATE, n) / 10; commitSoon(); },
+});
 // +/− ボタン: 速さ・読み上げの速さを 1 段階ずつ変える
 $$('.stepper[data-k]').forEach((b) => (b.onclick = () => {
   const d = Number(b.dataset.d);

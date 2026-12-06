@@ -15,10 +15,10 @@ $('reset').onclick = () => ask('設定を初期状態に戻します (「18 歳�
 const LH_STD = NH_TEXTLOOK.LH.std, LH_MAX = NH_TEXTLOOK.LH.max; // 範囲と変換は、話ページの TT と共通 (site/readbg.js の NH_TEXTLOOK)
 const lhPos = () => NH_TEXTLOOK.lhPos(S.lh);
 const lhFromPos = NH_TEXTLOOK.lhFromPos;
-// 文字の大きさのスライダー
-$('size').oninput = (e) => { S.size = Number(e.target.value); commitSoon(); };
-// 行間のスライダー
-$('lh').oninput = (e) => { S.lh = lhFromPos(Number(e.target.value)); commitSoon(); };
+// 文字の大きさのスライダー (範囲・目盛りは、話ページの TT と共通の NH_TEXTLOOK.SLIDERS。動かしている間も、見本を直して保存を予約する)
+const sizeSlider = settingSlider('size', Object.assign({}, NH_TEXTLOOK.SLIDERS.size, { value: S.size, label: '文字サイズ', onInput: (n) => { S.size = n; commitSoon(); } }));
+// 行間のスライダー (左端は標準)
+const lhSlider = settingSlider('lh', Object.assign({}, NH_TEXTLOOK.SLIDERS.lh, { value: lhPos(), label: '行間 (左端は標準)', onInput: (n) => { S.lh = lhFromPos(n); commitSoon(); } }));
 $$('.step').forEach((b) => (b.onclick = () => {
   const d = Number(b.dataset.d);
   if (b.dataset.t === 'size') S.size = Math.min(NH_TEXTLOOK.SIZE.max, Math.max(NH_TEXTLOOK.SIZE.min, S.size + d));
@@ -276,8 +276,12 @@ function setBarPos(pct) {
   NH.update((d) => { d.settings = d.settings || {}; d.settings.barButtonPos = Math.min(100, Math.max(0, pct)) / 100; });
   paint();
 }
-// 位置のスライダーを動かしたとき
-$('barPosRange').oninput = (e) => setBarPos(Number(e.target.value));
+// 位置のスライダー (動かすたびに保存する)
+const barPosSlider = settingSlider('barPosRange', {
+  min: 0, max: 100, step: 1, value: barPosNow(), label: '目印の縦の位置 (0 が上、100 が下)',
+  format: (n) => n + '%', drop: String, ticks: { minor: 5, major: [0, 25, 50, 75, 100] },
+  onInput: setBarPos,
+});
 $$('.stepper[data-pos]').forEach((b) => (b.onclick = () => setBarPos(barPosNow() + Number(b.dataset.pos))));
 
 // 使い方: チュートリアルをもう一度見る・ヒントをもう一度出す (ヒントの出し方は app.js の showHint)

@@ -219,10 +219,18 @@ async function reader(key, ep) {
       fr.append(el('span', 'lbl', 'フォント'), seg);
     } else {
       // 入れたフォントがあるときは、並べきれないので選ぶ形にする
-      const sel = el('select', 'picker');
-      fonts.forEach(([v, t]) => { const o = el('option', '', t); o.value = v; o.selected = (S.font || 'site') === v; sel.appendChild(o); });
-      sel.onchange = () => setSetting('font', sel.value);
-      fr.append(el('span', 'lbl', 'フォント'), sel);
+      // メニューは、ばねで開く部品 (web/spring-dropdown.js)。シートは中身を切り抜くので、シートの上端から下に収める (入りきらない分は、メニューの中をスクロールする)
+      const cur = S.font || 'site';
+      const dd = el('div', 'cell-dd');
+      springDropdown(dd, {
+        items: fonts.map(([v, t]) => ({ key: v, label: t })),
+        selectedKey: fonts.some(([v]) => v === cur) ? cur : fonts[0][0], // 今の値が一覧に無いとき (入れたフォントを消したあと) は、最初の項目を見せる (前の <select> と同じ)
+        label: 'フォント',
+        align: 'right',
+        bounds: () => ({ top: sh.getBoundingClientRect().top }),
+        onPick: (it) => setSetting('font', it.key),
+      });
+      fr.append(el('span', 'lbl', 'フォント'), dd);
     }
     const ir = el('label', 'setrow');
     const isw = el('input', 'switch'); isw.type = 'checkbox'; isw.checked = NH.flagOf(S, 'offlineImages');

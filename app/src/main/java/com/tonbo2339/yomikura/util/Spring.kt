@@ -12,13 +12,20 @@ import kotlin.math.sqrt
 class Spring(var x: Float, private var k: Float, c: Float, private val reduced: Boolean = false) {
     var v = 0f
     var t = x
-    private var c = if (reduced) 2f * sqrt(k) else c
+    private var c = if (reduced) critical(k) else c
 
     /** バネの硬さ (k) と減衰 (c) を変える。reduced のときは臨界減衰にする。 */
-    fun tune(k: Float, c: Float) { this.k = k; this.c = if (reduced) 2f * sqrt(k) else c }
+    fun tune(k: Float, c: Float) { this.k = k; this.c = if (reduced) critical(k) else c }
     /** dt 秒だけ進める (速度と位置を更新する) */
     fun step(dt: Float) { v += (-k * (x - t) - c * v) * dt; x += v * dt }
+    /** 動かさずに、その値に置く (行き先もそこにして、止める) */
+    fun snap(to: Float) { x = to; t = to; v = 0f }
     val settled get() = abs(x - t) < .002f && abs(v) < .002f
+
+    companion object {
+        /** 跳ねない減衰 (臨界減衰 = 2√k)。閉じるときなど、行き過ぎさせたくない動きに使う */
+        fun critical(k: Float) = 2f * sqrt(k)
+    }
 }
 
 /**

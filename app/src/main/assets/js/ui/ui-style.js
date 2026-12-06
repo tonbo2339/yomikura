@@ -176,13 +176,15 @@ window.NH_UI_STYLE = function () {
     /* 話ページの表示の設定 (ui-viewer.js。設定の「本文の見た目」と同じ見せ方) */
     .nh-vs-group{border-radius:12px;overflow:hidden;background:#fff}
     .nh-vs-preview{padding:12px 14px;border-radius:12px;background:#fff;color:#000;overflow:hidden;font-size:16px}
-    .nh-vs-slider{display:flex;align-items:center;gap:6px;min-height:52px;padding:4px 12px}
+    /* スライダーの行: 上の段に名前と今の値、下の段に − ・スライダー・＋ (設定の画面と同じ並び) */
+    .nh-vs-slider{display:grid;grid-template-columns:34px minmax(0,1fr) 34px;align-items:start;column-gap:8px;row-gap:2px;padding:10px 12px}
+    .nh-vs-slider .nh-vs-name{grid-row:1;grid-column:1/3;width:auto;align-self:center}
+    .nh-vs-slider .nh-vs-val{grid-row:1;grid-column:2/4;justify-self:end}
+    .nh-vs-sliders{overflow:visible} /* しずくが行の上へはみ出すので、切り取らない (行に地の色は無いので、角の丸みはそのまま) */
     .nh-vs-slider+.nh-vs-slider{border-top:1px solid rgba(60,60,67,.3)}
     .nh-vs-name{flex:none;width:42px;font:500 14px "Noto Sans JP",sans-serif;color:#000}
-    /* スライダーは自前の見た目 (サイトの input の枠・背景が付くと、四角い箱の中に点だけが浮く)。細い線と丸いつまみ。サイトの CSS に負けないよう !important */
-    .nh-vs-slider input[type=range]{flex:1;min-width:0;height:32px!important;margin:0!important;padding:0!important;border:0!important;outline:0!important;background:none!important;box-shadow:none!important;-webkit-appearance:none!important;appearance:none!important;accent-color:#1e9a55}
-    .nh-vs-slider input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:rgba(118,118,128,.4)}
-    .nh-vs-slider input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-10px;border-radius:50%;border:2px solid #fff;background:#1e9a55;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+    /* スライダーは ui/jelly-slider.js (見た目の CSS は、その部品が自分で入れる)。ここは色だけ渡す (シートは明るい色で固定)。上の 1px は、− ・＋ のボタンと高さの中心をそろえる分 */
+    .nh-vs-jelly{margin-top:1px;--nh-jelly-fill:#157a42;--nh-jelly-on:#fff;--nh-jelly-track:rgba(118,118,128,.28);--nh-jelly-mark:rgba(118,118,128,.4);--nh-jelly-major:rgba(60,60,67,.5);--nh-jelly-lit:#1e9a55;--nh-jelly-num:rgba(60,60,67,.75);--nh-jelly-num-lit:#12703c;--nh-jelly-focus:#1e9a55}
     .nh-vs-val{flex:none;min-width:48px;text-align:right;font:600 14px "Noto Sans JP",sans-serif;color:#000;font-variant-numeric:tabular-nums}
     .nh-vs-step{flex:none;width:34px;height:34px;border:0;border-radius:50%;background:rgba(118,118,128,.14);color:#000;font:600 18px "Noto Sans JP",sans-serif;cursor:pointer}
     .nh-vs-pick{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;padding:0 14px;border:0;background:#fff;color:#000;font:500 15px "Noto Sans JP",sans-serif;text-align:left;cursor:pointer}

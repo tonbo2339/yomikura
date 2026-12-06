@@ -13,30 +13,35 @@ window.NH_UI_VIEWER = function (ctx) {
     const scrim = mk('div', 'nh-scrim');
     const sheet = mk('div', 'nh-sheet');
     // シートを閉じる (設定を変えていたら、ページを読み込み直して反映する)
-    const close = () => { scrim.remove(); sheet.remove(); if (changed) location.reload(); };
+    const close = () => { sliderRows.forEach((r) => r.jelly.destroy()); scrim.remove(); sheet.remove(); if (changed) location.reload(); };
     scrim.addEventListener('click', close);
     // 設定を保存して、見本を描き直す (閉じたときに読み込み直すため changed を立てる)
     const set = (k, v) => { NH.setSetting(k, v); changed = true; paint(); };
 
-    // 設定の「大きさと行間」と同じ: 名前・− ・スライダー・＋ ・今の値
-    const slider = (label, value, text, min, max, step, onInput, dec, inc) => {
+    // 設定の「大きさと行間」と同じ: 名前・今の値・− ・スライダー (ui/jelly-slider.js)・＋。def = NH_TEXTLOOK.SLIDERS の 1 つ、save(n) = 位置 n を保存する
+    // 行は、シートを開いている間 1 回だけ作る (paint で作り直すと、離したあとのバネの動きが途中で消えるため)。paint は、同じ行を置き直して update(位置) を呼ぶ
+    const sliderRow = (label, def, less, more, save) => {
       const row = mk('div', 'nh-vs-slider');
       const minus = mk('button', 'nh-vs-step', '−');
       const plus = mk('button', 'nh-vs-step', '＋');
-      minus.setAttribute('aria-label', label + (label === '行間' ? 'を狭く' : 'を小さく'));
-      plus.setAttribute('aria-label', label + (label === '行間' ? 'を広く' : 'を大きく'));
-      minus.addEventListener('click', dec);
-      plus.addEventListener('click', inc);
-      const range = mk('input');
-      range.type = 'range'; range.min = min; range.max = max; range.step = step; range.value = value;
-      range.setAttribute('aria-label', label);
-      const val = mk('span', 'nh-vs-val', text);
+      minus.setAttribute('aria-label', label + less);
+      plus.setAttribute('aria-label', label + more);
+      const host = mk('div', 'nh-vs-jelly');
+      const val = mk('span', 'nh-vs-val');
+      row.append(mk('span', 'nh-vs-name', label), val, minus, host, plus);
       // 動かしている間は、数字だけ直す (保存と描き直しは、離したとき)
-      range.addEventListener('input', () => { val.textContent = onInput.label(Number(range.value)); });
-      range.addEventListener('change', () => onInput.set(Number(range.value)));
-      row.append(mk('span', 'nh-vs-name', label), minus, range, plus, val);
-      return row;
+      const jelly = NH_JELLY.create(host, Object.assign({}, def, {
+        value: def.min, label,
+        onInput: (n) => { val.textContent = def.format(n); },
+        onChange: save,
+      }));
+      minus.addEventListener('click', () => save(Math.max(def.min, jelly.value - def.step)));
+      plus.addEventListener('click', () => save(Math.min(def.max, jelly.value + def.step)));
+      return { row, jelly, update: (n) => { jelly.set(n); val.textContent = def.format(n); } };
     };
+    const sizeRow = sliderRow('サイズ', T.SLIDERS.size, 'を小さく', 'を大きく', (n) => set('size', n));
+    const lhRow = sliderRow('行間', T.SLIDERS.lh, 'を狭く', 'を広く', (n) => set('lh', T.lhFromPos(n)));
+    const sliderRows = [sizeRow, lhRow];
     // 設定の一覧と同じ: 名前と、選んでいるものにチェック
     const pick = (label, sample, on, onClick) => {
       const b = mk('button', 'nh-vs-pick');
@@ -56,6 +61,9 @@ window.NH_UI_VIEWER = function (ctx) {
     // シートの中身を作り直す (設定が変わったときも呼ぶ)
     function paint() {
       const s = st();
+      // スライダーの行は置き直すので、その中にあったフォーカス (キー・TalkBack で動かしている所) を、あとで戻す
+      const active = document.activeElement;
+      const keepFocus = active && sliderRows.some((r) => r.row.contains(active)) ? active : null;
       sheet.textContent = '';
       sheet.appendChild(mk('div', 'nh-sheet-title', '表示の設定'));
 
@@ -87,17 +95,12 @@ window.NH_UI_VIEWER = function (ctx) {
       sheet.appendChild(seg);
 
       sheet.appendChild(mk('div', 'nh-sheet-label', '大きさと行間'));
-      const g = mk('div', 'nh-vs-group');
-      g.appendChild(slider('サイズ', size, size + '%', T.SIZE.min, T.SIZE.max, T.SIZE.step,
-        { label: (n) => n + '%', set: (n) => set('size', n) },
-        () => set('size', Math.max(T.SIZE.min, size - T.SIZE.step)),
-        () => set('size', Math.min(T.SIZE.max, size + T.SIZE.step))));
-      const pos = T.lhPos(s.lh);
-      g.appendChild(slider('行間', pos, T.lhLabel(s.lh), T.LH.std, T.LH.max, 1,
-        { label: (n) => T.lhLabel(T.lhFromPos(n)), set: (n) => set('lh', T.lhFromPos(n)) },
-        () => set('lh', T.lhFromPos(Math.max(T.LH.std, pos - 1))),
-        () => set('lh', T.lhFromPos(Math.min(T.LH.max, pos + 1)))));
+      const g = mk('div', 'nh-vs-group nh-vs-sliders');
+      g.append(sizeRow.row, lhRow.row);
       sheet.appendChild(g);
+      sizeRow.update(size);
+      lhRow.update(T.lhPos(s.lh));
+      if (keepFocus) { try { keepFocus.focus({ preventScroll: true }); } catch (e) { /* 戻せなくても続ける */ } }
 
       // フォント: 組み込みの一覧と、追加したフォント (名前の一覧)
       sheet.appendChild(mk('div', 'nh-sheet-label', 'フォント'));
@@ -130,5 +133,6 @@ window.NH_UI_VIEWER = function (ctx) {
     paint();
     const root = document.body || document.documentElement;
     root.append(scrim, sheet);
+    sliderRows.forEach((r) => r.jelly.layout()); // 画面に入って幅が決まったので、つまみを今の値の位置に置く
   };
 };

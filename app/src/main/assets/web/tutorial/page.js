@@ -41,14 +41,14 @@ let scene = null, sceneAt = -1, unwatch = () => {};
 function playMock() {
   if (scene) scene.stop();
   unwatch(); unwatch = () => {};
-  stages.forEach((s) => { s.replaceChildren(); s.style.fontSize = ''; delete s.dataset.fit; s.classList.remove('tm-tight'); });
+  stages.forEach((s) => s.replaceChildren());
   scene = null; sceneAt = cur;
   if (document.visibilityState !== 'visible') return;
   const make = TUT_MOCKS[TUTORIAL_SLIDES[cur].mock];
   if (!make) return;
   scene = tutScene(stages[cur]);
+  unwatch = tutWatchScale(stages[cur]); // 部品の位置を測る前に、縮める倍率を決めておく (指の位置は、縮めたあとの見た目で測る)
   make(scene);
-  unwatch = tutWatchFit(stages[cur]);
 }
 document.addEventListener('visibilitychange', playMock);
 function paint() {

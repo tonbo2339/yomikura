@@ -66,8 +66,9 @@
   .group.has-jelly { overflow: visible; }
   .group.has-jelly > .cell:first-child { border-top-left-radius: var(--r); border-top-right-radius: var(--r); }
   .group.has-jelly > .cell:last-child { border-bottom-left-radius: var(--r); border-bottom-right-radius: var(--r); }
-  .slider .name { width: 3.2em; font-size: 15px; }
-  .slider .val { width: 3.4em; text-align: right; font-size: 15px; color: var(--sub); font-variant-numeric: tabular-nums; }
+  /* 名前と値は上の段に広く置くので、幅を決めない (決めると、文字を大きくしたとき「サイ／ズ」のように単語の途中で折り返す) */
+  .slider .name { font-size: 15px; white-space: nowrap; }
+  .slider .val { min-width: 3.4em; text-align: right; font-size: 15px; color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .stepper { width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); font-size: 18px; font-weight: 600; color: var(--accent-text); flex: none; }
   .stepper:active { opacity: .5; }
   .step { width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); font-size: 18px; font-weight: 600; color: var(--accent-text); flex: none; }

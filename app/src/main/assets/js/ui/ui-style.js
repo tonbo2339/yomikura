@@ -178,8 +178,8 @@ window.NH_UI_STYLE = function () {
     .nh-vs-preview{padding:12px 14px;border-radius:12px;background:#fff;color:#000;overflow:hidden;font-size:16px}
     /* スライダーの行: 上の段に名前と今の値、下の段に − ・スライダー・＋ (設定の画面と同じ並び) */
     .nh-vs-slider{display:grid;grid-template-columns:34px minmax(0,1fr) 34px;align-items:start;column-gap:8px;row-gap:2px;padding:10px 12px}
-    .nh-vs-slider .nh-vs-name{grid-row:1;grid-column:1/3;width:auto;align-self:center}
-    .nh-vs-slider .nh-vs-val{grid-row:1;grid-column:2/4;justify-self:end}
+    .nh-vs-slider .nh-vs-name{grid-row:1;grid-column:1/3;width:auto;align-self:center;white-space:nowrap}
+    .nh-vs-slider .nh-vs-val{grid-row:1;grid-column:2/4;justify-self:end;white-space:nowrap}
     .nh-vs-sliders{overflow:visible} /* しずくが行の上へはみ出すので、切り取らない (行に地の色は無いので、角の丸みはそのまま) */
     .nh-vs-slider+.nh-vs-slider{border-top:1px solid rgba(60,60,67,.3)}
     .nh-vs-name{flex:none;width:42px;font:500 14px "Noto Sans JP",sans-serif;color:#000}

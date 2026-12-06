@@ -64,28 +64,38 @@ function tutFinger(sc) {
   };
 }
 
-// キャンバスを、枠 (.tm) の幅に合わせて丸ごと縮める (寸法の考え方は tutorial/style.css の .tm-canvas)。
-// キャンバスの大きさは文字の大きさの設定で変わり、枠の幅は画面の幅で変わるので、どちらが変わっても測り直す。戻り値は見張りをやめる関数
+// キャンバスを、枠 (.tm) の幅に合わせて丸ごと縮める (キャンバスは 280 × 168px の決まった大きさ。tutorial/style.css の .tm-canvas)。
+// 枠の幅が変わったら (回転など) 測り直す。戻り値は見張りをやめる関数
 function tutWatchScale(root) {
   const canvas = root.querySelector('.tm-canvas');
   if (!canvas) return () => {};
-  // 端末の文字の大きさの設定 (WebView の textZoom) は、文字だけを拡大する (em の寸法は大きくならない)。
-  // text-size-adjust の割合は、その拡大に掛け算されるので、「100% ÷ 拡大の倍率」にして、キャンバスの中だけ拡大を打ち消す。
-  // 指定する文字の大きさは変えないので、WebView の最小の文字 (8px) にも当たらない
-  const z = tutTextZoom();
-  if (Math.abs(z - 1) > 0.01) canvas.style.textSizeAdjust = canvas.style.webkitTextSizeAdjust = (100 / z).toFixed(2) + '%';
+  tutCancelTextZoom(canvas);
   const fit = () => { if (canvas.offsetWidth) canvas.style.transform = 'scale(' + (root.clientWidth / canvas.offsetWidth).toFixed(4) + ')'; };
   fit();
   if (typeof ResizeObserver === 'undefined') return () => {};
   const ro = new ResizeObserver(fit);
-  ro.observe(root); ro.observe(canvas);
+  ro.observe(root);
   return () => ro.disconnect();
 }
-// 端末の文字の大きさの設定による、WebView の文字の拡大の倍率 (1 = 拡大なし)
-function tutTextZoom() {
+// 端末の文字の大きさの設定 (WebView の textZoom) は、指定した文字の大きさに倍率を掛けて、文字だけを拡大する。見本の中だけ、それを打ち消す。
+// 1. text-size-adjust の割合は、その倍率に掛け算される (新しい WebView。2026-12 の 158 で確かめた) ので、「100% ÷ 倍率」にする。
+//    指定する文字の大きさは変えないので、WebView の最小の文字 (8px。これより小さい指定は 8px になる) にも当たらない。
+// 2. 効かない WebView (133 で確かめた) では、キャンバスの文字の大きさを倍率で割る。最小の文字に当たる大きな倍率 (1.3 倍など) では打ち消しきれないので、
+//    .tm-squeeze を付けて、横に並ぶ部品を縮める
+function tutCancelTextZoom(canvas) {
+  const z = tutTextZoom(document.body);
+  if (Math.abs(z - 1) < 0.01) return;
+  canvas.style.textSizeAdjust = canvas.style.webkitTextSizeAdjust = (100 / z).toFixed(2) + '%';
+  if (Math.abs(tutTextZoom(canvas) - 1) < 0.02) return;
+  canvas.style.textSizeAdjust = canvas.style.webkitTextSizeAdjust = '';
+  canvas.style.fontSize = (parseFloat(getComputedStyle(canvas).fontSize) / z / z).toFixed(2) + 'px';
+  if (tutTextZoom(canvas) > 1.02) canvas.classList.add('tm-squeeze'); // それでも大きいまま: 部品を縮めて、枠からはみ出さないようにする (名前の端が切れる)
+}
+// 置き場所 parent の中での、文字の拡大の倍率 (1 = 拡大なし)。100px を指定した文字が、実際に何 px になるかで測る
+function tutTextZoom(parent) {
   const p = document.createElement('i');
   p.style.cssText = 'position:absolute;visibility:hidden;font-size:100px';
-  document.body.appendChild(p);
+  parent.appendChild(p);
   const z = parseFloat(getComputedStyle(p).fontSize) / 100;
   p.remove();
   return z > 0 ? z : 1;

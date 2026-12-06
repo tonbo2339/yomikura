@@ -97,7 +97,7 @@ const TUT_MOCKS = {
     sc.stage.append(card, toast, menu);
     const finger = tutFinger(sc);
     const press = spring(1, 420, 22), ts = spring(0, 300, 23), ms = spring(0, 300, 23);
-    const paintToast = (v) => { toast.style.opacity = Math.min(1, Math.max(0, v)).toFixed(3); toast.style.transform = 'translate(-50%,' + ((1 - v) * 1).toFixed(2) + 'em)'; };
+    const paintToast = (v) => { toast.style.opacity = Math.min(1, Math.max(0, v)).toFixed(3); toast.style.transform = 'translate(-50%,' + ((1 - v) * 10).toFixed(1) + 'px)'; };
     const paintMenu = (v) => {
       menu.style.transform = 'scale(' + Math.max(0, 0.6 + 0.4 * v).toFixed(3) + ')';
       menu.style.opacity = Math.min(1, Math.max(0, v)).toFixed(3);
@@ -138,7 +138,7 @@ const TUT_MOCKS = {
     const spin = spring(0, 120, 16), bs = spring(1, 420, 14);
     const rs = rows.map(() => spring(0, 300, 14));
     const paintSpin = (v) => { ico.style.transform = 'rotate(' + v.toFixed(1) + 'deg)'; };
-    const paintRow = (row) => (v) => { row.style.opacity = Math.min(1, Math.max(0, v)).toFixed(3); row.style.transform = 'translateY(' + ((1 - v) * 1.4).toFixed(2) + 'em)'; };
+    const paintRow = (row) => (v) => { row.style.opacity = Math.min(1, Math.max(0, v)).toFixed(3); row.style.transform = 'translateY(' + ((1 - v) * 14).toFixed(1) + 'px)'; };
     const play = () => {
       badge.textContent = '0';
       sc.put(spin, 0, paintSpin);
@@ -169,7 +169,7 @@ const TUT_MOCKS = {
     frame.append(view, bar);
     sc.stage.appendChild(frame);
     const scroll = spring(0, 170, 21), shown = spring(1, 300, 23);
-    const paintScroll = (v) => { content.style.transform = 'translateY(' + (-v / 10).toFixed(2) + 'em)'; };
+    const paintScroll = (v) => { content.style.transform = 'translateY(' + (-v).toFixed(1) + 'px)'; };
     const paintBar = (v) => {
       const off = (1 - v) * 100;
       bar.style.transform = pos === 'top' ? 'translateY(' + (-off).toFixed(1) + '%)' : 'translateX(' + (pos === 'left' ? -off : off).toFixed(1) + '%)';
@@ -215,7 +215,7 @@ const TUT_MOCKS = {
     gbar.append(badge, text, el('span', 'tm-gstop', 'やめる'));
     sc.stage.appendChild(gbar);
     const bs = spring(1, 420, 14), tx = spring(1, 300, 23);
-    const paintText = (v) => { text.style.opacity = Math.min(1, Math.max(0, v)).toFixed(3); text.style.transform = 'translateY(' + ((1 - v) * .8).toFixed(2) + 'em)'; };
+    const paintText = (v) => { text.style.opacity = Math.min(1, Math.max(0, v)).toFixed(3); text.style.transform = 'translateY(' + ((1 - v) * 8).toFixed(1) + 'px)'; };
     const show = (i) => {
       badge.textContent = (i + 1) + ' / ' + steps.length;
       sc.put(bs, 1.35, tmScale(badge)); sc.move(bs, 1, tmScale(badge));

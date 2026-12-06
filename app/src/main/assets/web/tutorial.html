@@ -12,18 +12,19 @@
   .tut-skip { color: var(--accent-text); font-size: 15px; font-weight: 600; padding: 10px 12px; border-radius: 12px; }
   .tut-track { flex: 1; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -16px; }
   .tut-track::-webkit-scrollbar { display: none; }
-  .tut-slide { flex: 0 0 100%; scroll-snap-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px 32px; box-sizing: border-box; }
-  .tut-ico { width: 96px; height: 96px; border-radius: 26px; background: var(--accent-soft); display: grid; place-items: center; margin-bottom: 28px; }
-  .tut-ico svg { width: 52px; height: 52px; fill: var(--accent-strong); }
+  .tut-slide { flex: 0 0 100%; scroll-snap-align: center; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 16px 32px; box-sizing: border-box; overflow-y: auto; }
+  /* 縦に真ん中へ寄せる。入りきらない (小さな画面・大きな文字) ときは、上を切らずにスクロールできるよう、justify-content ではなく余白で寄せる */
+  .tut-slide > :first-child { margin-top: auto; } .tut-slide > :last-child { margin-bottom: auto; }
   .tut-slide h1 { font-size: 24px; margin: 0 0 14px; line-height: 1.3; }
   .tut-slide p { margin: 0; font-size: 16px; line-height: 1.8; color: var(--sub); max-width: 28em; }
   .tut-dots { display: flex; justify-content: center; gap: 8px; padding: 12px 0; }
-  .tut-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--surface-3); transition: background .2s, transform .2s; }
-  .tut-dots i.on { background: var(--accent); transform: scale(1.25); }
+  .tut-dots i { width: 8px; height: 8px; border-radius: 4px; background: var(--surface-3); transition: background .2s, width .3s cubic-bezier(.3, 1.4, .5, 1); }
+  .tut-dots i.on { background: var(--accent); width: 22px; }
   .tut-nav { display: flex; gap: 12px; justify-content: center; }
   .tut-nav .btn { flex: 1; max-width: 220px; height: 48px; }
   .tut-seg { margin-top: 24px; width: 100%; max-width: 420px; text-align: left; }
   @media (prefers-reduced-motion: reduce) { .tut-track { scroll-behavior: auto; } .tut-dots i { transition: none; } }
+<!--#include tutorial/style.css-->
 </style>
 </head>
 <body>
@@ -36,20 +37,25 @@
 <!--#scripts core-->
 <script src="app.js"></script>
 <script src="accent.js"></script>
+<script src="spring.js"></script>
 <script>
 // 使い方のスライド。初めて起動したとき (ようこそ画面のあと) と、設定の「使い方」から開く。
 // スキップ・最後まで進む、のどちらでも「見た」ことにして (settings.tutorialDone)、元の画面 (最初は起動ページ、設定から開いたときは設定) へ戻る。
 <!--#include tutorial/slides.js-->
+<!--#include tutorial/scene.js-->
+<!--#include tutorial/mocks.js-->
 const fromSettings = new URLSearchParams(location.search).get('from') === 'settings';
 const track = $('track'), dots = $('dots');
 let cur = 0;
+const stages = []; // スライドごとの動く見本の箱
 TUTORIAL_SLIDES.forEach((s, i) => {
   const slide = el('section', 'tut-slide'); slide.setAttribute('aria-label', (i + 1) + ' / ' + TUTORIAL_SLIDES.length);
-  const ico = el('div', 'tut-ico'); ico.innerHTML = svg(s.icon);
-  slide.append(ico, el('h1', '', s.title), el('p', '', s.text));
-  if (s.choose === 'barMode') { // 「バーの出し方」をその場で選ぶ (設定の「バー」と同じ 3 択。選ぶとすぐ保存)
+  const stage = el('div', 'tm'); stage.setAttribute('aria-hidden', 'true'); // 見本は飾り (読み上げは見出しと文で足りる)
+  stages.push(stage);
+  slide.append(stage, el('h1', '', s.title), el('p', '', s.text));
+  if (s.choose === 'barMode') { // 「タブバーの表示方法」をその場で選ぶ (設定の「タブバー」と同じ選択肢。選ぶとすぐ保存し、見本も選んだ動きに変える)
     const seg = el('div', 'group tut-seg');
-    const draw = () => paintBarModeList(seg, NH.load().settings || {}, (k) => { NH.update((d) => { d.settings = NH.setBarMode(d.settings || {}, k); }); draw(); });
+    const draw = () => paintBarModeList(seg, NH.load().settings || {}, (k) => { NH.update((d) => { d.settings = NH.setBarMode(d.settings || {}, k); }); draw(); playMock(); });
     draw();
     slide.appendChild(seg);
   }
@@ -63,7 +69,23 @@ TUTORIAL_SLIDES.forEach((s, i) => {
   dots.appendChild(el('i'));
 });
 const last = TUTORIAL_SLIDES.length - 1;
+// 動く見本は、いま見ているスライドの 1 枚だけ動かす (送ったら前のを止めて空にする・画面が隠れている間は止める)
+let scene = null, sceneAt = -1, unwatch = () => {};
+function playMock() {
+  if (scene) scene.stop();
+  unwatch(); unwatch = () => {};
+  stages.forEach((s) => { s.replaceChildren(); s.style.fontSize = ''; });
+  scene = null; sceneAt = cur;
+  if (document.visibilityState !== 'visible') return;
+  const make = TUT_MOCKS[TUTORIAL_SLIDES[cur].mock];
+  if (!make) return;
+  scene = tutScene(stages[cur]);
+  make(scene);
+  unwatch = tutWatchFit(stages[cur]);
+}
+document.addEventListener('visibilitychange', playMock);
 function paint() {
+  if (sceneAt !== cur) playMock();
   [...dots.children].forEach((d, i) => d.classList.toggle('on', i === cur));
   $('back').hidden = cur === 0;
   $('next').textContent = cur === last ? (fromSettings ? '閉じる' : 'はじめる') : '次へ';

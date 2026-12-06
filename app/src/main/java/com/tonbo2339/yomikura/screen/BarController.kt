@@ -328,7 +328,7 @@ class BarController(
         if (prefs.getBoolean("hiddenBar", false)) return
         prefs.edit().putBoolean("hiddenBar", true).apply()
         val button = cfg.barHidden() == "button"
-        Messages.show(activity, if (button) "小さなボタンを押すと、タブバーが出ます。ボタンは、上下になぞって動かせます" else "端から内側へスワイプすると、タブバーが出ます")
+        Messages.show(activity, if (button) "端の小さなボタンを押すと、タブバーが表示されます。ボタンは上下にドラッグして動かせます" else "端から内側へスワイプすると、タブバーが表示されます")
     }
 
     /** 画面のタッチ: 隠したバーは端からのスワイプで出し、出ているバーはページを触ったとき (端から出す設定) に引っ込める */

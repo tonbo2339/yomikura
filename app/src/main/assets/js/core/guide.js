@@ -4,15 +4,21 @@
 window.NH.define('guide', function (NH) {
   const WANT = 2; // 「後で読む」に足してもらう数
 
-  // 手順の定義。文はここだけを直す。text(ctx) の ctx = {added (足した数)}。done(d, g, obs) = その手順を終えたか
+  // 手順の定義。文はここだけを直す (文言は 2026-12-06 に Gemini と見直した)。text(ctx) の ctx = {added (足した数)・side (タブバーの場所: 上・左・右)・edge (端から表示で、普段は隠れている)}。done(d, g, obs) = その手順を終えたか
   // obs = {onRanking (ランキングのページ)・onList (アプリのリスト)・onWork (作品・話のページ)}
   NH.GUIDE_STEPS = [
-    { text: () => '上のタブ (なろう・ハーメルン・カクヨム) を押して、メニューの「ランキング」を開いてみましょう', done: (d, g, o) => !!o.onRanking },
-    { text: (c) => '気になる作品 ' + WANT + ' つの「＋ 後で読む」を押してみましょう (いま ' + Math.min(c.added, WANT) + ' / ' + WANT + ')', done: (d, g) => NH.guideAdded(d, g) >= WANT },
-    { text: () => '上のタブバーにある本のマーク (リスト) を押して、追加した作品を見てみましょう', done: (d, g, o) => !!o.onList },
-    { text: () => '作品を押すと、続きから読めます', done: (d, g, o) => !!o.onWork },
+    { text: (c) => (c.edge ? c.side + 'の端から内側へスワイプしてタブバーを表示し、' : c.side + 'のタブバーで') + '読みたいサイトを押して、メニューの「ランキング」を開いてみましょう', done: (d, g, o) => !!o.onRanking },
+    { text: (c) => '気になる作品の「＋ 後で読む」を ' + WANT + ' つ押してみましょう (いま ' + Math.min(c.added, WANT) + ' / ' + WANT + ')', done: (d, g) => NH.guideAdded(d, g) >= WANT },
+    { text: (c) => (c.edge ? 'タブバーを表示して、' : c.side + 'のタブバーで') + '本のマーク (リスト) を押して、追加した作品を見てみましょう', done: (d, g, o) => !!o.onList },
+    { text: () => 'カードを押すと、続きから読めます。作品を開いてみましょう', done: (d, g, o) => !!o.onWork },
   ];
-  NH.GUIDE_DONE_TEXT = 'ガイドはおしまいです。ヒントや使い方は、設定の「使い方」からいつでも見られます';
+  NH.GUIDE_DONE_TEXT = 'ガイドはここまでです。ヒントや使い方は、設定の「使い方」からいつでも見られます';
+  // タブバーの場所と出し方 (案内の文に使う。設定の barPos と、端から表示か)
+  const barCtx = (d) => {
+    const st = (d && d.settings) || {};
+    const pos = NH.barOnSide(st.barPos) ? st.barPos : 'top';
+    return { side: { top: '上', left: '左', right: '右' }[pos], edge: NH.barModeOf(st) === 'edge' };
+  };
 
   // 「後で読む」の作品の数 (kind が later のもの)
   const later = (d) => (d.readLater || []).filter((x) => x && NH.kindOf(x) === 'later').length;
@@ -26,7 +32,7 @@ window.NH.define('guide', function (NH) {
   // いまの手順の番号 (進行中でなければ -1)
   NH.guideStep = (d) => (NH.guideActive(d) ? stateOf(d).step : -1);
   // いまの手順の文 (進行中でなければ '')
-  NH.guideText = (d) => (NH.guideActive(d) ? NH.GUIDE_STEPS[stateOf(d).step].text({ added: NH.guideAdded(d) }) : '');
+  NH.guideText = (d) => (NH.guideActive(d) ? NH.GUIDE_STEPS[stateOf(d).step].text(Object.assign({ added: NH.guideAdded(d) }, barCtx(d))) : '');
   // obs を見て、進んだあとの手順の番号を返す (保存はしない)。終えたら GUIDE_STEPS.length。進行中でなければ -1
   NH.guideNext = (d, obs) => {
     const g = stateOf(d);

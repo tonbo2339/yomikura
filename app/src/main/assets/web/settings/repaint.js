@@ -45,7 +45,7 @@ function paintListPage() {
   $('favPosBox').hidden = !NH.flagOf(S, 'favOn');
   pickList($('favPosList'), FAV_POS_OPTIONS, typeof S.favoritePosMax === 'number' ? S.favoritePosMax : NH.FAV_POS_MAX, (n) => { S.favoritePosMax = n; commit(); });
 }
-// 隠している間の目印の、いまの設定の言い方 (バーの画面の行の右側に出す)
+// 隠している間のハンドルの、いまの設定の言い方 (バーの画面の行の右側に出す)
 function barHandleLabel() {
   if (!NH.barOnSide(S.barPos) || S.barHidden !== 'button') return '細い棒';
   return '小さなボタン';
@@ -70,11 +70,11 @@ function paintBarButtonPreview() {
   else { b.style.background = rgb || 'rgba(128,128,128,1)'; b.style.opacity = String(alpha); b.style.color = rgb ? '#fff' : 'inherit'; }
   box.appendChild(b);
 }
-// 隠している間の目印の画面
+// 隠している間のハンドルの画面
 function paintBarHandlePage() {
   const side = NH.barOnSide(S.barPos);
   segPick($('barHiddenSeg'), BAR_HIDDEN, side ? knownOr(BAR_HIDDEN, S.barHidden, 'line') : 'line', (k) => { S.barHidden = k; commit(); });
-  $('barHandleNote').textContent = side ? '細い棒は、タブバーを置いた端に出る目印です (押しても開きません)。端から内側へスワイプすると、タブバーが表示されます。小さなボタンは、押すとタブバーが表示されます。' : '上に置いているときは「細い棒」のみです (「小さなボタン」は左右に置いたときに選べます)。';
+  $('barHandleNote').textContent = side ? '細い棒は、タブバーを置いた端に出るハンドルです (押しても開きません)。端から内側へスワイプすると、タブバーが表示されます。小さなボタンは、押すとタブバーが表示されます。' : '上に置いているときは「細い棒」のみです (「小さなボタン」は左右に置いたときに選べます)。';
   $('barPosBox').hidden = !side; // 縦の位置は、左右に置いているときだけ (上のバーの棒は、横の中央)
   barPosSlider.set(barPosNow());
   $('barPosV').textContent = barPosNow() + '%';
@@ -96,7 +96,7 @@ function paintFullscreenPage() {
   $('fsClockSideRow').hidden = !NH.flagOf(S, 'fullscreenClock', false);
   segPick($('fsClockSideSeg'), CLOCK_SIDES, knownOr(CLOCK_SIDES, S.fullscreenClockSide, 'end'), (k) => { S.fullscreenClockSide = k; commit(); });
 }
-// バーの画面 (置き場所・隠し方)。目印と全画面は、それぞれ別の画面 (paintBarHandlePage / paintFullscreenPage)
+// バーの画面 (置き場所・隠し方)。ハンドルと全画面は、それぞれ別の画面 (paintBarHandlePage / paintFullscreenPage)
 function paintBarPage() {
   paintBarModeList($('barModeList'), S, (k) => { NH.setBarMode(S, k); commit(); });
   $('barHideBox').hidden = !NH.barOnSide(S.barPos) || NH.barModeOf(S) === 'always'; // 左右に置いていて、バーが隠れることがあるときだけ

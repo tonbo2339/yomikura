@@ -257,6 +257,7 @@ const ICON_PATHS = {
   chart: 'M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z',
   shield: 'M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z',
   bug: 'M20 8h-2.81a5.985 5.985 0 0 0-1.82-1.96L17 4.41 15.59 3l-2.17 2.17a6.002 6.002 0 0 0-2.83 0L8.41 3 7 4.41l1.62 1.63C7.88 6.55 7.26 7.22 6.81 8H4v2h2.09c-.05.33-.09.66-.09 1v1H4v2h2v1c0 .34.04.67.09 1H4v2h2.81c1.04 1.79 2.97 3 5.19 3s4.15-1.21 5.19-3H20v-2h-2.09c.05-.33.09-.66.09-1v-1h2v-2h-2v-1c0-.34-.04-.67-.09-1H20V8zm-6 8h-4v-2h4v2zm0-4h-4v-2h4v2z',
+  bulb: 'M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7zm2.85 11.1l-.85.6V16h-4v-2.3l-.85-.6A4.997 4.997 0 0 1 7 9c0-2.76 2.24-5 5-5s5 2.24 5 5c0 1.63-.8 3.16-2.15 4.1z',
   history: 'M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.95 8.95 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z',
 };
 // アイコン名 (ICON_PATHS のキー) から <svg> の文字列を作る。未知の名前だと path が無効になり描けない
@@ -285,17 +286,29 @@ applySiteColors(NH.load().settings);
 // ---- ヒント: 初めて開いた画面に、短い説明を 1 回だけ出す ----
 // 文章は hints.js の HINTS (id で呼ぶ)。見たら settings.hintsSeen[id] に覚える。設定 hints (既定オン) がオフなら出さない。
 // box の先頭に差し込む。「わかった」で閉じる (もう出さない)・「ヒントを出さない」で、ヒント全部をオフにする
+const HINT_SHOWN = new Set(); // このページで一度出したヒントの id
 function showHint(box, id, text) {
   if (!box || !NH.hintDue(id)) return;
   box.querySelectorAll('.hintcard[data-id="' + id + '"]').forEach((c) => c.remove()); // 描き直しで重ならないように
   const card = el('div', 'hintcard'); card.dataset.id = id;
   card.setAttribute('role', 'note');
-  card.appendChild(el('p', '', text || (typeof HINTS !== 'undefined' && HINTS[id]) || ''));
+  if (HINT_SHOWN.has(id)) card.style.animation = 'none'; // 一覧の描き直しで作り直したときは、出る動きをくり返さない
+  HINT_SHOWN.add(id);
+  const ico = el('span', 'hintcard-ico'); ico.appendChild(svgNode('bulb')); ico.setAttribute('aria-hidden', 'true');
+  card.append(ico, el('p', '', text || (typeof HINTS !== 'undefined' && HINTS[id]) || ''));
+  // 閉じるときは、高さを畳んでから外す (下の一覧が一気に跳ね上がらないように。動きを減らす設定では、すぐ外す)
+  const close = () => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { card.remove(); return; }
+    card.style.height = card.offsetHeight + 'px';
+    void card.offsetHeight; // 今の高さを確定させてから畳む (確定させないと、畳む動きにならない)
+    card.classList.add('out');
+    setTimeout(() => card.remove(), 320);
+  };
   const row = el('div', 'hintcard-btns');
   const ok = el('button', 'btn primary', 'わかった');
-  ok.onclick = () => { NH.hintDone(id); card.remove(); };
+  ok.onclick = () => { NH.hintDone(id); close(); };
   const off = el('button', 'btn', 'ヒントを表示しない');
-  off.onclick = () => { NH.update((d) => { d.settings = d.settings || {}; d.settings.hints = false; }); if (typeof S !== 'undefined') S.hints = false; /* 設定の画面は S で丸ごと書き戻すので、S も合わせる */ card.remove(); snack('ヒントを表示しないようにしました (設定の「使い方」で戻せます)'); };
+  off.onclick = () => { NH.update((d) => { d.settings = d.settings || {}; d.settings.hints = false; }); if (typeof S !== 'undefined') S.hints = false; /* 設定の画面は S で丸ごと書き戻すので、S も合わせる */ close(); snack('ヒントを表示しないようにしました (設定の「使い方」で戻せます)'); };
   row.append(ok, off);
   card.appendChild(row);
   box.insertBefore(card, box.firstChild);

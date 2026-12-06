@@ -265,7 +265,7 @@ function paintIcons() {
   });
 }
 
-// 隠している間の目印 (棒・小さなボタン) の縦の位置 (settings.barButtonPos = 0〜1。既定 0.5)。小さなボタンをなぞると、アプリ (Kotlin) が書くので、
+// 隠している間のハンドル (棒・小さなボタン) の縦の位置 (settings.barButtonPos = 0〜1。既定 0.5)。小さなボタンをなぞると、アプリ (Kotlin) が書くので、
 // S ではなく保存データを直に読み書きする (LIVE_KEYS)。paintBarHandlePage からも使うので、巻き上げられる function で書く
 function barPosNow() {
   const raw = (load().settings || {}).barButtonPos;
@@ -278,7 +278,7 @@ function setBarPos(pct) {
 }
 // 位置のスライダー (動かすたびに保存する)
 const barPosSlider = settingSlider('barPosRange', {
-  min: 0, max: 100, step: 1, value: barPosNow(), label: '目印の縦の位置 (0 が上、100 が下)',
+  min: 0, max: 100, step: 1, value: barPosNow(), label: 'ハンドルの縦の位置 (0 が上、100 が下)',
   format: (n) => n + '%', drop: String, ticks: { minor: 5, major: [0, 25, 50, 75, 100] },
   onInput: setBarPos,
 });
@@ -291,7 +291,8 @@ $('guideBtn').onclick = () => { NH.update((d) => NH.guideStart(d)); openUrl(NH.L
 // 「ヒントをもう一度出す」: 見たヒントの印を消す
 $('hintsReset').onclick = () => {
   NH.update((d) => { if (d.settings) delete d.settings.hintsSeen; });
-  snack('ヒントをもう一度出します');
+  delete S.hintsSeen; // 画面が持つ設定 (S) からも消す (残すと、次にほかの設定を保存したとき、古い記録が書き戻される)
+  snack('ヒントをもう一度表示します');
 };
 
 // 小さなボタンの色を自由に決める (部品は上の makeColorPicker と同じ作り。こちらは HTML に置いた四角と帯を使い、色は 3 つの値 (barButtonHue / Sat / Val) で持つ)

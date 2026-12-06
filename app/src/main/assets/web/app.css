@@ -244,8 +244,13 @@ button.cell:disabled { opacity: .4; pointer-events: none; }
   .sheet, .snack { max-width: 760px; margin-left: auto; margin-right: auto; } /* 固定位置の部品は、左右を 0 にして max-width と auto の余白で中央に寄せる */
 }
 
-/* ヒント (app.js の showHint): 初めて開いた画面に出る、閉じられる説明 */
-.hintcard { background: var(--accent-soft); border-radius: var(--r); padding: 14px 16px; margin: 4px 0 12px; }
-.hintcard p { margin: 0 0 10px; font-size: 14px; line-height: 1.7; }
-.hintcard-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+/* ヒントのカード (app.js の showHint): 左に電球のアイコン、右に文とボタン。出るときは少し弾んで現れ、閉じるときは高さを畳む */
+.hintcard { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 12px; align-items: start; background: var(--accent-soft); border-radius: var(--r); padding: 14px 16px; margin: 4px 0 12px; transform-origin: top center; animation: hintcard-in .45s cubic-bezier(.3, 1.35, .5, 1) both; }
+.hintcard-ico { width: 32px; height: 32px; border-radius: 10px; background: var(--accent-fill); display: grid; place-items: center; }
+.hintcard-ico svg { width: 20px; height: 20px; fill: var(--on-accent); }
+.hintcard p { grid-column: 2; margin: 4px 0 10px; font-size: 14px; line-height: 1.7; }
+.hintcard-btns { grid-column: 2; display: flex; gap: 8px; flex-wrap: wrap; }
 .hintcard-btns .btn { height: 36px; padding: 0 14px; font-size: 14px; }
+.hintcard.out { height: 0 !important; padding-top: 0; padding-bottom: 0; margin-top: 0; margin-bottom: 0; opacity: 0; transform: scale(.97); overflow: hidden; animation: none; transition: height .3s cubic-bezier(.4, 0, .2, 1), padding .3s cubic-bezier(.4, 0, .2, 1), margin .3s cubic-bezier(.4, 0, .2, 1), opacity .2s, transform .3s; }
+@keyframes hintcard-in { from { opacity: 0; transform: translateY(-8px) scale(.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .hintcard { animation: none; } }

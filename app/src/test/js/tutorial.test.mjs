@@ -70,7 +70,7 @@ test('動きを減らす設定: 見本は手順をすぐ行い、最後の様子
   assert.equal(stage.querySelector('.tm-menu').style.opacity, '1.000', 'メニューを開いたまま見せる');
   assert.equal(stage.querySelectorAll('.tm-menu-item').length, 3);
   ({ stage } = run('update'));
-  assert.equal(stage.querySelector('.tm-badge').textContent, '3');
+  assert.equal(stage.querySelector('.tm-tab.on .tm-num').textContent, '3', '「更新」タブの数が、並んだ作品の数になる');
   ({ stage } = run('guide'));
   assert.equal(stage.querySelector('.tm-gbadge').textContent, '4 / 4');
   ({ stage } = run('welcome'));

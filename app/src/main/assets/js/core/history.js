@@ -103,6 +103,17 @@ window.NH.define('history', function (NH) {
     Object.keys(reads).forEach((k) => { if (k < limit) delete reads[k]; }); // 日付の文字列は、そのまま大小で比べられる
     return true;
   };
+  // 読書位置 (d.progress[key]) を書いたあと、履歴の行にも読み具合を写す。NH.update の fn の中で呼ぶ。
+  // サイトの話ページ (ui-readpos.js) と保存した本文 (offline/reader.js) が共通で使う (どちらで読んでも、履歴の「途・未」と「今日 3〜5 話」が同じになるように)
+  NH.noteHistoryPos = (d, key, now = Date.now()) => {
+    const p = (d.progress || {})[key];
+    if (!p) return;
+    const hist = (d.history || []).find((x) => x.key === key);
+    const ordinal = NH.epNumber(p); // カクヨムは目次から求めた番号 (no)
+    if (hist) hist.pr = { y: Math.round(Math.max(0, p.y || 0) * 100) / 100, done: !!p.done, ep: p.ep, ...(p.done && p.next ? { next: p.next } : {}) }; // 読書位置が消えても (リストから外す・整理) 「途・未」を出せるよう、履歴にも読み具合を覚える
+    if (hist && ordinal) { hist.epNo = ordinal; hist.epNoEp = p.ep; } // リストから外して読書位置が消えても、「さっき何話まで読んだか」が分かるように
+    if (ordinal && ((p.y || 0) >= 0.1 || p.done)) NH.noteEpisodeRead(d, key, ordinal, now); // 読んだ話 (1 割まで読んだか、最後まで読んだ話) を、その日の記録に足す
+  };
   // 話番号の並び (昇順) を「1〜3・5・7〜8」の形にする。まとまりが max 個を超えるときは、最後の max 個だけを「…・」付きで出す (1 話おきに読む人の行が数字で埋まらないように)
   NH.fmtEpisodes = (list, max = Infinity) => {
     const out = [];

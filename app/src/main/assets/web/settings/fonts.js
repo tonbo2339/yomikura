@@ -50,7 +50,7 @@ function paintFontManage() {
 // フォントの名前を変える (アプリに保存してから、一覧を読み直す)
 function renameFont(f, name) {
   name = name.trim();
-  if (!name) return snack('名前を入れてください');
+  if (!name) return snack('名前を入力してください');
   if (name === f.name) return snack('いまと同じ名前です');
   if (!(window.NHFonts && NHFonts.rename(f.id, name))) return snack('名前を変えられませんでした');
   loadFonts();

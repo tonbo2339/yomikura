@@ -1,22 +1,7 @@
 // list.html: 読書位置と読み具合の表示・作品を開く先
 // ---- 読書位置と読み具合 ----
 const progressOf = NH.progressOf; // 更新取得のあとに読んでいなければ使わない
-// (割合の文字 pctText と、読み具合・進みの棒の部品 cvProgress は card-view.js)
-// 読み具合の表示 (カード・上のカード共通)。NH.readState から、主な文 (main)・添える文 (note)・割合 (pct: 0〜1 | null) を作る
-//   連載: 「12 / 120話」と作品全体の割合 (履歴の話数の書き方と同じ)。短編: 「短編」と、その話の割合
-function stateView(st) {
-  if (st.short) { // 「短編」の印は連載状態の欄 (カードの印・上のカードの添え書き) に出る。ここは読んだ状態だけ
-    if (!st.started) return { main: 'まだ読んでいません', note: '', pct: null };
-    return { main: st.epPct >= 1 ? '読了' : '読みかけ', note: '', pct: st.epPct };
-  }
-  const tot = st.total ? st.total + ' 話' : '';
-  if (!st.started) return tot ? { main: tot, note: 'まだ読んでいません', pct: null } : { main: 'まだ読んでいません', note: '', pct: null }; // 0% の棒は出さない (読んでいないことは文で分かる)
-  if (st.finished) return { main: tot ? tot + ' 読了' : '最新話まで読了', note: st.complete ? '' : '新しい話を待っています', pct: 1 }; // 完結した作品は、新しい話を待たない
-  const main = st.ep && st.total ? st.ep + ' / ' + st.total + ' 話' : st.ep ? st.ep + ' 話' : tot || '読みかけ';
-  // 全話数が分からないときは、その話の中の割合を添える (作品全体の割合は出せない)
-  const note = st.fromSite ? 'サイトのしおりから' : st.workPct == null && st.epPct > 0 ? 'この話 ' + pctText(st.epPct) : '';
-  return { main, note, pct: st.workPct };
-}
+// (読み具合の文 stateView・割合の文字 pctText・読み具合と進みの棒の部品 cvProgress は card-view.js。保存した作品の一覧と共通)
 // 読み具合の欄: 文と割合の行、その下に進みの棒
 const progressBlock = (st, cls) => cvProgress(stateView(st), cls);
 // 連載の作品で「続きから」と「目次」を選ぶボタン (短編は目次が無いので出さない)
@@ -65,23 +50,21 @@ function startTarget(d, it) {
 function tocTarget(it) {
   const online = NH.workUrl(it.site, it.id, it.url) || it.url;
   if (navigator.onLine !== false || !NH.off.available() || !NH.off.meta(it.site, it.id)) return online;
-  return 'offline.html?w=' + encodeURIComponent(it.key);
+  return NH.savedUrl(it.key);
 }
 
-// 開く先。通信できないとき、オフライン保存のある作品は保存した本文で開く (続きの話が保存してあればそこから)
+// 開く先。通信できないとき、オフライン保存のある作品は保存した本文で開く (続きの話が保存してあればそこから。core/offline-api.js の NH.savedResumeUrl)。
+// ⋯ のメニューの「オフラインで読む」は、通信できるときも NH.savedResumeUrl を開く
 function openTarget(d, it) {
   const online = resumeUrl(d, it);
   if (navigator.onLine !== false || !NH.off.available()) return online;
-  const meta = NH.off.meta(it.site, it.id);
-  if (!meta || !(meta.eps || []).length) return online;
-  const eps = meta.eps;
-  const p = (d.progress || {})[it.key];
-  const cur = p ? eps.findIndex((e) => e.ep === p.ep) : -1;
-  const at = cur < 0 ? 0 : p.done ? Math.min(eps.length - 1, cur + 1) : cur;
-  return 'offline.html?w=' + encodeURIComponent(it.key) + '&ep=' + encodeURIComponent(eps[at].ep);
+  return NH.savedResumeUrl(d, it.key) || online;
 }
-// お気に入り・履歴の作品を開く先: リストにあれば「続きから」、無ければ読んだ話か作品の URL (x = {key, site, id, url?, siteUrl?})
+// お気に入り・履歴の作品を開く先: リストにあれば「続きから」、無ければ読んだ話か作品の URL (x = {key, site, id, url?, siteUrl?})。
+// 通信できないときは、リストのカードと同じく、オフライン保存のある作品は保存した本文で開く (openTarget)
 function workOpenUrl(d, x) {
   const it = d.readLater.find((y) => y.key === x.key);
-  return NH.resumeUrl(d, it || { key: x.key, url: x.url || x.siteUrl || NH.workUrl(x.site, x.id) });
+  if (it) return openTarget(d, it);
+  const { site, id } = NH.splitKey(x.key);
+  return openTarget(d, { key: x.key, site, id, url: x.url || x.siteUrl || NH.workUrl(site, id) });
 }

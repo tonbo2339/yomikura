@@ -50,6 +50,9 @@
     }
     // ヘッダー・フッター (bars) は話ページだけ隠すので、話ページのときだけ調べる
     [...hideSelectors(s.hide), ...(episode ? hideSelectors(s.bars) : [])].forEach((sel) => items.push({ label: '隠す対象', selector: sel }));
+    // 状態バーの下へ下げる、上に追従する部品 (stick) は、ヘッダーを出す話ページ以外で。アプリの部品をよける部品 (fit) は、どのページでも
+    if (!episode) splitSelectors(s.stick || '').forEach((sel) => items.push({ label: '追従する部品', selector: sel }));
+    hideSelectors(s.fit).forEach((sel) => items.push({ label: 'よける部品', selector: sel }));
     return { key, episode, items };
   }
 

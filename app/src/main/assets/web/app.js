@@ -30,7 +30,8 @@ function addGroup(box, title) {
 const SAFE_URL = /^(https:\/\/|[a-z][a-z0-9-]*\.html([?#]|$))/i;
 function openUrl(url, replace) {
   const u = String(url || '');
-  if (!SAFE_URL.test(u) || /[\u0000-\u0020\u007f]/.test(u)) return false;
+  // アプリ内のページは、絶対の URL (NH.LIST_URL など) でも通す (iOS 版は https ではなく独自スキーム)
+  if (!(SAFE_URL.test(u) || u.startsWith(NH.APP_ORIGIN + '/')) || /[\u0000-\u0020\u007f]/.test(u)) return false;
   if (replace) location.replace(u); else location.href = u;
   return true;
 }
@@ -192,6 +193,26 @@ function ask(title, action, fn, text) {
   }
   sheetShow(sh, title, closeConfirm);
 }
+// 操作を選ぶシート。items = [[名前, 押したとき, 取り返しのつかない操作か]]。キャンセルで閉じる
+function menuSheet(title, items) {
+  const sh = $('confirm') || $('sheet');
+  sh.innerHTML = '';
+  const g = el('div', 'group');
+  g.appendChild(el('div', 'confirm-title', title));
+  items.forEach(([name, fn, danger]) => { const b = el('button', 'cell' + (danger ? ' danger' : ''), name); b.onclick = () => { closeConfirm(); fn(); }; g.appendChild(b); });
+  const cancel = el('button', 'cell cancel group', 'キャンセル'); cancel.onclick = closeConfirm;
+  const box = el('div', 'confirm'); box.append(g, cancel);
+  sh.append(el('div', 'grip'), box);
+  sheetShow(sh, title, closeConfirm);
+}
+// 端末の「戻る」(MainActivity が、ページを戻る前に呼ぶ): 履歴に積まずに開いたシート (確認・メニュー・時刻の選択など) なら、閉じて true。
+// リストの作品のシートは履歴に積んである (list/sheet.js の nhSheet) ので、ふつうの「戻る」で閉じる
+window.nhBack = () => {
+  const sh = document.querySelector('.sheet.show');
+  if (!sh || (history.state && history.state.nhSheet)) return false;
+  (sh._close || (() => sheetHide(sh)))();
+  return true;
+};
 // 確認のシートを閉じる
 function closeConfirm() { sheetHide($('confirm') || $('sheet')); }
 // 2 つの行き先から選ぶシート (例: 今すぐ / 後で)。a・b = [文字, 押したとき]。キャンセルで閉じる
@@ -244,6 +265,8 @@ const ICON_PATHS = {
   trophy: 'M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94A5.01 5.01 0 0 0 11 15.9V19H7v2h10v-2h-4v-3.1a5.01 5.01 0 0 0 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z',
   info: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z',
   download: 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
+  saved: 'M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm5 16H7v-2h10v2zm-6.7-4L7 10.7l1.4-1.4 1.9 1.9 5.3-5.3L17 7.3 10.3 14z', // オフライン保存済み (Material の offline_pin。カードのアイコン)
+  offline: 'M12 2C6.49 2 2 6.49 2 12s4.49 10 10 10 10-4.49 10-10S17.51 2 12 2zm-1 8V6h2v4h3l-4 4-4-4h3zm6 7H7v-2h10v2z', // 保存した作品 (Material の download_for_offline。リストの上部の入り口。隣の「選択」のチェックと見分けるため、チェックの形にしない)
   computer: 'M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z',
   back: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z',
   prev: 'M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z',
@@ -252,6 +275,7 @@ const ICON_PATHS = {
   person: 'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',
   close: 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
   bell: 'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z',
+  settings: 'M19.14 12.94c0.04 -0.3 0.06 -0.61 0.06 -0.94c0 -0.32 -0.02 -0.64 -0.07 -0.94l2.03 -1.58c0.18 -0.14 0.23 -0.41 0.12 -0.61l-1.92 -3.32c-0.12 -0.22 -0.37 -0.29 -0.59 -0.22l-2.39 0.96c-0.5 -0.38 -1.03 -0.7 -1.62 -0.94L14.4 2.81c-0.04 -0.24 -0.24 -0.41 -0.48 -0.41h-3.84c-0.24 0 -0.43 0.17 -0.47 0.41L9.25 5.35C8.66 5.59 8.12 5.92 7.63 6.29L5.24 5.33c-0.22 -0.08 -0.47 0 -0.59 0.22L2.74 8.87C2.62 9.08 2.66 9.34 2.86 9.48l2.03 1.58C4.84 11.36 4.8 11.69 4.8 12s0.02 0.64 0.07 0.94l-2.03 1.58c-0.18 0.14 -0.23 0.41 -0.12 0.61l1.92 3.32c0.12 0.22 0.37 0.29 0.59 0.22l2.39 -0.96c0.5 0.38 1.03 0.7 1.62 0.94l0.36 2.54c0.05 0.24 0.24 0.41 0.48 0.41h3.84c0.24 0 0.44 -0.17 0.47 -0.41l0.36 -2.54c0.59 -0.24 1.13 -0.56 1.62 -0.94l2.39 0.96c0.22 0.08 0.47 0 0.59 -0.22l1.92 -3.32c0.12 -0.22 0.07 -0.47 -0.12 -0.61L19.14 12.94zM12 15.6c-1.98 0 -3.6 -1.62 -3.6 -3.6s1.62 -3.6 3.6 -3.6s3.6 1.62 3.6 3.6S13.98 15.6 12 15.6z', // 歯車 (タブバーの小さなボタンの見本)
   tune: 'M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z',
   doc: 'M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z',
   chart: 'M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z',
@@ -308,7 +332,7 @@ function showHint(box, id, text) {
   const ok = el('button', 'btn primary', 'わかった');
   ok.onclick = () => { NH.hintDone(id); close(); };
   const off = el('button', 'btn', 'ヒントを表示しない');
-  off.onclick = () => { NH.update((d) => { d.settings = d.settings || {}; d.settings.hints = false; }); if (typeof S !== 'undefined') S.hints = false; /* 設定の画面は S で丸ごと書き戻すので、S も合わせる */ close(); snack('ヒントを表示しないようにしました (設定の「使い方」で戻せます)'); };
+  off.onclick = () => { NH.update((d) => { d.settings = d.settings || {}; d.settings.hints = false; }); if (typeof S !== 'undefined') S.hints = false; /* 設定の画面は S で丸ごと書き戻すので、S も合わせる */ close(); snack('ヒントを表示しないようにしました (設定の「使い方とヒント」で戻せます)'); };
   row.append(ok, off);
   card.appendChild(row);
   box.insertBefore(card, box.firstChild);

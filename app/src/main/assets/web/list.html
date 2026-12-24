@@ -24,7 +24,8 @@
   </div>
   <div style="display:flex;gap:4px;align-items:center">
     <button class="check-btn" id="collect" type="button"><svg class="check-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg><svg class="check-book" viewBox="0 0 24 24" aria-hidden="true"><rect class="bg" width="24" height="24" rx="6"/><rect class="cover" x="2.5" y="4" width="19" height="16" rx="1.5"/><g class="pg-l"><rect x="4" y="5.5" width="7.6" height="13" rx=".8"/><path d="M5.8 9h4M5.8 12h4M5.8 15h3"/></g><rect class="spine" x="11.5" y="3.5" width="1" height="17"/><g class="pg"><rect x="12.4" y="5.5" width="7.6" height="13" rx=".8"/><path d="M14.2 9h4M14.2 12h4M14.2 15h3"/></g><g class="pg"><rect x="12.4" y="5.5" width="7.6" height="13" rx=".8"/><path d="M14.2 9h4M14.2 12h4M14.2 15h3"/></g><g class="pg"><rect x="12.4" y="5.5" width="7.6" height="13" rx=".8"/><path d="M14.2 9h4M14.2 12h4M14.2 15h3"/></g></svg><span id="collectText">更新を確認</span></button>
-    <button class="icon-btn" id="selectBtn" aria-label="選択" hidden></button>
+    <!-- 保存した作品 (「オフライン」の画面) への入り口。保存した作品が無いときは出さない (list/saved.js) -->
+    <a class="icon-btn" id="savedEntry" href="offline.html" aria-label="オフラインの作品" hidden></a>
     <button class="icon-btn" id="searchBtn" aria-label="検索"></button>
   </div>
 </header>
@@ -37,15 +38,16 @@
   <button class="icon-btn" id="qClose" aria-label="検索を閉じる"></button>
 </div>
 <div class="selbar" id="selBar" hidden>
-  <button class="icon-btn" id="selClose" aria-label="選択をやめる"></button>
+  <button class="icon-btn" id="selClose" aria-label="選択モードを終了"></button>
   <span class="sel-n" id="selN" aria-live="polite"></span>
   <button class="btn" id="selAll" type="button">すべて選択</button>
   <button class="icon-btn danger" id="selDel" aria-label="選んだ作品を削除"></button>
 </div>
+<!-- 通信が無いときだけ出す、保存した作品への案内 (list/saved.js) -->
+<a class="offline-band" id="offlineBand" href="offline.html" hidden><span class="t">通信できません・保存した <span id="offlineBandN"></span> 作品を見る</span><span class="go" aria-hidden="true"></span></a>
 <!-- タブの中身。切り替えるときは、前の中身の写しが横へ抜け、#pane が反対側から入る (list/tabswipe.js) -->
 <div class="panes" id="panes"><div class="pane" id="pane">
-<div class="sortrow" id="sortRow"><span aria-hidden="true">並べ替え</span><div id="sortDd"></div></div>
-<div class="chips filters" id="filters"></div>
+<div class="listbar" id="listBar"><div class="sortrow" id="sortRow"><div id="sortDd"></div></div><div class="chips filters" id="filters"></div></div>
 <div id="hero"></div>
 <div class="list" id="active"></div>
 </div></div>
@@ -67,6 +69,7 @@
 <script>
 <!--#include list/state.js-->
 <!--#include list/progress.js-->
+<!--#include list/saved.js-->
 <!--#include list/card.js-->
 <!--#include list/render.js-->
 <!--#include list/history.js-->

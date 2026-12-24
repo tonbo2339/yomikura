@@ -187,12 +187,18 @@
   };
 
   // 保存した話の並びと作品の情報 (meta) を書く。目次の順に並べ、目次から消えた話は最後に残す。
-  // キューからは選んだ話だけが plan.eps に入る (全話より少ない) ので、そのときは目次の順が分からない: 番号 (数字) の順に並べる
+  // キューからは選んだ話だけが plan.eps に入る (全話より少ない) ので、そのときは目次の順が分からない: plan.order (話の ID の目次の順) があればそれ、
+  // 無ければ番号 (数字) の順に並べる。カクヨムの ID は年代で桁数が違い、番号の順は目次の順にならない
   NH.offlineCommit = function (adapter, w, plan) {
     if (!plan.saved.size && !plan.meta) return true; // 1 話も保存していなくて、以前の保存も無いなら、空の作品 (0 話) を作らない
     let order;
     const all = [...plan.saved.values()];
-    if (plan.eps.length < plan.total && all.every((e) => /^\d+$/.test(e.ep))) {
+    if (plan.order && plan.order.length) {
+      // 目次の順が分かっている (offline-bg.js)。目次から消えた話は、保存した順のまま最後に残す
+      const at = new Map(plan.order.map((ep, i) => [ep, i]));
+      const rank = (e) => (at.has(e.ep) ? at.get(e.ep) : plan.order.length);
+      order = all.sort((a, b) => rank(a) - rank(b));
+    } else if (plan.eps.length < plan.total && all.every((e) => /^\d+$/.test(e.ep))) {
       order = all.sort((a, b) => epCompare(a.ep, b.ep));
     } else {
       order = plan.eps.filter((e) => plan.saved.has(e.ep)).map((e) => plan.saved.get(e.ep));

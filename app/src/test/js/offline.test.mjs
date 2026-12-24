@@ -225,6 +225,16 @@ test('一部の話だけ選んで保存しても、保存した話は番号の�
   assert.deepEqual([...log.meta.at(-1).eps.map((e) => e.ep)], ['1', '2', '11', '12']);
 });
 
+test('カクヨム: 一部の話だけ保存しても、目次の順が分かっていれば、その順に並ぶ (話の ID は年代で桁数が違い、番号の順にならない)', async () => {
+  const A = '1177354054880000001', B = '16816452218000000002', C = '822139836000000003'; // 目次の順
+  const { NH, log } = makeEnv({ meta: { eps: [{ ep: A, title: 'a' }, { ep: B, title: 'b' }], title: '作品', updatedAt: 5 } });
+  const kaku = { ...adapter, id: 'kakuyomu' };
+  const plan = NH.offlinePlanFrom(kaku, w, [{ ...eps(1)[0], ep: C, title: 'c' }], '作品', 3);
+  plan.order = [A, B, C];
+  await NH.offlineRun(kaku, w, plan, plan.todo);
+  assert.deepEqual([...log.meta.at(-1).eps.map((e) => e.ep)], [A, B, C]);
+});
+
 test('なろう: 番号が同じでも題名が変わった話は、別の話として取り直す (途中の話が消えて番号がずれた)', () => {
   const { NH } = makeEnv({ meta: { eps: [{ ep: '1', title: '第1話' }, { ep: '2', title: '古い2話' }], title: '作品' } });
   const list = eps(2).map((e, i) => (i === 1 ? { ...e, title: '新しい2話' } : e));

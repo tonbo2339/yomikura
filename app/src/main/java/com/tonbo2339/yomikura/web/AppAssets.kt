@@ -68,15 +68,21 @@ object AppAssets {
 
     /**
      * 自分で入れたフォントを返す。id は /font/<id> の <id>。無い・形が違うときは 404。
-     * サイトのページ (別の origin) の @font-face からも読まれるので、CORS を許す (フォントは CORS が要る。中身は利用者が入れたフォントだけ)
+     * サイトのページ (別の origin) の @font-face からも読まれるので、CORS を許す (フォントは CORS が要る)。ただし許すのは [allowOrigin]
+     * (要求元の Origin が対応サイトかアプリ内ページのときだけ。NovelClient が決める) だけで、* にはしない
+     * (* だと、対応サイトの上の広告の iframe が fetch でフォントの中身を読めてしまう。セキュリティ監査 2026-12-13)
      */
-    fun customFont(fonts: CustomFonts, id: String): WebResourceResponse {
+    fun customFont(fonts: CustomFonts, id: String, allowOrigin: String?): WebResourceResponse {
         val file = fonts.file(id)
         val mime = fonts.mimeOf(id)
         if (file == null || mime == null) return empty(404, "Not Found")
         val input = try { FileInputStream(file) } catch (e: java.io.IOException) { return empty(404, "Not Found") }
-        return WebResourceResponse(mime, null, 200, "OK", mapOf("Access-Control-Allow-Origin" to "*"), input)
+        val headers = if (allowOrigin != null) mapOf("Access-Control-Allow-Origin" to allowOrigin, "Vary" to "Origin") else mapOf("Vary" to "Origin")
+        return WebResourceResponse(mime, null, 200, "OK", headers, input)
     }
+
+    /** アプリ内ページの HTML のパスか (/ だけのときはリストのページ) */
+    fun isPagePath(path: String): Boolean = path.trimStart('/').ifEmpty { "list.html" }.endsWith(".html")
 
     /**
      * `<!--#include 名前-->` を assets/web/<名前> の中身に、`<!--#scripts 名前-->` を assets/js/scripts.json のグループの <script> の並びに置き換える (Includes / ScriptManifest。サブフォルダ・入れ子も可)。
@@ -100,7 +106,7 @@ object AppAssets {
     /** ページの中身に、合言葉 (保存データの窓口に添えるもの) と版の設定を、ほかのスクリプトより先に入れて流す */
     private fun pageStream(p: Page): java.io.InputStream {
         val rest = p.rest ?: return ByteArrayInputStream(p.head)
-        val token = "<script>${NHData.tokenJs}$editionJs</script>".toByteArray()
+        val token = "<script>${NHData.appTokenJs}$editionJs</script>".toByteArray()
         return java.io.SequenceInputStream(java.util.Collections.enumeration(listOf(ByteArrayInputStream(p.head), ByteArrayInputStream(token), ByteArrayInputStream(rest))))
     }
 
@@ -126,8 +132,9 @@ object AppAssets {
             if (mime == "text/html") {
                 // 最初のページを描く前に、ログインの控え (logins) を最新にする。ページの読み込み完了を待つと、最初の 1 回だけ古い (無い) 控えで描かれる
                 LoginCookies.sync(ctx)
-                // ページの JS (core/base.js) が保存データの窓口に添える合言葉を、ほかのスクリプトより先に置く
-                return WebResourceResponse(mime, "utf-8", pageStream(page(ctx, file)))
+                // ページの JS (core/base.js) が保存データの窓口に添える合言葉を、ほかのスクリプトより先に置く。
+                // どのページの iframe にも埋め込ませない (frame-ancestors。アプリ内ページは主フレームだけで開く)
+                return WebResourceResponse(mime, "utf-8", 200, "OK", mapOf("Content-Security-Policy" to "frame-ancestors 'none'"), pageStream(page(ctx, file)))
             }
             WebResourceResponse(mime, "utf-8", ctx.assets.open(file))
         } catch (e: Exception) {

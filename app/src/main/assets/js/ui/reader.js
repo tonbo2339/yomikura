@@ -79,7 +79,9 @@
 
   // ---- 自動スクロール ----
   // level = 今の速さ。始めるときに設定から読み、ボタンで変えたら設定にも書く (毎フレーム保存データを読まない)
-  let on = false, raf = 0, last = 0, acc = 0, pill = null, speedLabel = null, level = DEFAULT_LEVEL;
+  // hold = 端にいても、次の話へ進まずに待つ長さ (px。速さに応じて減る)。前の話から続けて始めたときだけ、1 画面ぶんにする
+  // (1 画面に収まる話は、開いた時点で端にいるので、待たないと読む前に次の話へ飛び、読んだ話として数えられる)
+  let on = false, raf = 0, last = 0, acc = 0, hold = 0, pill = null, speedLabel = null, level = DEFAULT_LEVEL;
   // いちばん下に着いたか (2px の余裕を見る)
   const atBottom = () => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
   // 縦書きのページなら、その窓口 (ui-vertical.js)。横書きなら null
@@ -108,7 +110,8 @@
     const px = Math.floor(acc);
     const v = vertical();
     if (px > 0) { acc -= px; if (v) v.by(px); else window.scrollBy(0, px); }
-    if (v ? v.atEnd() : atBottom()) { // いちばん下 (縦書きは、いちばん左) に着いた
+    hold -= px;
+    if ((v ? v.atEnd() : atBottom()) && hold <= 0) { // いちばん下 (縦書きは、いちばん左) に着いた
       stop();
       if (settings().autoNextEpisode) window.nhGoNext('scroll'); // 設定 autoNextEpisode: 次の話があれば開いて、続けて自動スクロール
       return;
@@ -138,10 +141,11 @@
     (document.body || document.documentElement).appendChild(p);
     return p;
   }
-  // 自動スクロールを始める (設定の速さを読み、操作バーを出して、動きを始める)
-  function start() {
+  // 自動スクロールを始める (設定の速さを読み、操作バーを出して、動きを始める)。next = 前の話から続けて始めた
+  function start(next) {
     if (on) return;
     on = true; last = 0; acc = 0;
+    hold = next === true ? (vertical() ? window.innerWidth : window.innerHeight) : 0;
     level = clampLevel(settings().autoScrollSpeed);
     arm();
     pill = makePill();
@@ -178,7 +182,7 @@
     const m = /^scroll:(\d+)$/.exec(mode || '');
     if (!m || Date.now() - Number(m[1]) > CONT_MAX_AGE_MS) return;
     // 本文のある話のページだけ、少し待ってから自動スクロールを始める (描画を待つ。ほかのページへ移っていたら始めない)
-    const go = () => { const s = bodySel(); if (s && document.querySelector(s)) start(); };
+    const go = () => { const s = bodySel(); if (s && document.querySelector(s)) start(true); };
     if (document.readyState === 'complete') setTimeout(go, 1200);
     else window.addEventListener('load', () => setTimeout(go, 1200), { once: true });
   })();

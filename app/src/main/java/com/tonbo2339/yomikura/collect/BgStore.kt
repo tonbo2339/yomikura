@@ -21,7 +21,7 @@ open class BgStore(private val ctx: Context, private val onChanged: () -> Unit) 
 
     /** 保存データを書き、onChanged を呼ぶ。合言葉が違えば何もしない。 */
     @JavascriptInterface
-    fun set(json: String, t: String?) {
+    open fun set(json: String, t: String?) {
         if (t != NHData.token) return
         NHData.set(ctx, json)
         onChanged()
@@ -29,7 +29,7 @@ open class BgStore(private val ctx: Context, private val onChanged: () -> Unit) 
 
     /** 版が v のままなら書いて true (違えば false。書けたときだけ onChanged を呼ぶ)。 */
     @JavascriptInterface
-    fun setIf(json: String, v: Long, t: String?): Boolean {
+    open fun setIf(json: String, v: Long, t: String?): Boolean {
         if (t != NHData.token) return false
         return NHData.setIf(ctx, json, v).also { if (it) onChanged() }
     }

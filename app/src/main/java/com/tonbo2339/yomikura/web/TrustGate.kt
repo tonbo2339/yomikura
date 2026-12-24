@@ -16,6 +16,18 @@ object TrustGate {
         /** 対応サイトの https ページ (アプリ内ページを除く) か。ここにだけ合言葉と画面の部品を注入する */
         val injectable: Boolean get() = trusted && !app
 
+        /**
+         * 2 つの扱いの、両方が持つ権限だけ (フラグごとの AND)。移動の途中で、窓口を呼んでいるのが前の文書か次の文書か分からない間に使う
+         * (どちらか一方の URL だけで決めると、もう一方の文書に権限を渡してしまう。PageGate.restore・lower)
+         */
+        fun meet(other: Page) = Page(
+            app = app && other.app,
+            trusted = trusted && other.trusted,
+            settings = settings && other.settings,
+            queue = queue && other.queue,
+            reader = reader && other.reader,
+        )
+
         companion object {
             val NONE = Page(app = false, trusted = false, settings = false, queue = false, reader = false)
         }

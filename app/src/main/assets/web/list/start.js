@@ -11,6 +11,6 @@
 (() => {
   NH.update((d) => { NH.pruneProgress(d); NH.pruneHistory(d); NH.fixLoginTitles(d); });
   render();
-  if (NH.unreadable) snack('保存データを読み込めませんでした。上書きで消えないよう、保存を止めています。設定 → バックアップの「読み込む」から復元できます');
+  if (NH.unreadable) snack('保存データを読み込めませんでした。上書きを防ぐため保存を止めています。設定の「復元ポイント」か「バックアップから復元」で戻せます');
   // 版ごとに足される、開いたときの処理 (差し込み口。<!--#include--> は AppAssets の expandIncludes が展開する)
 })();

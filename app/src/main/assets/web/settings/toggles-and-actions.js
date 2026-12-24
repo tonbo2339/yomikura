@@ -9,6 +9,7 @@ $('reset').onclick = () => ask('設定を初期状態に戻します (「18 歳�
   S = Object.assign({}, DEFAULTS, { sites: Object.assign({}, SITE_DEFAULT), adult: S.adult, nsfw: S.nsfw, welcomed: S.welcomed }); // 年齢の答え・NSFW モード・初回の画面を済ませた印は初期化しない (人前で急に R18 が出ないように。初回の画面も出し直さない)
   if (!adultOn()) NH.R18_SITES.forEach((k) => (S.sites[k] = false));
   NH.update((d) => { if (d.settings) LIVE_KEYS.forEach((k) => delete d.settings[k]); }); // 初期化ではランキングの行き先なども戻す
+  applyUiSize(S.uiSize); applyAccent(S.accent); // この画面自身の大きさと色も戻す (ふだんは、選んだときにだけ反映している)
   commit(); snack('設定を初期状態に戻しました');
 });
 // 行間のスライダー: 位置 LH_STD = 標準 (S.lh = 0)、それより右は 1.2〜3.0 (位置 12〜30 = 値 × 10)。オフラインの読み画面の行の間隔 (1.2〜3.0) と同じ範囲
@@ -114,13 +115,15 @@ $('barBgSwatches').appendChild(barBgCustomBtn);
 // バーの背景色が「自由」の色か (既定の色や選択肢のどれでもないとき)
 const isBarBgCustom = () => isHexColor(S.barBg) && !BAR_BGS.some(([c]) => sameColor(c, S.barBg));
 const swatches = {}; // サイト → [{color, button}] (最後の color: 'custom' は「自由」の丸)
-const sitePickers = {}; // サイト → {picker, box} (「自由」の色の四角と帯)
+const sitePickers = {}; // サイト → {picker, box (「自由」の色の四角と帯), dot (今の色の丸), list (色の見本の並び)}
 // 選べる色 (既定・TAB_COLORS) のどれでもない色が入っているとき、「自由」
 const isSiteColorCustom = (k) => {
   const cur = (S.siteColors || {})[k];
   return isHexColor(cur) && !sameColor(cur, TAB_COLOR_DEFAULT[k]) && !TAB_COLORS.some((c) => sameColor(c, cur));
 };
 const tabMoves = {}; // サイト → [上へ, 下へ]
+let colorOpen = ''; // 色の見本を開いているサイト (1 つだけ。'' = どれも閉じている)
+ON_SHOW.bar = () => { colorOpen = ''; };
 // タブの並び (settings.tabOrder。TopBar.tabSpecs と同じ: 書いていないサイトは既定の順で後ろに)
 const TAB_KEYS = SITES.map(([k]) => k);
 // タブの並び (保存の順。書いていないサイトは既定の順で後ろへ)
@@ -163,7 +166,11 @@ SITES.forEach(([k, label]) => {
     mv.appendChild(b);
     return b;
   });
-  top.append(el('span', 'text', label), inp, mv);
+  // 今の色の丸。押すと、このサイトの色の見本だけを開く (全部のサイトの見本をいつも並べると、ページが 1 画面近く長くなる)
+  const dot = el('button', 'swatch tab-color');
+  dot.setAttribute('aria-label', label + 'のタブの色を選ぶ');
+  dot.onclick = (e) => { e.preventDefault(); colorOpen = colorOpen === k ? '' : k; paintBarPage(); }; // label の中なので、入力欄にフォーカスを移さない
+  top.append(el('span', 'text', label), inp, dot, mv);
   // 色: 既定 + 選べる色 (既定と同じ色は並べない)。既定を選ぶと設定から消す
   const sw = el('div', 'swatches');
   swatches[k] = [TAB_COLOR_DEFAULT[k], ...TAB_COLORS.filter((c) => c !== TAB_COLOR_DEFAULT[k])].map((c, i) => {
@@ -185,7 +192,7 @@ SITES.forEach(([k, label]) => {
   custom.onclick = () => { if (!isSiteColorCustom(k)) { S.siteColors = Object.assign({}, S.siteColors, { [k]: picker.current() }); commit(); } };
   sw.appendChild(custom);
   swatches[k].push({ color: 'custom', button: custom });
-  sitePickers[k] = { picker, box: pickBox };
+  sitePickers[k] = { picker, box: pickBox, dot, list: sw };
   row.append(top, sw, pickBox);
   $('nameList').appendChild(row);
 });

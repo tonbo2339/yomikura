@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * ⋮ メニューの項目のうち、設定 (上部バー → メニューに出す項目) で出す / 出さないを選べるもの。項目の名前と初期値はここだけに書く
+ * ⋮ メニューの項目のうち、設定 (上部バー → メニューに表示する項目) で出す / 出さないを選べるもの。項目の名前と初期値はここだけに書く
  * (設定画面は NHStore.menuItems() で読んで、スイッチを並べる)。Android に依存しない (単体テストで動かせる)。
  *
  * - 選んだ値は保存データの settings.menuItems = {key: true / false}。未設定の項目は初期値 ([Item.default])
@@ -33,9 +33,9 @@ object MenuItems {
         Item(LATER, "「後で読む」に追加・リストから削除", "作品", true),
         Item(SAVE, "オフライン保存", "作品", true),
         Item(RANKING, "ランキングの行き先に設定", "作品", true),
-        Item(VIEWER, "表示の設定", "読書の補助", true),
-        Item(READ_ALOUD, "読み上げ", "読書の補助", true),
-        Item(AUTO_SCROLL, "自動スクロール", "読書の補助", true),
+        Item(VIEWER, "表示の設定", "読書", true),
+        Item(READ_ALOUD, "読み上げ", "読書", true),
+        Item(AUTO_SCROLL, "自動スクロール", "読書", true),
         Item(FIND, "ページ内を検索", "ページ", true),
         Item(SHARE, "共有", "ページ", true),
         Item(COPY_URL, "URL をコピー", "ページ", true),

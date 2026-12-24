@@ -21,29 +21,29 @@
   <div id="barHideBox">
     <div class="section-label">隠れているとき</div>
     <div class="group">
-      <label class="cell"><span class="text">端からスワイプで出す</span><input type="checkbox" class="switch" id="barSwipe" data-setting="barSwipe"></label>
-      <button class="cell" id="barHandleRow" data-go="barhandle"><span class="text">隠している間のハンドル</span><span class="value" id="v-barhandle"></span></button>
+      <label class="cell"><span class="text">端からスワイプで表示</span><input type="checkbox" class="switch" id="barSwipe" data-setting="barSwipe"></label>
+      <button data-kw="隠している間のハンドル かくしている" class="cell" id="barHandleRow" data-go="barhandle"><span class="text">隠したときのハンドル</span><span class="value" id="v-barhandle"></span></button>
     </div>
     <div class="hint"><ul>
       <li>隠れている間は、置いてある端にハンドルが出る</li>
-      <li>「端からスワイプで出す」: ハンドルのあたりから内側へスワイプして表示できる (ハンドルから離れた所は OS の「戻る」になる)</li>
+      <li>「端からスワイプで表示」: ハンドルのあたりから内側へスワイプして表示できる (ハンドルから離れた所は OS の「戻る」になる)</li>
       <li>「細い棒」のままスワイプをオフにすると、タブバーを開けなくなる (押して開くには「小さなボタン」を選ぶ)</li>
     </ul></div>
     <div id="railHeightBox">
       <div class="group">
-        <div class="cell stack"><span class="text">出したタブバーの縦の長さ</span><div class="seg" id="railHeightSeg"></div></div>
-        <div class="cell stack"><span class="text">カードの透け具合</span><div class="seg" id="cardAlphaSeg"></div></div>
+        <div data-kw="縦の長さ たて ながさ たかさ" class="cell stack"><span class="text">表示したタブバーの高さ</span><div class="seg" id="railHeightSeg"></div></div>
+        <div data-kw="透け具合 すけ とうめい" class="cell stack"><span class="text">浮かぶカードの透明度</span><div class="seg" id="cardAlphaSeg"></div></div>
       </div>
       <div class="hint"><ul>
         <li>ボタンの分だけ: ハンドルの高さに合わせて、浮かぶカードで表示する</li>
         <li>画面いっぱい: 画面の縦いっぱいに表示する (タブレット・折りたたみ向け)</li>
         <li>自動: スマホはボタンの分だけ、広い画面は画面いっぱい</li>
-        <li>カードの透け具合: 浮かぶカードの背景の透け方 (「画面いっぱい」には効かない)</li>
+        <li>浮かぶカードの透明度: カードの背景の透け方 (「画面いっぱい」には効かない)</li>
       </ul></div>
     </div>
   </div>
 
-  <div class="section-label">見た目</div>
+  <div class="section-label">背景と色</div>
   <div class="group">
     <div class="cell stack"><span class="text">背景色</span><div class="swatches" id="barBgSwatches"></div></div>
     <div class="cell" id="barBgCustom" hidden></div>
@@ -57,15 +57,15 @@
 
   <div class="section-label">ボタンと表示</div>
   <div class="group">
-    <label class="cell"><span class="text">再読み込みのボタンを出す</span><input type="checkbox" class="switch" id="showReload" data-setting="showReload"></label>
-    <label class="cell"><span class="text">読み込みの進み具合を線で出す</span><input type="checkbox" class="switch" id="showLoadBar" data-setting="showLoadBar"></label>
-    <button class="cell" data-go="menu"><span class="text">メニュー (⋮) に出す項目</span><span class="value"></span></button>
+    <label class="cell"><span class="text">再読み込みボタンを表示</span><input type="checkbox" class="switch" id="showReload" data-setting="showReload"></label>
+    <label class="cell"><span class="text">読み込みの進み具合を線で表示</span><input type="checkbox" class="switch" id="showLoadBar" data-setting="showLoadBar"></label>
+    <button class="cell" data-go="menu"><span class="text">メニュー (⋮) に表示する項目</span><span class="value"></span></button>
   </div>
-  <div class="hint">再読み込みのボタンと読み込みの線は、サイトのページにだけ表示されます (ボタンを隠しても、⋮ メニューから再読み込みできます)。</div>
+  <div class="hint">再読み込みのボタンと読み込みの線は、サイトのページにだけ表示する (ボタンを隠しても、⋮ メニューから再読み込みできる)</div>
 
-  <div class="section-label">タブ</div>
+  <div class="section-label">タブの段数</div>
   <div class="group">
-    <label class="cell"><span class="text">いつも 1 段にまとめる</span><input type="checkbox" class="switch" id="tabsOneRow" data-setting="tabsOneRow" data-default="off"></label>
+    <label class="cell"><span class="text">タブをいつも 1 段にまとめる</span><input type="checkbox" class="switch" id="tabsOneRow" data-setting="tabsOneRow" data-default="off"></label>
   </div>
   <div class="hint"><ul>
     <li>「タブバーの位置」が「上」のときだけ使う</li>
@@ -77,11 +77,12 @@
   <div class="hint"><ul>
     <li>▲▼ で並びを変える (上から順に、タブバーの先頭から並ぶ)</li>
     <li>名前は 12 文字まで。空にすると元に戻る</li>
+    <li>色の丸を押すと、色を選べる</li>
     <li>名前と色は、リストや履歴にも使う (R18 の各サイトの色は、タブだけ)</li>
   </ul></div>
   <div id="r18ModeBox">
     <div class="section-label">R18 の表示方法</div>
     <div class="group" id="r18ModeList"></div>
-    <div class="hint">「なろう」を隠しているときは、サイト名のタブで出ます。</div>
+    <div class="hint">「なろう」を隠しているときは、サイト名のタブで表示する</div>
   </div>
 </section>

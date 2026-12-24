@@ -89,4 +89,17 @@ class ImageSaverTest {
         assertEquals("https://syosetu.org/", ImageSaver.refererFor(page, "img.example.com"))
         assertEquals("", ImageSaver.refererFor("not a url", "img.example.com"))
     }
+
+    // 挿絵の取得先にさせない内側のアドレス: IPv6 のユニークローカル (fc00::/7) と CGNAT (100.64.0.0/10) も (セキュリティ監査 2026-12-13)
+    @Test
+    fun insideAddresses() {
+        fun ip(vararg b: Int) = java.net.InetAddress.getByAddress(ByteArray(b.size) { b[it].toByte() })
+        val v6 = { first: Int -> ip(first, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1) }
+        for (a in listOf(ip(127, 0, 0, 1), ip(10, 1, 2, 3), ip(192, 168, 0, 1), ip(169, 254, 1, 1), ip(100, 64, 0, 1), ip(100, 127, 255, 255), v6(0xfc), v6(0xfd))) {
+            assertEquals(a.hostAddress, true, ImageSaver.isInside(a))
+        }
+        for (a in listOf(ip(8, 8, 8, 8), ip(100, 63, 255, 255), ip(100, 128, 0, 1), v6(0x20))) {
+            assertEquals(a.hostAddress, false, ImageSaver.isInside(a))
+        }
+    }
 }

@@ -1,11 +1,12 @@
 // アプリ内ページ共通: 作品カードの中身 (見た目 A〜E)。
-// リストのカード (list/card.js) と、設定の見本 (settings/card-style.js) が、同じ部品で描く。
+// リストのカード (list/card.js) と、設定の見本 (settings/card-style.js) が、同じ部品で描く。読み具合の部品 (stateView・cvProgress) は、保存した作品の一覧 (offline/library.js) も使う。
 // 見た目の違いは、ここの並びと card-view.css だけ。押したときの動き (開く・選択・ドラッグ) は list/card.js が付ける。
 //
 // 作品の情報 m (すべて文字や数。DOM は持たない):
 //   site (点の色のクラス) / siteName / status (serial・complete・short) / statusName / tags[] / title / memo
-//   view = { main, note, pct }  ← list/progress.js の stateView の形。pct は 0〜1 か null (まだ読んでいない)
+//   view = { main, note, pct }  ← stateView (このファイル) の形。pct は 0〜1 か null (まだ読んでいない)
 //   fav = undefined (☆ を出さない) | true | false / onFav(ボタン) / onMore() / moreKey (シートを閉じたあと戻すフォーカスの目印)
+//   saved = true なら、サイト名の行にオフライン保存済みのアイコンを付ける
 //   preview = true なら、押せないボタンの形だけ (設定の見本)
 const CARD_STYLES = ['a', 'b', 'c', 'd', 'e']; // 以前あった F (半透明) は消した。保存された 'f' は cardStyleOf で A になる
 const cardStyleOf = (v) => (CARD_STYLES.includes(v) ? v : 'a');
@@ -16,7 +17,22 @@ const cardGrouped = (style) => style === 'd' || style === 'e';
 const pctText = (x) => Math.floor(x * 100) + '%'; // 99.6% を 100% と出さない (読み終えていないのに 100% にしない)
 const cvNum = (p) => (p == null ? 0 : Math.floor(p * 100));
 
-// 読み具合の欄: 文と割合の行、その下に進みの棒 (リストのカードの A と、上のカードで使う)
+// 読み具合の表示 (リストのカード・上のカード・保存した作品の一覧で共通)。NH.readState から、主な文 (main)・添える文 (note)・割合 (pct: 0〜1 | null) を作る
+//   連載: 「12 / 120 話」と作品全体の割合 (履歴の話数の書き方と同じ)。短編: 「短編」と、その話の割合
+function stateView(st) {
+  if (st.short) { // 「短編」の印は連載状態の欄 (カードの印・上のカードの添え書き) に出る。ここは読んだ状態だけ
+    if (!st.started) return { main: 'まだ読んでいません', note: '', pct: null };
+    return { main: st.epPct >= 1 ? '読了' : '読みかけ', note: '', pct: st.epPct };
+  }
+  const tot = st.total ? st.total + ' 話' : '';
+  if (!st.started) return tot ? { main: tot, note: 'まだ読んでいません', pct: null } : { main: 'まだ読んでいません', note: '', pct: null }; // 0% の棒は出さない (読んでいないことは文で分かる)
+  if (st.finished) return { main: tot ? tot + ' 読了' : '最新話まで読了', note: st.complete ? '' : '新しい話を待っています', pct: 1 }; // 完結した作品は、新しい話を待たない
+  const main = st.ep && st.total ? st.ep + ' / ' + st.total + ' 話' : st.ep ? st.ep + ' 話' : tot || '読みかけ';
+  // 全話数が分からないときは、その話の中の割合を添える (作品全体の割合は出せない)
+  const note = st.fromSite ? 'サイトのしおりから' : st.workPct == null && st.epPct > 0 ? 'この話 ' + pctText(st.epPct) : '';
+  return { main, note, pct: st.workPct };
+}
+// 読み具合の欄: 文と割合の行、その下に進みの棒 (リストのカードの A・上のカード・保存した作品の一覧で使う)
 function cvProgress(v, cls) {
   const box = el('div', cls || 'pg');
   const row = el('div', 'pg-row');
@@ -60,6 +76,15 @@ function cvTools(m) {
   return t;
 }
 const cvSite = (m) => { const s = el('span', 'cv-site'); s.append(el('span', 'dot ' + m.site), document.createTextNode(m.siteName)); return s; };
+// オフライン保存済みのアイコン (押せない。読み上げは名前だけ)。保存していなければ null
+const cvSaved = (m) => {
+  if (!m.saved) return null;
+  const s = el('span', 'cv-saved'); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'オフライン保存済み');
+  s.appendChild(svgNode('saved'));
+  return s;
+};
+// 要素の並びの最後に、オフライン保存済みのアイコンを足す (保存していなければ何もしない)
+const withSaved = (box, m) => { const s = cvSaved(m); if (s) box.appendChild(s); return box; };
 const cvTitle = (m) => el('div', 'title', m.title);
 // 題名の前半だけ (「〜」より前)。1 行の見た目 (D) で、題名の後ろの副題を省く
 const cvHead = (m) => m.title.split(/[〜～]/).map((s) => s.trim()).find(Boolean) || m.title;
@@ -70,6 +95,7 @@ const CARD_PARTS = {
   a(m) {
     const meta = el('div', 'cv-meta');
     meta.appendChild(cvSite(m));
+    withSaved(meta, m); // サイト名のすぐ後ろに保存済みのアイコン
     if (m.statusName) meta.appendChild(el('span', 'badge st ' + m.status, m.statusName));
     m.tags.forEach((t) => meta.appendChild(el('span', 'badge tag', t)));
     const top = el('div', 'cv-top'); top.append(meta, cvTools(m));
@@ -80,7 +106,7 @@ const CARD_PARTS = {
   },
   // B: 題名とサイト・話数、メモ。下の行に連載状態・タグと、丸い進み
   b(m) {
-    const tx = el('div', 'tx'); tx.append(cvTitle(m), el('div', 'sub', [m.siteName, m.view.main].filter(Boolean).join('・')));
+    const tx = el('div', 'tx'); tx.append(cvTitle(m), withSaved(el('div', 'sub', [m.siteName, m.view.main].filter(Boolean).join('・')), m));
     const top = el('div', 'cv-top'); top.append(tx, cvTools(m));
     const chips = el('div', 'cv-chips');
     [m.statusName, ...m.tags].filter(Boolean).forEach((t) => chips.appendChild(el('span', 'cv-chip', t)));
@@ -90,7 +116,8 @@ const CARD_PARTS = {
   // C: サイト・連載状態と ☆ ⋯、題名、進みの線と話数・% (線で囲んだ平らなカード)
   c(m) {
     const hd = el('div', 'cv-hd');
-    hd.append(el('span', 'dot ' + m.site), el('span', 't', [m.siteName, m.statusName].filter(Boolean).join('・')), el('span', 'sp'), cvTools(m));
+    hd.append(el('span', 'dot ' + m.site), el('span', 't', [m.siteName, m.statusName].filter(Boolean).join('・')));
+    withSaved(hd, m).append(el('span', 'sp'), cvTools(m));
     const pl = el('div', 'cv-pl'); pl.append(el('b', '', m.view.main), el('span', '', m.view.pct == null ? '' : pctText(m.view.pct)));
     const prog = el('div'); prog.append(cvBar(m.view.pct, 'cv-bar'), pl);
     return [hd, el('div', 'title', m.title), prog];
@@ -101,14 +128,14 @@ const CARD_PARTS = {
     const title = el('div', 'title', cvHead(m)); title.title = m.title;
     const sub = el('div', 'sub'); sub.appendChild(el('span', 'dot ' + m.site));
     sub.appendChild(el('span', 'clamp1', [m.view.main, m.statusName, m.siteName].filter(Boolean).join('・')));
-    tx.append(title, sub);
+    tx.append(title, withSaved(sub, m));
     return [cvRing(m.view.pct), tx, cvTools(m)];
   },
   // E: メールの一覧のような、題名と % の行、話数、サイト・連載状態、メモ
   e(m) {
     const tx = el('div', 'tx');
     const l1 = el('div', 'l1'); l1.append(cvTitle(m), el('span', 'when', m.view.pct == null ? '' : pctText(m.view.pct)));
-    tx.append(l1, el('div', 'l2', m.view.main), el('div', 'l3', [m.siteName, m.statusName].filter(Boolean).join('・')));
+    tx.append(l1, el('div', 'l2', m.view.main), withSaved(el('div', 'l3', [m.siteName, m.statusName].filter(Boolean).join('・')), m));
     if (m.memo) tx.appendChild(el('div', 'l3', m.memo));
     return [tx, cvTools(m)];
   },

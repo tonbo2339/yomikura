@@ -5,7 +5,9 @@
 window.NH_UI_COLLECT = function (ctx) {
   const { adapter, challenge } = ctx;
   const SEQ = NH.COLLECT_ORDER; // 巡回の順 (core/collect-rules.js)
-  const hashM = location.hash.match(/^#nh-collect-(bg|fg|fg-auto)$/);
+  // 巡回は、画面に出さない巡回の WebView (Collector.kt。窓口に bgDone がある) の中だけ。画面の WebView で #nh-collect-… の付いた URL を開いても動かさない
+  const inCollector = typeof (window.NHStore || {}).bgDone === 'function';
+  const hashM = inCollector && location.hash.match(/^#nh-collect-(bg|fg|fg-auto)$/);
   // 一覧のページ、または一覧を開いたらログイン (2 段階認証を含む) のページへ転送されたとき (adapter.onLoginPage)。後者は何も取れないので、すぐ「ログイン切れ」として次へ進む
   const onLoginPage = !!(adapter.onLoginPage && adapter.onLoginPage(location));
   if (!(hashM && adapter.collectUpdates && adapter.onCollectPage && (adapter.onCollectPage(location) || onLoginPage))) return false;

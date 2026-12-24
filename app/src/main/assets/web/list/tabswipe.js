@@ -87,10 +87,11 @@ function hideOffscreen(box, depth) {
 function paneSkeleton(pane) {
   const sk = pane.cloneNode(false);
   [...pane.children].forEach((c) => {
-    if (c.id !== 'sortRow') { sk.appendChild(c.cloneNode(false)); return; }
+    if (c.id !== 'listBar') { sk.appendChild(c.cloneNode(false)); return; }
     const row = sk.appendChild(c.cloneNode(true));
-    const dd = row.querySelector('#sortDd'); // 選択メニューの置き場は空にする (写した中身には受け口が無い。render の sortPicker が作り直す)
+    const dd = row.querySelector('#sortDd'); // 選択メニューと絞り込みの置き場は空にする (写した中身には受け口が無い。render が作り直す)
     dd.replaceChildren(); dd.className = '';
+    row.querySelector('#filters').replaceChildren();
   });
   return sk;
 }

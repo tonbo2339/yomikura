@@ -21,6 +21,8 @@
     collectUrl: SIORI_URL,
     // 一覧の取り込み (しおり) のページかどうか
     onCollectPage: (loc) => loc.search.includes('mode=siori2_view'),
+    // ログインしていない・ログインが切れたときの転送先 (?mode=login_entry)。更新の巡回が、待たずに「ログイン切れ」として次のサイトへ進むために見る
+    onLoginPage: (loc) => /[?&]mode=login/.test(loc.search),
     bodySel: '#honbun,#maegaki,#atogaki',
     // 挿絵は <img> ではなく、本文の中の「【挿絵表示】」のリンク (ページの JS が表示のときに画像へ変える)。リンク先が画像の URL (http://syosetu.org/img/user/…)
     imageLinkSel: 'a[href*="/img/user/"]',

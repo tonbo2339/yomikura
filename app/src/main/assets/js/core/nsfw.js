@@ -6,9 +6,16 @@ window.NH.define('nsfw', function (NH) {
   NH.R18_OPT_IN = !!(window.NH_EDITION || {}).r18OptIn;
 
   // NSFW モードがオンか (設定が未設定なら版の既定 R18_OPT_IN)
-  NH.nsfwOn = (d) => { const v = d && d.settings && d.settings.nsfw; return v === undefined || v === null ? NH.R18_OPT_IN : !!v; };
+  // 本物の true / false だけを読む (文字列の "false" などは既定値)。Kotlin の NHData.nsfwOn と同じ読み方にする
+  // (違うと、画面ではオンに見えるのに、アプリの通信の遮断はオフになる。セキュリティ監査 2026-12-13)
+  NH.nsfwOn = (d) => { const v = d && d.settings && d.settings.nsfw; return typeof v === 'boolean' ? v : NH.R18_OPT_IN; };
   // 作品が R18 か (narou18 のサイト・r18 の印・同じキーのリストの作品の印のどれか)
   NH.isR18Item = (d, it) => it.site === 'narou18' || !!it.r18 || !!((d.readLater || []).find((x) => x.key === it.key) || {}).r18;
   // NSFW モードがオンのとき、その作品を隠すか (R18 の作品なら true)
   NH.nsfwHides = (d, it) => NH.nsfwOn(d) && NH.isR18Item(d, it);
+  // 同じことを、作品のキーだけで調べる (統計・ブロック・保存した作品など、r18 の印を持たない記録用。印は、リスト・履歴・お気に入りの記録から取る)
+  NH.nsfwHidesKey = (d, key) => NH.nsfwOn(d) && [{ key, ...NH.splitKey(key) }, ...(d.history || []), ...(d.favorites || [])].some((x) => x.key === key && NH.isR18Item(d, x));
+  // 保存した作品の並び works (NH.off.list など。{site, id}。key も r18 の印も無い) から、NSFW モードで隠す作品を除く。
+  // 保存した作品を並べる・数える所は、必ずここを通す (そのまま nsfwHides に渡すと、サイト名で分からないハーメルンの R18 が出てしまう)
+  NH.savedVisible = (d, works) => works.filter((w) => !NH.nsfwHidesKey(d, NH.workKey(w)));
 });

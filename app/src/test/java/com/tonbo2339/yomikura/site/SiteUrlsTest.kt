@@ -58,6 +58,19 @@ class SiteUrlsTest {
         assertNull(SiteUrls.siteKeyOf("https://evilsyosetu.com/")) // 末尾が似ているだけのホストは対象外
     }
 
+    // WebView がつなぐ形に揃えてから判定する: ホストのパーセントエンコード・全角の英字、パスの大文字小文字 (セキュリティ監査 2026-12-13)
+    @Test
+    fun r18UrlsInOtherForms() {
+        assertEquals("noc.syosetu.com", SiteUrls.hostOf("https://noc%2Esyosetu.com/top/top/"))
+        assertTrue(SiteUrls.isR18Url("https://noc%2Esyosetu.com/top/top/"))
+        assertTrue(SiteUrls.isR18Url("https://%6Eovel18.syosetu.com/n1234ab/"))
+        assertTrue(SiteUrls.isR18Url("https://ｎｏｃ.syosetu.com/")) // 全角の英字
+        assertTrue(SiteUrls.isR18Url("https://syosetu.com/FavNovelMain18/list/"))
+        assertTrue(SiteUrls.isR18Url("https://nl.syosetu.com/Redirect/AgeAuth/"))
+        assertFalse(SiteUrls.isR18Url("https://ncode.syosetu.com/n1234ab/")) // ふつうのなろうはそのまま
+        assertEquals("ncode.syosetu.com", SiteUrls.hostOf("https://ncode.syosetu.com/n1234ab/"))
+    }
+
     // java.net.URI で読めない URL (WebView は `|` `{` `^` などをそのまま開く) でも、ホストを読む。NSFW モードの R18 の判定がすり抜けないこと
     @Test
     fun hostsOfUrlsThatJavaUriCannotRead() {

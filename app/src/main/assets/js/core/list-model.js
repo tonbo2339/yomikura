@@ -49,8 +49,10 @@ window.NH.define('list-model', function (NH) {
     const seq = NH.seqRest(d, it);
     const active = d.readLater.filter((x) => x !== it && !NH.nsfwHides(d, x)); // NSFW モードで隠れている作品は、次に選ばない
     const same = active.filter((x) => NH.kindOf(x) === NH.kindOf(it));
-    // 候補の順: 並びの続き → 同じ種類の作品 → 残り全体
-    const pool = seq || (same.length ? same : active);
+    // 読み終えた作品 (「後で読む」に残している短編など) は勧めない。読んでいない作品が 1 つも無いときだけ、読み終えた作品も含めて選ぶ
+    const unread = (xs) => xs.filter((x) => !NH.readState(d, x).finished);
+    // 候補の順: 並びの続きがあれば、その中だけ。無ければ、同じ種類の作品 → 残り全体
+    const pool = (seq ? [unread(seq), seq] : [unread(same), unread(active), same, active]).find((xs) => xs.length) || [];
     return { seq: !!seq, pool, next: pool[0], remaining: pool.length };
   };
   // 取得した更新 (未読あり) をリストに取り込む。順番は既存の並びを保ち、新規は末尾に足す。
@@ -89,7 +91,9 @@ window.NH.define('list-model', function (NH) {
           // 行き先が前回と同じなら、サイトのしおりは動いていないので、アプリの位置を残す (話が増えただけで捨てない)
           if (siteEp == null) return x.url === u.url;
           const n = NH.epNumber(p);
-          return n != null && (p.done && p.next ? n + 1 : n) >= siteEp;
+          // 読みかけの話も、次の話までは「アプリが先」とみなす: サイトのしおりは、話を開いただけで進む (行き先は開いた話の次になる) ので、
+          // そのままだと、第 N 話を途中まで読んで離れたあとの確認で、読みかけの位置が消えて第 N+1 話の先頭が開く
+          return n != null && (p.done && !p.next ? n : n + 1) >= siteEp;
         };
         // 行き先か最終話が変わったか (アプリで先に読んでいれば変わったとは見ない)
         const moved = (x) => !appAhead(x) && (x.url !== u.url || (u.lastEp != null && (x.lastEp == null || u.lastEp > x.lastEp)));
@@ -163,7 +167,7 @@ window.NH.define('list-model', function (NH) {
       if (h.url && (h.ep || h.pr) && !(d.progress || {})[item.key]) { // 読み具合 (pr) を覚える前の履歴は、話だけ戻す
         const { no, pr } = NH.historyPos(h); // 別の話のときに覚えた番号・読み具合は使わない
         d.progress = d.progress || {};
-        d.progress[item.key] = { url: h.url, ep: h.ep || '0', no: no || undefined, y: (pr && pr.y) || 0, done: !!(pr && pr.done), at: h.at || Date.now() };
+        d.progress[item.key] = { url: h.url, ep: h.ep || '0', no: no || undefined, y: (pr && pr.y) || 0, done: !!(pr && pr.done), ...(pr && pr.done && pr.next ? { next: pr.next } : {}), at: h.at || Date.now() }; // next が無いと、途中の話を読み終えただけの作品が「読了」になる
       }
     }
     d.readLater.push(item);

@@ -70,14 +70,19 @@ window.NH_UI_LIST_VIEW = function (ctx) {
 
 /**
  * 連載状態の切り替えの帯 (画面の下に固定。.nh-filter)。作った時点で画面に付ける。
- * paint(known, counts, want): known が false なら隠す (html の nh-has-filter も外す = 余白・お知らせの避けを戻す)。
+ * paint(known, counts, want): known が false なら隠す (下の余白と、html の nh-has-filter も外す = お知らせの避けを戻す)。
  * 中身は選択や件数が変わったときだけ作り直す (書き換えると MutationObserver が反応して繰り返しになるため)。onPick(key) は押されたとき。
  */
 window.NH_UI_LIST_VIEW.filterBarOf = function (mk, onPick) {
   const STATUS = NH_UI_LIST_VIEW.STATUS;
   const bar = mk('div', 'nh-filter');
+  // 下の余白 (一覧の最後が帯に隠れないように)。ページの末尾に置く空の要素で取る。body の padding で取らない:
+  // padding が変わったフレームは、Chrome の scroll anchoring (上で中身が増えても、見ている所を保つ仕組み) が止まり、
+  // 同じときに差し込む一覧のボタンの分だけ、見ていた作品が下へずれる (「戻る」で一覧に戻ったとき、なろうで約 500px・ハーメルンで約 1000px)
+  const pad = mk('div', 'nh-filter-pad');
   const root = document.documentElement;
   (document.body || root).appendChild(bar);
+  (document.body || root).appendChild(pad);
   // 帯の出し入れ (スクロールに合わせて動かす)
   const slide = NH_UI_LIST_VIEW.slideWith(bar);
 
@@ -85,11 +90,13 @@ window.NH_UI_LIST_VIEW.filterBarOf = function (mk, onPick) {
   function paint(known, counts, want) {
     if (!known) {
       bar.hidden = true;
+      pad.hidden = true;
       root.classList.remove('nh-has-filter');
       return;
     }
     if (bar.hidden || !root.classList.contains('nh-has-filter')) {
       bar.hidden = false;
+      pad.hidden = false;
       root.classList.add('nh-has-filter');
       slide.reset(); // 隠れていた間にスクロールした分・高さの測り直し (隠れている間の高さは 0)
     }
@@ -117,7 +124,12 @@ window.NH_UI_LIST_VIEW.filterBarOf = function (mk, onPick) {
  */
 window.NH_UI_LIST_VIEW.slideWith = function (bar) {
   const M = NH_UI_LIST_VIEW.BAR_SLIDE;
-  let last = window.scrollY;
+  // 基準のスクロール位置。null = まだ読んでいない。作った直後・出し直した直後には、その場で読まず、次のフレームの始めに読む:
+  // 一覧にボタンを差し込んだ直後に scrollY を読むと、その場でページ全体の配置を計算させる (カクヨムのランキングで 2 回、合わせて約 35ms)。
+  // 次のフレームでは、どのみち配置を計算するので、読んでも余分な計算にならない
+  let last = null;
+  const baseLater = () => { last = null; requestAnimationFrame(() => { if (last === null) last = window.scrollY; }); };
+  baseLater();
   let offset = 0;
   let travel = 0;
   let queued = false;
@@ -128,6 +140,7 @@ window.NH_UI_LIST_VIEW.slideWith = function (bar) {
     queued = false;
     if (bar.hidden) return;
     const y = window.scrollY;
+    if (last === null) { last = y; return; } // 基準を読む前にスクロールした: このフレームは、基準を決めるだけ
     if (!travel) {
       if (!bar.offsetHeight) return; // まだ高さが分からない (測れるまで待つ)
       travel = bar.offsetHeight + M.EXTRA;
@@ -148,7 +161,7 @@ window.NH_UI_LIST_VIEW.slideWith = function (bar) {
   // 外へ渡す: 中身を作り直したとき (remeasure) と、出し直すとき (reset)
   return {
     remeasure: () => { travel = 0; },
-    reset: () => { travel = 0; last = window.scrollY; show(); },
+    reset: () => { travel = 0; baseLater(); show(); },
   };
 };
 

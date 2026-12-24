@@ -28,6 +28,11 @@ class LinkOpener(
 ) {
     /** 「後で読む」に追加してから戻る先 (#nh-later-back のページの JS が NHStore.laterBack で呼ぶ。1 回だけ使う) */
     private var laterBackUrl: String? = null
+    /** 利用者がシートで「追加して…」を選んだ作品の、1 回限りの予約 (リンク先のページの JS が NHStore.takeLater で受け取る) */
+    private val later = LaterRequest()
+
+    /** どのスレッドからでも: このページが、利用者が追加すると選んだ作品か (1 回だけ true)。NHStore.takeLater から */
+    fun takeLater(url: String): Boolean = later.take(url)
     /** いま出ている選択のシート (重ねて出さないため) */
     private var openSheet: BottomSheet? = null
 
@@ -75,6 +80,8 @@ class LinkOpener(
             return Resume.latestUrl(cfg.data(), cfg.nsfwOn())?.let(SiteUrls::toSupportedLink) ?: LIST_URL
         }
         if (intent?.action == OfflineService.ACTION_OPEN_QUEUE) return QUEUE_URL // 保存の通知をタップした
+        // 「保存しました」の通知をタップした: その作品の保存した画面 (ほかのアプリからも届くので、作品のキーの形を確かめる。違えば保存キュー)
+        if (intent?.action == OfflineService.ACTION_OPEN_SAVED) return SavedLink.pageUrl(intent.dataString) ?: QUEUE_URL
         val raw = when (intent?.action) {
             Intent.ACTION_VIEW -> intent.dataString
             // 装飾つきの文字 (CharSequence) で渡すアプリもある (getStringExtra だと null になり、黙って無視してしまう)
@@ -88,11 +95,13 @@ class LinkOpener(
 
     /**
      * ほかのアプリから渡された URL を開く。作品 (作品トップ・話ページ) なら「後で読む」に追加するか聞く:
-     *   追加して、読んでいた作品に戻る / 追加して、この作品を開く / 追加せずに開く
+     *   追加して、読んでいた作品に戻る (作品のページを開いているときだけ) / 追加して、この作品を開く / 追加せずに開く
      * 作品名は開くまで分からないので、追加はリンク先のページで ui.js が行う (#nh-later / #nh-later-back)。
      * direct = 「続きから読む」のショートカット。追加の確認は出さず、そのまま開く (すでに読んでいた作品)。
      */
-    fun open(url: String, coldStart: Boolean, direct: Boolean = false) {
+    fun open(link: String, coldStart: Boolean, direct: Boolean = false) {
+        // 外から渡された URL に付いたアプリの印 (#nh-later・#nh-collect-… など) は外す (印はアプリ自身が付けたときだけ意味を持つ)
+        val url = link.indexOf("#nh-").let { if (it >= 0) link.substring(0, it) else link }
         // まだ何も開いていない (起動したばかりで、前のリンクのシートを閉じずに次のリンクが来た) ときも、起動したばかりとして扱う
         // (やめたときに何も開かず、白い画面のままにならないように)
         val cold = coldStart || webView().url == null
@@ -102,7 +111,7 @@ class LinkOpener(
             return
         }
         if (direct || !SiteUrls.isWorkUrl(url)) { navigate(url); return }
-        // 読んでいた作品 (あれば) を控えてから、選択のシートを作る
+        // いま読んでいる作品 (作品のページを開いているときだけ) を控えてから、選択のシートを作る
         val prev = readingNow()
         val base = url.substringBefore('#')
         openSheet?.dismiss() // 出ている途中に別のリンクが届いたら、前のシートは閉じる
@@ -110,12 +119,16 @@ class LinkOpener(
         sheet.header(siteOfWorkUrl(url), "「後で読む」に追加しますか？")
         if (prev != null) sheet.button("追加して、読んでいた作品に戻る", prev.second, BottomSheet.Style.PRIMARY) {
             laterBackUrl = prev.first
+            later.put(base)
             navigate("$base#nh-later-back")
         }
-        sheet.button("追加して、この作品を開く", null, if (prev == null) BottomSheet.Style.PRIMARY else BottomSheet.Style.TONAL) { navigate("$base#nh-later") }
+        sheet.button("追加して、この作品を開く", null, if (prev == null) BottomSheet.Style.PRIMARY else BottomSheet.Style.TONAL) {
+            later.put(base)
+            navigate("$base#nh-later")
+        }
         sheet.button("追加せずに開く", null, BottomSheet.Style.PLAIN) { navigate(url) }
-        // 閉じたら: 起動したばかりなら読んでいた作品 (無ければ起動ページ) を開き、使っている途中ならそのまま
-        sheet.show { if (cold) navigate(prev?.first ?: startUrl()) }
+        // 閉じたら: 起動したばかり (何も開いていない) なら起動ページを開き、使っている途中ならそのまま
+        sheet.show { if (cold) navigate(startUrl()) }
     }
 
     /** 外部のリンクの作品を「後で読む」に追加したあと、読んでいた作品に戻る (open で選んだときだけ動く。1 回だけ使う)。 */
@@ -124,7 +137,7 @@ class LinkOpener(
         laterBackUrl = null
         val msg = when (result) { "added" -> "「後で読む」に追加しました"; "exists" -> "すでにリストにあります"; else -> "作品のページを開けなかったので、追加していません" }
         Messages.show(activity, msg)
-        // 1 つ前のページがその作品なら戻る (スクロール位置もそのまま)。違えば (起動したばかり・ランキングにいた等) 開く
+        // 1 つ前のページがその作品なら戻る (スクロール位置もそのまま)。違えば (転送で履歴がずれた等) 開く
         val web = webView()
         val list = web.copyBackForwardList()
         val prevUrl = if (list.currentIndex > 0) list.getItemAtIndex(list.currentIndex - 1)?.url else null
@@ -161,18 +174,15 @@ class LinkOpener(
         return cfg.siteName(key, site.label) to (cfg.siteColor(key) ?: BarTheme.siteColor(key))
     }
 
-    /** さっきまで読んでいた作品 (URL, 作品名): 今開いている作品のページ、無ければアプリで最後に読んだ作品 (閲覧履歴)。 */
+    /**
+     * いま読んでいる作品 (URL, 作品名): 今開いているページが作品のときだけ。
+     * リスト・ランキングにいるときや、起動したばかり (何も開いていない) のときは null。閲覧履歴の作品は数えない
+     * (リンクから起動しただけで、読んでいない作品に「戻る」が出ていた。2026-12-20)。
+     */
     private fun readingNow(): Pair<String, String>? {
         val web = webView()
-        val cur = web.url
-        if (SiteUrls.isWorkUrl(cur)) return cur!! to web.title.orEmpty().replace(Regex(" - (ハーメルン|カクヨム|小説家になろう)$"), "")
-        val h = cfg.data().optJSONArray("history") ?: return null
-        for (i in 0 until h.length()) {
-            val e = h.optJSONObject(i) ?: continue
-            // 保存データは対応サイトのスクリプトも書けるので、開く前に対応サイトの https の URL か確かめる
-            if (e.has("appAt") && TrustGate.classify(e.optString("url")).injectable) return e.optString("url") to e.optString("title")
-        }
-        return null
+        val cur = web.url?.takeIf(SiteUrls::isWorkUrl) ?: return null
+        return cur to web.title.orEmpty().replace(Regex(" - (ハーメルン|カクヨム|小説家になろう)$"), "")
     }
 
     private companion object {

@@ -31,16 +31,26 @@ class CollectSession(
     /** 待っていない Collector が動いているか (新しい確認を始められない) */
     val busy: Boolean get() = parts.any { it !in held }
 
-    init { start(startUrl) }
+    init { start(startUrl, first = true) }
 
-    /** url から、巡回用の Collector を 1 つ作って動かす (確認画面で止まったら challenged へ) */
-    private fun start(url: String) {
+    /**
+     * url から、巡回用の Collector を 1 つ作って動かす (確認画面で止まったら challenged へ)。
+     * WebView を作れない (Android System WebView の更新の途中など) とき: 最初の 1 つなら例外を呼び出し側 (CollectController.start) へ渡し、
+     * 2 つ目以降 (確認画面で止まった次のサイト) なら記録だけして作らない (動いている物が無くなれば、challenged がここまでの結果で終える)
+     */
+    private fun start(url: String, first: Boolean = false) {
         var col: Collector? = null
-        col = Collector(
-            ctx, blocker, url, onProgress, holdable = true,
-            onChallenge = { site, next -> challenged(col!!, site, next) },
-            onDone = { log -> ended(col!!, log) },
-        )
+        try {
+            col = Collector(
+                ctx, blocker, url, onProgress, holdable = true,
+                onChallenge = { site, next -> challenged(col!!, site, next) },
+                onDone = { log -> ended(col!!, log) },
+            )
+        } catch (e: Exception) {
+            if (first) throw e
+            Diag.e("Yomikura.collect", "next collector unavailable", e)
+            return
+        }
         parts += col
     }
 

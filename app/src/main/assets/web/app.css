@@ -235,6 +235,10 @@ button.cell:active, a.cell:active, label.cell:active { background: var(--surface
 .sheet.show { transform: none; }
 .sheet[inert] { opacity: 1; } /* 閉じる動きのあいだ、[inert] の薄い表示にしない */
 .sheet:focus { outline: none; } /* シートを開いたとき、読み上げの対象にするためにフォーカスを置くだけ (枠は出さない) */
+/* 操作を選ぶシート (app.js の ask・menuSheet): 上に小さな見出し、下に「キャンセル」 */
+.confirm-title { text-align: center; font-size: 13px; color: var(--sub); padding: 14px 16px; }
+.confirm .cell { justify-content: center; font-size: 17px; min-height: 56px; }
+.confirm .cancel { margin-top: 8px; font-weight: 600; color: var(--accent-text); }
 .sheet .grip { width: 36px; height: 5px; border-radius: 3px; background: var(--surface-3); margin: 4px auto 14px; }
 button.cell:disabled { opacity: .4; pointer-events: none; }
 

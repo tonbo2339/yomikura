@@ -5,6 +5,10 @@
 //  bars   = ヘッダー・フッター (とその分の余白)。読書ページ (episode) のときだけ隠し、ほかのページ (トップ・一覧・作品の目次・作者ページ) では出す。
 //           書き方は hide と同じ。ページ内の移動 (カクヨム) でも、移るたびに early.js が切り替える
 //  dark   = ダークテーマのときだけ効かせる CSS (@media (prefers-color-scheme:dark) まで書く。サイトの色が暗い地で読みにくいときの上書き)
+//  fit    = サイトの固定の部品が、アプリの部品 (下の絞り込み .nh-filter など) と重なるときや、アプリの文字の大きさ (端末の設定) で
+//           はみ出すときに、直す CSS (ルールそのもの。いつも効かせる)
+//  stick  = 画面の上に固定・追従する部品 (ヘッダー・タブ) のセレクター。ページが状態バーの下に潜った分だけ下げる (ui/ui-stick.js。
+//           「状態バーを残して広げる」で上のタブバーを隠すと、ページが画面の一番上まで上がり、ヘッダーの上の段が時計の後ろに隠れるため)
 //  episode = 読書ページ (話ページ) の pathname
 //  body   = 本文。box = 文字サイズの対象、text = フォント・行間・文字色 (背景色。site/readbg.js) の対象。ページの地・白い面・その上の文字は、セレクターを持たず ui/ui-readbg.js が判定する
 //  still  = 終わらない CSS アニメーションを止める要素 (セレクター。画面の外の見えないスピナーなど。WebView が一色のまま残る件の対処)
@@ -61,6 +65,14 @@ window.NH_SITES = {
       '[class*="EyeCatch_author"] a{color:color-mix(in srgb,currentColor 45%,#fff)!important}' +
       // 検索などのページのヘッダーのロゴは SVG で、文字の塗りが黒 (#000 か指定なし) のまま黒い地に沈んでいた (1.1:1)。青 (#2792ca) と白 (#fff) 以外の塗りを白にする
       '[class*="Logo_kakuyomuLogo"] :is(path,rect,polygon,circle):not([fill="#2792ca"]):not([fill="#ffffff"]){fill:#fff!important}}',
+    // 検索ページの下の「週間ランキング・表示多め」(QuickAction。画面の下から 48px に固定) が、下の絞り込みに重なるので、その上へ上げる
+    // (アプリのお知らせと同じ高さ。ui-style.js の html.nh-has-filter の行)
+    // 画面の上のお知らせの箱 (ModelessMessageBox。「フォローしました」など) は、空の間は top:-48px で画面の上の外に置いてある。
+    // 端末の文字を大きくすると箱が 48px より高くなり、はみ出た下の端 (1.3 倍で約 13px) が、ページの一番上に濃い帯として残る → 隠れている間 (aria-hidden) は見せない
+    fit: 'html.nh-has-filter [class*="QuickAction_quickAction"]{bottom:calc(var(--nh-edge) + 50px)!important}' +
+      '[class*="ModelessMessageBox_modelessMessage__"][aria-hidden="true"]{visibility:hidden!important}',
+    // 上に固定のヘッダー (fixed)・作品ページのタブ (sticky。ヘッダーの下 79px)・レビューなどのページの「‹ 作品名」の帯 (fixed)
+    stick: '[class*="CompactMediaGlobalHeader_compact__"],[class*="_workId__tab__"],[class*="WorkNavigationSticky_workNavigationSticky__"]',
     episode: /^\/works\/\d+\/episodes\/\d+/,
     body: { box: '.widget-episodeBody', text: '.widget-episodeBody,.widget-episodeBody p' },
     // 最新話 (最終話) は下に「関連小説」(#episodeFooter-related)・作者・作品情報・アプリ宣伝 (#episodeFooter-readWithApp。常に隠す) が増える。
@@ -115,6 +127,8 @@ window.NH_SITES = {
       '.p-header__toolbutton{color:#6fdcee!important}' +
       // ノクターン等のトップの「ランキング」ボタン (薄い黄色の地が暗くなり、文字は暗いオレンジ #b94907 のまま 3.2:1) → 明るいオレンジ (10:1 以上)
       '.beginner li.ranking a{color:#ffb070!important}}',
+    // 一覧のページ (トップ・ランキング・検索) の、上に追従するヘッダー (ロゴの段 + メニューの段)
+    stick: '.l-header--sticky',
     episode: /^\/n\w+\/\d+\/?$/,
     // 作品のページ (連載の目次・短編の本文。URL は同じ形)。短編 (本文の囲みがある) は、話ページと同じ扱い (early.js)
     workRoot: /^\/n\w+\/?$/,

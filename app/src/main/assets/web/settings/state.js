@@ -1,13 +1,13 @@
 // サイトの表 (SITES / RANK_SITES / ACCOUNTS / COLLECT_SITES / TAB_COLOR_DEFAULT) は app.js
 const { load, SITE_DEFAULT } = NH; // 保存データの読み書きは core/store.js と共通 (書くときは NH.update)
 const DEFAULTS = { theme: 'auto', barPos: 'top', barHidden: 'line', font: 'site', readBg: 'site', size: 100, lh: 0, start: 'list', startSite: 'narou', externalLinks: 'browser', autoCheck: true, autoCheckHours: 3, listArrows: true, listSwipe: true, dimRead: true, historyMax: 300, historyDays: 0, sites: Object.assign({}, SITE_DEFAULT) };
-const R18_MODES = [['menu', '「なろう」を素早く 2 回タップ'], ['tabs', 'タブバーにタブとして出す']];
+const R18_MODES = [['menu', '「なろう」を素早く 2 回タップ'], ['tabs', 'タブバーにタブとして表示']];
 const START = [['ranking', 'ランキング'], ['top', 'サイトのトップ'], ['list', 'リスト'], ['last', '最後に開いていたページ']];
 const DENSITIES = [['compact', '小さめ'], ['standard', '標準'], ['large', '大きめ']];
 const LINK_MODES = [['browser', '端末のブラウザで開く'], ['app', 'ヨミクラの中で開く']];
 const BAR_HIDDEN = [['line', '細い棒'], ['button', '小さなボタン']];
 const BAR_BUTTON_COLORS = [['gray', 'グレー'], ['green', '緑'], ['blue', '青'], ['orange', 'オレンジ'], ['pink', 'ピンク'], ['custom', '自由']];
-const CUTOUTS = [['ignore', '無視 (上まで広げる)'], ['avoid', '避ける']];
+const CUTOUTS = [['ignore', '上まで広げる'], ['avoid', '避ける']];
 const CLOCK_SIDES = [['start', '左'], ['end', '右']];
 const BAR_BUTTON_SHAPES = [['circle', '丸'], ['plain', 'マークだけ']];
 const BAR_BUTTON_ALPHAS = [[30, '薄い'], [50, 'やや薄い'], [70, '標準'], [100, '濃い']];
@@ -25,7 +25,7 @@ const HISTORY_MAX = [[100, '100 作品'], [300, '300 作品'], [1000, '1000 作�
 const HISTORY_DAYS = [[30, '30 日'], [90, '90 日'], [180, '半年'], [365, '1 年'], [0, '無期限']];
 // アイコンの選択肢のキー (並びは Kotlin の LauncherIcon.ICONS と同じ。名前は付けず、画像 icons/<キー>.svg だけを並べる)
 const LAUNCHER = ['paper', 'green', 'ocean', 'purple', 'sakura', 'aigold', 'yuyake', 'matcha', 'night', 'dusk', 'wood', 'sea'];
-const TITLES = { names: '', bg: '裏での確認と通知', bar: 'タブバー', history: '閲覧履歴', accounts: 'ログイン', data: '初期化と削除', diag: '診断情報', privacy: 'プライバシー', licenses: 'オープンソースライセンス', stats: '読書の統計', reading: '読書の補助', export: '書き出す', start: '起動ページ', links: 'リンクの扱い', offlineset: 'オフライン保存の設定', update: 'アプリの更新', auto: '更新の確認', list: 'リスト', card: 'カードの見た目', accent: 'アプリの色', fold: '話ページの下の欄', text: '本文の見た目', icon: 'アプリのアイコン', sites: '表示するサイト', mute: 'ミュート・ブロック・既読', ranking: 'ランキングの行き先', 'rank-narou': 'なろう', 'rank-hameln': 'ハーメルン', 'rank-kakuyomu': 'カクヨム', 'rank-noc': 'ノクターン', 'rank-mnlt': 'ムーンライト', 'rank-mid': 'ミッドナイト' };
+const TITLES = { names: '', bg: '定期確認と通知', bar: 'タブバー', history: '閲覧履歴', accounts: 'ログイン', data: '初期化と削除', snapshots: '復元ポイント', diag: '診断情報', privacy: 'プライバシー', licenses: 'オープンソースライセンス', stats: '読書の統計', reading: 'ページ操作・読み上げ', export: 'ファイルにバックアップ', start: '起動時の画面', links: 'リンクの開き方', offlineset: 'オフライン保存の設定', update: 'アプリのアップデート', auto: '作品の更新確認', list: 'リスト', card: 'カードの見た目', accent: 'アプリの色', fold: '感想・おすすめ欄の開閉', text: '本文の見た目', icon: 'アプリのアイコン', sites: '表示するサイト', mute: 'ミュート・ブロック・既読', ranking: 'ランキングの行き先', 'rank-narou': 'なろう', 'rank-hameln': 'ハーメルン', 'rank-kakuyomu': 'カクヨム', 'rank-noc': 'ノクターン', 'rank-mnlt': 'ムーンライト', 'rank-mid': 'ミッドナイト' };
 const MUTE_MODES = [['hide', '隠す'], ['dim', '薄く表示']];
 
 const CHEV = '<svg class="chev" viewBox="0 0 8 13"><path d="M1.5 1.5 6.5 6.5 1.5 11.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -46,7 +46,8 @@ if (S.lh && !(S.lh >= 1.2 && S.lh <= 3)) {
 // 見たヒント (hintsSeen) も、画面の中の「わかった」(app.js の showHint) が書く。S に持つと、次の設定変更で古い値に戻り、同じヒントがまた出る
 // ガイドの進み具合 (guide) も、サイトのページ・リストで操作するたびに guide-bar.js が書く
 // 左右のタブバーを畳んだか (railCollapsed) も、バーの矢印でアプリ (TopBar.kt) が書く
-const LIVE_KEYS = ['rankings', 'statusFilter', 'launcherIconPending', 'barButtonPos', 'hintsSeen', 'guide', 'railCollapsed'];
+// リストの並べ替え (listSort) も、この画面を開いている間に、ほかの画面・裏の処理が書くことがある (S に持つと、次の設定変更で前の並べ替えに戻る)
+const LIVE_KEYS = ['rankings', 'statusFilter', 'launcherIconPending', 'barButtonPos', 'hintsSeen', 'guide', 'railCollapsed', 'listSort'];
 LIVE_KEYS.forEach((k) => delete S[k]);
 // 表示するサイト = 選んでいて、成人向けのサイトは使えるとき (18 歳以上で NSFW モードがオフ) だけ。上部バー・起動ページ・更新の確認と同じ判断 (Kotlin の siteOn)。
 // 選んだ値 (S.sites) は、NSFW モードをオンにしても消さない (オフに戻したら、また表示される)
@@ -66,7 +67,7 @@ function writeSettings() {
     d.settings = Object.assign({}, S, live);
   });
   // 保存データが読めないときは NH.update が書かない (中身を消さないため)。黙って戻らないよう、変えられなかったことを知らせる
-  if (NH.unreadable) snack('保存データを読み込めないため、設定を保存できませんでした。「バックアップ」→「読み込む」から復元できます');
+  if (NH.unreadable) snack('保存データを読み込めないため、設定を保存できませんでした。「復元ポイント」か「バックアップから復元」で戻せます');
   else if (NH.updateGaveUp) snack('設定を保存できませんでした。もう一度お試しください'); // 書き込みを断られ続けた (ほかが書き続けている)
 }
 // 保存してから画面を描く (heavy が true なら、重い値も読み直す)

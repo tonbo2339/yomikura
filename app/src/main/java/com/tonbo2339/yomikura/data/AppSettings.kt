@@ -57,7 +57,7 @@ class AppSettings(private val ctx: Context) {
     /** 重ねて出す左右のバーを、ボタンの分の高さだけにするか */
     fun railCompact(smallestWidthDp: Int): Boolean = when (railHeight()) { "compact" -> true; "full" -> false; else -> smallestWidthDp < 600 }
 
-    /** 「端からスワイプで出す」でバーを隠している間の目印: "line" (細い棒。既定) / "button" (小さなボタン。押すとバーが出る) 。左右のバーだけ (上は棒) */
+    /** 「端からスワイプで表示」でバーを隠している間の目印: "line" (細い棒。既定) / "button" (小さなボタン。押すとバーが出る) 。左右のバーだけ (上は棒) */
     fun barHidden(): String = settings().optString("barHidden", "line").let { if (it == "button") it else "line" }
 
     /** 目印が「小さなボタン」のときの色 (gray 既定 / green / blue / orange / pink) とマーク (more 既定 / dot / settings / book / arrow) */

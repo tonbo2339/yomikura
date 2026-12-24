@@ -51,13 +51,10 @@ class MainMenu(
     private var popup: Popup? = null
 
     companion object {
-        /** 開いているメニューの数 */
-        var opened = 0
-            private set
-        /** 画面を作り直したとき (回転・大きさの変更など) は、前の画面のメニューが閉じた知らせを受け取れないので、数え直す */
-        fun resetOpened() { opened = 0 }
         /** 窓が残っているメニュー (開いているもの・閉じる動きの途中のもの) */
         private val live = mutableSetOf<Popup>()
+        /** 開いているメニューの数 (閉じ始めたものは数えない) */
+        val opened: Int get() = live.count { !it.closing }
         /** 開いているメニューを、動きを待たずに閉じる (回転・窓の大きさの変更で、押したボタンの位置が動くので。画面を壊すときも、窓を残さない) */
         fun dismissOpen() { live.toList().forEach { it.dismissNow() } }
     }
@@ -87,7 +84,9 @@ class MainMenu(
             cell.addView(icon, LinearLayout.LayoutParams(px(26), px(26)))
             cell.addView(TextView(ctx).apply {
                 text = a.label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                // 5 つを横に並べるので、端末の文字を大きくしても、幅に収まる大きさで止める (「再読み込み」が途中で折れて、行の高さがそろわなくなる)
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11f * ctx.resources.configuration.fontScale.coerceAtMost(1.05f))
+                maxLines = 1
                 setTextColor(if (a.enabled) fg else sub)
                 alpha = if (a.enabled) 1f else 0.5f
                 gravity = Gravity.CENTER
@@ -156,7 +155,6 @@ class MainMenu(
         w.animationStyle = 0 // 出入りの動きは、自分のバネで付ける (OS の動きと重ねない)
         popup = w
         live += w
-        opened++
 
         // 外を押して閉じたときの位置を覚えておく (閉じたあと、そこにあるバーのボタンを押したことにする。OutsideTap)
         var outside: Pair<Float, Float>? = null
@@ -166,9 +164,8 @@ class MainMenu(
             if (ev.actionMasked == MotionEvent.ACTION_OUTSIDE || (ev.actionMasked == MotionEvent.ACTION_DOWN && out)) outside = ev.rawX to ev.rawY
             false
         }
-        // 閉じ始めたとき (窓は、閉じる動きが終わるまで残る): 数を戻し、外の押下を、その位置のボタンへ渡す
+        // 閉じ始めたとき (窓は、閉じる動きが終わるまで残る): 外の押下を、その位置のボタンへ渡す
         w.onClose = {
-            opened--
             outside?.let { (x, y) -> OutsideTap.press(anchor, x, y) }
         }
         val loc = IntArray(2).also { anchor.getLocationInWindow(it) }
@@ -220,7 +217,8 @@ class MainMenu(
         height: Int,
     ) : PopupWindow(panel, width, height, true) {
         var onClose: (() -> Unit)? = null
-        private var closing = false
+        var closing = false
+            private set
         private val loop = SpringLoop(frame = motion::step, render = ::paint, done = ::frameDone)
 
         /** 開く動きを始める (窓を出したあとに呼ぶ) */

@@ -28,7 +28,6 @@ function sortPicker(mode) {
       items: SORTS.map(([key, label]) => ({ key, label })),
       selectedKey: mode,
       label: '並べ替え',
-      align: 'right',
       back: true, // Android の「戻る」でメニューだけ閉じる (シートと同じく、履歴に 1 つ積む)
       // メニューは、上に貼り付いている帯 (タブ・選択中の帯) の下から、画面の下端までに収める
       bounds: () => ({ top: Math.max(0, ...[...document.querySelectorAll('.tabbar, .selbar:not([hidden])')].map((b) => b.getBoundingClientRect().bottom)) }),

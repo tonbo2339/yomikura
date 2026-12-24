@@ -75,7 +75,7 @@ function renderFav(d) {
   $('qCount').textContent = terms.length ? shown.length + ' 件' : '';
   if (!shown.length) {
     if (terms.length && all.length) {
-      const b = el('button', 'btn', '検索をやめる'); b.onclick = () => closeSearch();
+      const b = el('button', 'btn', '検索を終了'); b.onclick = () => closeSearch();
       root.appendChild(emptyState('search', '「' + ui.q.trim() + '」に一致するお気に入りがありません', '別の言葉でも探せます', b));
     } else {
       root.appendChild(emptyState('star', 'お気に入りはまだありません', 'ランキングや検索結果の ☆、リストの作品のメニューから追加できます'));

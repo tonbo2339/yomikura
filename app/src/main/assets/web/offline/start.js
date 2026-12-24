@@ -14,6 +14,11 @@ if (!NH.off.available()) {
     if (sig !== lastSig) { const wasRunning = !!lastSig; lastSig = sig; if (wasRunning) repaint(); } // 前の作品の保存が終わったとき
   }, 5000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) repaint(); });
+} else if (NH.nsfwHidesKey(load(), wkey)) {
+  // NSFW モードがオンの間は、R18 の作品を直接指されても開かない (通知の「保存しました」・ほかのアプリの Intent・履歴の「戻る」から来る。
+  // 一覧 (library.js) と保存キューでは隠している)。一覧を出して、理由を知らせる
+  library();
+  snack('NSFW モードがオンなので開きません');
 } else if (q.get('ep') != null) reader(wkey, q.get('ep'));
 else work(wkey);
 EXT.onOpen();

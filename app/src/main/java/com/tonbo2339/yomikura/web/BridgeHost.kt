@@ -17,8 +17,10 @@ interface PageAccess {
     val appPageNow: Boolean
     /** いま出ているのが対応サイトの https かアプリ内ページか (TrustGate.Page.trusted) */
     val trustedPageNow: Boolean
-    /** いま出ているページの URL (どのスレッドからでも読める。信用しないページへ移る間は空) */
+    /** いま出ているページの URL の目安 (どのスレッドからでも読める。移動先・履歴の書き換えも反映する。信用しないページへ移る間は空) */
     val pageUrlNow: String
+    /** 確定したページの URL (移動の途中は空。履歴の書き換えでは変わらない)。認証アプリのコードや鍵の登録のように、ページ単位で渡すものの判定に使う (PageGate.totpUrl) */
+    val totpUrlNow: String
     /** UI: WebView の今の URL がアプリ内ページか */
     fun onAppPage(): Boolean
 }
@@ -70,6 +72,8 @@ interface StoreHost : UpdateHost {
     fun startUrl(): String
     /** UI */
     fun finishLaterBack(result: String)
+    /** どのスレッドからでも: このページが、利用者が「後で読む」に追加すると選んだ作品か (1 回だけ true。LinkOpener.takeLater) */
+    fun takeLater(url: String): Boolean
     /** UI */
     fun openSystemSettings(kind: String)
     /** UI: 通知の許可を求める */
@@ -84,6 +88,8 @@ interface StoreHost : UpdateHost {
     fun startImport()
     /** UI */
     fun onDataChanged()
+    /** UI。画面の WebView のページの JS が、保存データを書いた (裏の処理の書き込みでは呼ばない。版ごとの追加の処理の合図) */
+    fun onPageWrote() {}
 }
 
 /**

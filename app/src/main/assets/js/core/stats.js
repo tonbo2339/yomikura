@@ -79,7 +79,8 @@ window.NH.define('stats', function (NH) {
     // 直近 30 日に読んだ作品ごとの話数
     const per = {};
     for (let i = 0; i < 30; i++) { const x = days[shiftDay(today, -i)]; if (x) Object.entries(x.w || {}).forEach(([key, n]) => { per[key] = (per[key] || 0) + n; }); }
-    const top = Object.entries(per).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 5).map(([key, n]) => ({ key, n }));
+    // NSFW モードがオンの間は、R18 の作品の名前を出さない (話数・字数の合計には数える)
+    const top = Object.entries(per).filter(([key]) => !NH.nsfwHidesKey(d, key)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 5).map(([key, n]) => ({ key, n }));
     return { today: sum(1), week: sum(7), month: sum(30), all, streak: { now: cur, best }, last14, top };
   };
 });

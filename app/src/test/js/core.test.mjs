@@ -90,7 +90,7 @@ test('NH.update: 書き込みを断られ続けたら、版を見ずに書き直
   assert.equal(NH.updateGaveUp, false); // 次の書き込みが通れば戻る
 });
 
-test('NH.update: 書いた中身を控え、続く読み書きで窓口から読み直さない (ほかが書いたら読み直す)', () => {
+test('NH.update: 書いた中身を控え、続く読み書きで窓口から読み直さない (ほかが書いたら、次のタスクで読み直す)', async () => {
   const st = makeStore({ readLater: [], progress: {} });
   const NH = loadCore(st, { structuredClone }); // WebView にはある (無いと、毎回窓口から読む)
   let gets = 0;
@@ -102,16 +102,67 @@ test('NH.update: 書いた中身を控え、続く読み書きで窓口から読
   NH.update((d) => { d.progress['narou:n1'].y = 0.4; });
   assert.equal(NH.load().progress['narou:n1'].y, 0.4);
   assert.equal(gets, before, '自分の書き込みのあとは読み直さない');
-  // ほかの WebView が書いた (版が進んだ) ら、読み直して、その中身を使う
+  // ほかの WebView が書いた (版が進んだ) ら、次のタスクで読み直して、その中身を使う
+  // (同じタスクの中では、版の問い合わせを 1 回にまとめるので、控えのまま)
+  await Promise.resolve();
+  NH.load();
   const other = JSON.parse(st.raw);
   other.progress['narou:n2'] = { url: 'v', ep: '2', y: 0.1, at: 2 };
   st.raw = JSON.stringify(other); st.v++;
+  assert.ok(!NH.load().progress['narou:n2'], '同じタスクの中では、版を聞き直さない');
+  await Promise.resolve();
   assert.ok(NH.load().progress['narou:n2']);
   assert.equal(gets, before + 1);
   // 控えは、返したデータと別の物 (呼び出し側が返り値を書き換えても、控えは変わらない)
   const r = NH.update((d) => { d.readLater.push({ key: 'hameln:1', site: 'hameln', id: '1' }); });
   r.readLater.length = 0;
   assert.equal(NH.load().readLater.length, 1);
+});
+
+// 版の問い合わせ (窓口の呼び出し。ページの処理が止まる) は、同じタスクの中では 1 回だけ。書いたあとと、次のタスクでは聞き直す
+test('NH.load: 同じタスクの中では、版を窓口に 1 回だけ聞く', async () => {
+  const st = makeStore({ readLater: [] });
+  const NH = loadCore(st, { structuredClone });
+  let asks = 0;
+  const version = st.api.version;
+  st.api.version = () => { asks++; return version(); };
+  await Promise.resolve();
+  asks = 0;
+  NH.load(); NH.load(); NH.load();
+  assert.equal(asks, 1);
+  NH.update((d) => { d.readLater.push({ key: 'narou:n1', site: 'narou', id: 'n1' }); }); // 書き込みは自分で版を聞いて確かめる
+  const afterWrite = asks;
+  assert.equal(NH.load().readLater.length, 1);
+  assert.equal(asks, afterWrite + 1, '書いたあとは聞き直す');
+  await Promise.resolve();
+  NH.load();
+  assert.equal(asks, afterWrite + 2, '次のタスクでは聞き直す');
+});
+
+// NH.afterHydration: Next.js のページでは、React の組み立て (#__next の最初の子に __reactFiber$ が付く) を待ってから呼ぶ。ほかのページはすぐ呼ぶ
+test('NH.afterHydration: Next.js 以外はすぐ、Next.js は組み立てが終わってから呼ぶ', async () => {
+  const first = {}; // #__next の最初の子 (組み立て前は、React の印が無い)
+  const root = { firstElementChild: first };
+  const doc = (next) => ({ createElement: () => ({}), head: { appendChild: () => {} }, documentElement: { appendChild: () => {} }, querySelectorAll: () => [],
+    getElementById: (id) => (next && id === '__next' ? root : null) });
+  // Next.js でないページ (__NEXT_DATA__ が無い): すぐ呼ぶ
+  let NH = loadCore(makeStore({}), { document: doc(false) });
+  let called = 0;
+  NH.afterHydration(() => called++);
+  assert.equal(called, 1);
+  // Next.js のページで、組み立て前: 待つ → 印が付いたら呼ぶ
+  NH = loadCore(makeStore({}), { document: doc(true), __NEXT_DATA__: {} });
+  called = 0;
+  NH.afterHydration(() => called++);
+  assert.equal(called, 0);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(called, 0, '印が付くまでは呼ばない');
+  first.__reactFiber$abc = {};
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(called, 1);
+  // すでに組み立て済みなら、すぐ呼ぶ
+  NH.afterHydration(() => called++);
+  assert.equal(called, 2);
 });
 
 // ここから mergeUpdates (サイトの更新情報をリストに取り込む処理) の確認
@@ -281,6 +332,23 @@ test('mergeUpdates: 読み終えた話の次へ、サイトのしおりが進ん
   // サイトのしおりがアプリより先 (別の端末で第 8 話まで読んだ) なら、サイトの位置を使う
   NH.mergeUpdates('narou', [{ id: 'n1234ab', title: 'A', url: ep(8), unread: 0, lastEp: 12 }]);
   assert.ok(JSON.parse(st.raw).readLater[0].urlAt > 100);
+});
+
+test('mergeUpdates: 話を途中まで読んで離れたあと、サイトのしおりが次の話へ進んでいても、読みかけの位置を捨てない', () => {
+  const ep = (n) => 'https://ncode.syosetu.com/n1234ab/' + n + '/';
+  const start = () => makeStore({ readLater: [
+    { key: 'narou:n1234ab', site: 'narou', id: 'n1234ab', title: 'A', kind: 'update', url: ep(5), unread: 3, lastEp: 7, urlAt: 100 },
+  ], progress: { 'narou:n1234ab': { ep: '5', url: ep(5), y: 0.4, done: false, next: ep(6), at: 200 } } });
+  // 第 5 話を開いただけで、サイトの行き先は第 6 話になる
+  let st = start(), NH = loadCore(st);
+  NH.mergeUpdates('narou', [{ id: 'n1234ab', title: 'A', url: ep(6), unread: 2, lastEp: 7 }]);
+  let d = JSON.parse(st.raw);
+  assert.equal(NH.resumeUrl(d, d.readLater[0]), ep(5));
+  // 2 話以上先 (別の端末で第 6 話まで読んだ) なら、サイトの位置を使う
+  st = start(); NH = loadCore(st);
+  NH.mergeUpdates('narou', [{ id: 'n1234ab', title: 'A', url: ep(7), unread: 1, lastEp: 7 }]);
+  d = JSON.parse(st.raw);
+  assert.equal(NH.resumeUrl(d, d.readLater[0]), ep(7));
 });
 
 test('mergeUpdates: サイトの行き先から話番号が読めないとき (カクヨムの続き) は、新しい話が出てもアプリの読書位置を捨てない', () => {
@@ -655,6 +723,26 @@ tests.push(['ブロック: 作品・作者・キーワードで判定し、ミ�
   assert.equal(NH.hasBlock({ readLater: [] }), false);
 }]);
 
+test('nextPool: 読み終えた作品は後回し。読んでいない作品が無いときだけ選ぶ', () => {
+  const NH = loadCore(makeStore({ readLater: [] }));
+  const short = (id) => ({ key: 'narou:' + id, site: 'narou', id, kind: 'later', status: 'short', url: 'u' + id });
+  const read = { ep: '0', url: 'u', y: 1, done: true, at: 1 };
+  const d = { readLater: [short('a'), short('b'), short('c')], progress: { 'narou:b': read } };
+  let r = NH.nextPool(d, d.readLater[0]);
+  assert.equal(r.next.key, 'narou:c'); assert.equal(r.remaining, 1);
+  // 絞り込みの並びの続きでも同じ
+  NH.setReadSeq(d, ['narou:a', 'narou:b', 'narou:c']);
+  r = NH.nextPool(d, d.readLater[0]);
+  assert.equal(r.seq, true); assert.equal(r.next.key, 'narou:c');
+  // 読み終えた作品しか無ければ、並びの先頭
+  d.progress['narou:c'] = read;
+  r = NH.nextPool(d, d.readLater[0]);
+  assert.equal(r.next.key, 'narou:b'); assert.equal(r.remaining, 2);
+  // 同じ種類が読み終えた作品だけなら、もう一方のタブの読んでいない作品を先にする
+  const e = { readLater: [{ ...short('a'), kind: 'update' }, { ...short('b'), kind: 'update' }, short('c')], progress: { 'narou:b': read } };
+  assert.equal(NH.nextPool(e, e.readLater[0]).next.key, 'narou:c');
+});
+
 test('nextPool: 並びの続き > 同じ種類 > 残り全体の順で次の作品を選ぶ', () => {
   const NH = loadCore(makeStore({ readLater: [] }));
   const mk = (id, kind) => ({ key: 'narou:' + id, kind, title: id });
@@ -1011,6 +1099,14 @@ test('addLater: 履歴に連載状態・全話数が覚えてあれば、リス�
   const d4 = { readLater: [], progress: { 'narou:n1234ab': { ep: '9', y: 1, done: true, at: 1 } }, history: d3.history };
   NH.addLater(d4, { site: 'narou', id: 'n1234ab', url: 'u' }, '作品', '');
   assert.equal(d4.progress['narou:n1234ab'].ep, '9'); // 読書位置が残っていれば、上書きしない
+  // 途中の話を読み終えて外した作品: 次の話も戻す (無いと、続きが作品のトップになり、一覧で「読了」と出る)
+  const ep5 = 'https://ncode.syosetu.com/n1234ab/5/', ep6 = 'https://ncode.syosetu.com/n1234ab/6/';
+  const d7 = { readLater: [], history: [{ key: 'narou:n1234ab', url: ep5, ep: '5', at: 99 }], progress: { 'narou:n1234ab': { ep: '5', url: ep5, y: 1, done: true, next: ep6, at: 99 } } };
+  NH.noteHistoryPos(d7, 'narou:n1234ab', 99);
+  d7.progress = {};
+  NH.addLater(d7, { site: 'narou', id: 'n1234ab', url: 'u' }, '作品', '');
+  assert.equal(NH.resumeUrl(d7, d7.readLater[0]), ep6);
+  assert.equal(NH.readStates(d7)('narou:n1234ab'), 'reading');
   // ページから読めた状態があれば、そちらを優先する
   const d2 = { readLater: [], history: [{ key: 'narou:n1234ab', status: 'complete' }] };
   NH.addLater(d2, { site: 'narou', id: 'n1234ab', url: 'u' }, '作品', 'serial');
@@ -1246,6 +1342,18 @@ test('statsSummary: 月をまたぐ連続・今日・記録なし', () => {
   assert.equal(NH.statsSummary(d, at(10, 1, 20)).streak.now, 2);
   const empty = NH.statsSummary({ readLater: [] }, at(10, 1));
   assert.equal(empty.all.e, 0); assert.equal(empty.streak.now, 0); assert.equal(empty.last14.length, 14); assert.equal(empty.top.length, 0);
+});
+
+// NSFW モードがオンの間は、よく読んだ作品に R18 の作品を出さない (合計には数える)。r18 の印は、リストから外した作品なら履歴の記録で見る
+test('statsSummary: NSFW モードの間は、R18 の作品を上位に出さない', () => {
+  const NH = loadCore(makeStore({ readLater: [] }));
+  const d = { settings: { nsfw: true }, readLater: [], history: [{ key: 'hameln:9', site: 'hameln', r18: true }, { key: 'hameln:8', site: 'hameln' }] };
+  ['narou18:n1', 'hameln:9', 'hameln:8', 'narou:n2'].forEach((key) => NH.noteRead(d, key, 1, at(10, 1)));
+  const s = NH.statsSummary(d, at(10, 1, 20));
+  assert.deepEqual([...s.top.map((x) => x.key)].sort(), ['hameln:8', 'narou:n2']);
+  assert.equal(s.today.e, 4);
+  d.settings.nsfw = false;
+  assert.equal(NH.statsSummary(d, at(10, 1, 20)).top.length, 4);
 });
 
 test('readChars / readOnce: 文字数は空白・改行を除く。読了は、開いているあいだ 1 回だけ数える', () => {

@@ -96,8 +96,9 @@ class BarHandle(
         } else halo.visibility = View.GONE
         icon.visibility = if (button) View.VISIBLE else View.GONE
         // 出し入れは、いまの状態 (shown) で決める。押せるのはボタンだけ
+        view.setOnClickListener(if (button) View.OnClickListener { onPress() } else null) // TalkBack・キーボードの「押す」。指で押したときは touch から呼ぶ
         view.isClickable = button
-        view.contentDescription = if (button) "タブバーを出す (ドラッグで位置を動かせます)" else null
+        view.contentDescription = if (button) "タブバーを表示 (ドラッグで位置を動かせます)" else null
         view.setOnTouchListener(if (button) touch(size) else null)
         view.visibility = if (shown()) View.VISIBLE else View.GONE
         // 高さが決まってから、位置を置き直す。高さが 0 のまま (とても小さい窓など) のときに、毎コマ呼び続けないよう、数回で止める
@@ -156,7 +157,7 @@ class BarHandle(
                         val frac = (lp.topMargin.toDouble() / room).coerceIn(0.0, 1.0)
                         NHData.update(ctx) { d -> NHData.settingsForWrite(d).put("barButtonPos", frac) }
                     } else {
-                        onPress()
+                        v.performClick()
                     }
                 }
             }

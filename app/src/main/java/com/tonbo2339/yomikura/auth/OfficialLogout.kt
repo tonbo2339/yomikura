@@ -86,7 +86,13 @@ object OfficialLogout {
         // WebView は画面のスレッド (main) で作って動かす
         val main = MainThread.handler
         main.post {
-            val wv = WebView(ctx.applicationContext)
+            val wv = try { WebView(ctx.applicationContext) } catch (e: Exception) {
+                // WebView を作れない (Android System WebView の更新の途中など)。落ちずに、受け付けを戻して失敗を返す
+                Diag.e("Yomikura.logout", "webview unavailable", e)
+                synchronized(busyUntil) { busyUntil.remove(site) }
+                done(false, "ブラウザ機能 (WebView) が使えないため、ログアウトできませんでした")
+                return@post
+            }
             wv.settings.javaScriptEnabled = true
             wv.settings.domStorageEnabled = true
             var index = 0

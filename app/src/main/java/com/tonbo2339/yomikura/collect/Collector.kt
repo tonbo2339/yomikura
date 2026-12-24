@@ -27,6 +27,8 @@ class Collector(
     private val onDone: (String?) -> Unit,
 ) {
     private val mainHandler = MainThread.handler
+    /** NSFW モードの判定 (保存データの版ごとに控える。巡回の WebView の通信のたびに見る) */
+    private val cfg = AppSettings(ctx)
     private var web: WebView? = null
     private var ready: PageReady? = null // 巡回中のページの、読み込みの見張り
     private val stall = Runnable { Diag.w(TAG, "stalled at ${web?.url}"); finish(null) }
@@ -48,7 +50,7 @@ class Collector(
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true) // 確認画面 (Turnstile) は別オリジンの枠を使う
             addJavascriptInterface(Store(), "NHStore")
             // 安全のための決まり (対応サイトの https だけ・止める通信・表示用プロセスの落ち) は HeadlessClient
-            val client = object : HeadlessClient(TAG, "collect", blocker, { ready }) {
+            val client = object : HeadlessClient(TAG, "collect", blocker, { ready }, cfg::nsfwOn) {
                 override fun onOffSite(view: WebView, url: android.net.Uri) { mainHandler.post { if (web === view) finish(null) } }
                 override fun onCrash(view: WebView) { mainHandler.post { if (web === view) finish(null) } }
 
@@ -120,7 +122,8 @@ class Collector(
             // すでに待っている: 確認画面が読み込み直されて ui.js がもう一度知らせてきただけ。続きの巡回はもう別の WebView が始めているので、
             // 知らせ直さない (知らせ直すと、次のサイトからの Collector が二重にでき、問いかけも出直す)
             if (holding) return "hold"
-            val next = nextUrl.takeIf { it.isEmpty() || nextPageOk(it) } ?: return ""
+            // NSFW モード中は、R18 のページを次のサイトとして受け取らない (巡回の WebView の通信の遮断と同じ。HeadlessClient)
+            val next = nextUrl.takeIf { it.isEmpty() || (nextPageOk(it) && !(cfg.nsfwOn() && SiteUrls.isR18Url(it))) } ?: return ""
             if (holdable) {
                 holding = true
                 // 通してもらう時間は長めに取る (ページが読み込み直されても、待っている間は長いまま)

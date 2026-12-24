@@ -22,7 +22,17 @@ const SRC = EXT.srcName && q.get('src') === EXT.srcName ? EXT.srcName : '';
 const source = SRC && EXT.source ? EXT.source
   : { meta: async (site, id) => NH.off.meta(site, id), episode: async (site, id, ep) => NH.off.episode(site, id, ep) };
 // 作品 (w)・話 (ep)・読む元 (src) から offline.html の URL を作る
-const here = (w, ep, src = SRC) => 'offline.html?w=' + encodeURIComponent(w) + (ep != null ? '&ep=' + encodeURIComponent(ep) : '') + (src ? '&src=' + src : '');
+const here = (w, ep, src = SRC) => NH.savedUrl(w, ep) + (src ? '&src=' + src : '');
+// 履歴の 1 つ下にある画面 (?up=)。'lib' = 作品の一覧、'toc' = この作品の目次、'' = そのほか (リストから開いたなど)。
+// 画面の中の「目次」「‹ オフライン」は、行き先が 1 つ下にあれば、開き直さずに戻る (開き直すと同じ画面が 2 つ並び、端末の「戻る」で同じ画面がもう一度出る)
+const UP = ['lib', 'toc'].includes(q.get('up')) ? q.get('up') : '';
+// 戻る先が本当にあるか (表示が落ちて開き直したときは、同じ URL でも履歴が無い)
+const canGoUp = (up) => UP === up && history.length > 1;
+const withUp = (url, up) => (up ? url + '&up=' + up : url);
+// 作品の一覧へ
+const toLibrary = () => (canGoUp('lib') ? history.back() : go('offline.html'));
+// 本文から、この作品の目次へ (一覧から本文を直接開いたときは、目次に置き換えても 1 つ下は一覧のまま)
+const toToc = (w) => (canGoUp('toc') ? history.back() : go(withUp(here(w), UP)));
 
 // 目次のスクロール位置: 本文へ移る前に控え、本文から目次へ戻って作り直すとき (戻る・本文の「目次」ボタン) に 1 回だけ戻す。
 // 一覧から目次を開くときは控えを捨てて、先頭から表示する (古い控えで途中から始まらないように)
@@ -45,7 +55,7 @@ function forgetTocY(w) { try { sessionStorage.removeItem(tocYKey(w)); } catch (e
 // 上の帯の「‹ オフライン」(一覧へ戻る)
 function backNav() {
   const nav = el('div', 'topnav');
-  const bk = el('button'); bk.innerHTML = svg('back') + '<span>オフライン</span>'; bk.onclick = () => go('offline.html');
+  const bk = el('button'); bk.innerHTML = svg('back') + '<span>オフライン</span>'; bk.onclick = toLibrary;
   nav.appendChild(bk);
   return nav;
 }

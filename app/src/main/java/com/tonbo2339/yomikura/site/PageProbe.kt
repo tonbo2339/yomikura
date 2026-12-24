@@ -38,7 +38,12 @@ class PageProbe(ctx: Context, private val stopHosts: Set<String> = emptySet()) {
         status = 200
         redirectedTo = null
         callback = onResult
-        val v = web ?: create().also { web = it }
+        val v = web ?: try { create().also { web = it } } catch (e: Exception) {
+            // WebView を作れない (Android System WebView の更新の途中など)。落ちずに、時間切れと同じ結果 (status 0) を返す
+            Diag.e(TAG, "webview unavailable", e)
+            main.post { finish(Result(0, null, "")) }
+            return
+        }
         main.postDelayed(timeout, TIMEOUT_MS)
         v.stopLoading() // 前のページの読み込みが残っていれば止める
         v.loadUrl(url)
@@ -94,6 +99,19 @@ class PageProbe(ctx: Context, private val stopHosts: Set<String> = emptySet()) {
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) main.post { finish(Result(0, null, "")) }
+            }
+
+            /**
+             * 表示用のプロセスが落ちた (開いたページが落とした)。true を返さないとアプリごと終わる (セキュリティ監査 2026-12-13)。
+             * 落ちた WebView はもう使えないので捨て、次の load で作り直す。結果は時間切れと同じ (status 0)
+             */
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                Diag.w(TAG, "render process gone (crashed=${detail.didCrash()})")
+                main.post {
+                    if (web === view) { web = null; view.destroy() }
+                    finish(Result(0, null, ""))
+                }
+                return true
             }
 
             /** 読み込みが終わったら、転送先を確かめて、HTML を取って結果を返す。 */

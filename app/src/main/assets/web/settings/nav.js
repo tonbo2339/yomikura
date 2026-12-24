@@ -30,12 +30,22 @@ function go(id, fromMain) {
   scrollAt[curPage] = window.scrollY;
   const cur = $('p-' + curPage);
   const replace = fromMain && SPLIT.matches && cur && !cur.querySelector('.nav.sub');
-  if (replace) history.replaceState({ page: id }, ''); else history.pushState({ page: id }, '');
+  // 置き換えると、トップ (一覧) の記録が無くなる。1 列に戻ったときに積み直すため、覚えておく (noMain)
+  if (replace) history.replaceState({ page: id, noMain: !history.state || history.state.page === 'main' || !!history.state.noMain }, '');
+  else history.pushState({ page: id }, '');
   show(id, 'enter');
 }
 // 履歴で戻ったとき (Android の「戻る」を含む): 確認を閉じて、その画面を出す
 window.addEventListener('popstate', (e) => { closeConfirm(); show((e.state && e.state.page) || 'main', 'back'); });
-SPLIT.addEventListener('change', () => show(curPage)); // 回転・ウィンドウの大きさの変更で、1 列 ⇄ 2 列を切り替える
+// 回転・ウィンドウの大きさの変更で、1 列 ⇄ 2 列を切り替える。1 列に戻ったとき、下にトップの記録が無ければ積み直す (「‹ 設定」や「戻る」で、設定の外へ出ないように)
+SPLIT.addEventListener('change', () => {
+  if (!SPLIT.matches && (!history.state || history.state.page === 'main')) { show('main'); return; } // 右に最初から出ていた詳細 (DEFAULT_DETAIL) は、開いたページではない
+  if (!SPLIT.matches && history.state && history.state.noMain) {
+    history.replaceState({ page: 'main' }, '');
+    history.pushState({ page: curPage }, '');
+  }
+  show(curPage);
+});
 
 // 詳細画面の上のナビゲーション (‹ 設定 / 見出し)
 // 版ごとに足される画面 (<section class="page" data-title="見出し" data-back="戻る先の名前">) も見出しを持つ

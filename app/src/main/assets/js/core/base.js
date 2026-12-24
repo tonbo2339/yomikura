@@ -31,6 +31,21 @@
     return e;
   };
 
+  // サイトの React (Next.js) が、サーバーから来た HTML の組み立て (hydration) を終えてから fn を呼ぶ。終わる前に中の要素へ部品を差し込むと、
+  // React が「サーバーの HTML と違う」(エラー #418) として中身を全部作り直し、差し込んだ部品も消えて付け直しになる
+  // (カクヨムのランキングで 3 回に 1 回ほど。組み立てが読み込み完了の 150〜270ms あとになることがある)。
+  // 終わった目印: React は組み立てた要素に __reactFiber$… を付け、内側から順に付ける (#__next の最初の子に付けば、中は全部終わっている)。
+  // 待つのは Next.js (Pages Router。__NEXT_DATA__ と #__next) のページだけで、最長 HYDRATE_WAIT_MS (目印が変わっても、部品は出す)
+  const HYDRATE_WAIT_MS = 3000;
+  NH.afterHydration = function (fn) {
+    const root = window.__NEXT_DATA__ && document.getElementById('__next');
+    const done = () => { const e = root && root.firstElementChild; return !e || Object.keys(e).some((k) => k.startsWith('__reactFiber$')); };
+    if (done()) { fn(); return; }
+    const t0 = Date.now();
+    const wait = () => { if (done() || Date.now() - t0 > HYDRATE_WAIT_MS) fn(); else setTimeout(wait, 30); };
+    setTimeout(wait, 30);
+  };
+
   NH.APP_ORIGIN = 'https://yomikura.local'; // アプリ内ページのオリジン (Kotlin の TrustGate.APP_HOST と同じ。site/fonts.js は core より前に入るので、自分で持つ)
   NH.LIST_URL = NH.APP_ORIGIN + '/list.html';
   NH.HISTORY_URL = NH.LIST_URL + '#history';

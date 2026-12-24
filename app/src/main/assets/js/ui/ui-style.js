@@ -52,7 +52,7 @@ window.NH_UI_STYLE = function () {
     html:not([data-nh-reading]) .nh-fold{display:none!important} /* 畳むのは読書ページだけ (early.js の data-nh-reading)。カクヨムで話から目次へ移ったときも隠す */
     /* カクヨムの縦組み (body の class writingDirection-vertical): 幅いっぱい・高さ 42px だと、縦組みの流れの中で潰れて文字があふれるので、縦長のボタンにする */
     body.writingDirection-vertical .nh-fold{writing-mode:vertical-rl;width:42px;height:fit-content;max-height:calc(100vh - 32px);margin:12px 10px;padding:14px 0;white-space:nowrap;overflow:hidden}
-    .nh-toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2147483647;max-width:88vw;
+    .nh-toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2147483647;width:max-content;max-width:88vw;
       background:#2b2621;color:#f2ede7;padding:12px 20px;border-radius:14px;font:600 14px/1.4 "Noto Sans JP",sans-serif;
       box-shadow:0 10px 30px rgba(0,0,0,.35);animation:nhin .22s cubic-bezier(.2,.8,.2,1)}
     @keyframes nhin{from{opacity:0;transform:translate(-50%,12px)}}
@@ -146,7 +146,7 @@ window.NH_UI_STYLE = function () {
     .nh-sheet-note.nh-vs-note{margin:12px 4px 12px} /* 表示の設定のシート: 説明文は、背景色の一覧 (角丸の箱) の下に置く。上を詰めると、箱の下端に食い込む */
     .nh-reveal .nh-muted,.nh-muted.nh-muted-dim{display:revert!important;opacity:.35}
     .nh-muted::before{content:"ミュート中 (" attr(data-nh-muted) ")";display:block;font:600 12px/1.6 "Noto Sans JP",sans-serif;color:#ff3b30}
-    .nh-mute-pill{position:fixed;left:50%;transform:translateX(-50%);bottom:max(20px,env(safe-area-inset-bottom));z-index:2147483646;border:0;cursor:pointer;
+    .nh-mute-pill{position:fixed;left:50%;transform:translateX(-50%);width:max-content;max-width:88vw;bottom:max(20px,env(safe-area-inset-bottom));z-index:2147483646;border:0;cursor:pointer;
       padding:10px 18px;border-radius:999px;background:rgba(44,44,46,.94);color:#fff;font:600 13px/1.3 "Noto Sans JP",sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.3)}
     .nh-mute-pill[hidden],.nh-read-tag[hidden]{display:none!important}
     .nh-filtered{display:none!important}
@@ -158,9 +158,12 @@ window.NH_UI_STYLE = function () {
     @media (prefers-reduced-motion:reduce){.nh-filter.nh-snap{transition:none}}
     /* 下の絞り込みが出ているときは、お知らせ・ミュートの印をその上に出す (重ねて隠さない) */
     html.nh-has-filter :is(.nh-toast,.nh-banner,.nh-mute-pill){bottom:calc(var(--nh-edge) + 50px)}
+    /* 「さわって覚えるガイド」の案内 (core/guide-bar.js。下に 2 行ほど) が出ている間は、ミュートの件数をその上へ */
+    html:has(> #nh-guide) .nh-mute-pill{bottom:calc(86px + env(safe-area-inset-bottom,0px))}
+    html.nh-has-filter:has(> #nh-guide) .nh-mute-pill{bottom:calc(146px + env(safe-area-inset-bottom,0px))}
     .nh-filter button{flex:1;border:0;background:none;color:#000;padding:9px 2px;border-radius:9px;font:inherit;cursor:pointer;white-space:nowrap}
     .nh-filter button.on{background:#fff;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,.12)}
-    .nh-has-filter body{padding-bottom:72px}
+    .nh-filter-pad{display:block;height:72px;margin:0;padding:0;clear:both}.nh-filter-pad[hidden]{display:none} /* 帯の下の余白 (ページの末尾の空の要素。body の padding にしない理由は ui-list-view.js の filterBarOf) */
     .nh-scrim{position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.35)} /* 保存の画面 (.nh-ov) と同じ高さ。シート・ダイアログの直前に足すので、それらよりは下・先にある .nh-ov よりは上になる */
     .nh-sheet,.nh-dialog{writing-mode:horizontal-tb!important;direction:ltr!important} /* 縦書きの話ページ (body が縦組み) でも、シート・ダイアログは横組みのまま */
     .nh-sheet{position:fixed;left:0;right:0;bottom:0;max-width:720px;margin:0 auto;z-index:2147483647;max-height:85vh;overflow-y:auto;background:#f2f2f7;color:#000;

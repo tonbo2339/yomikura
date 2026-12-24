@@ -24,16 +24,18 @@ class StoreBridge(host: StoreHost) : GuardedBridge<StoreHost>(host) {
     @JavascriptInterface
     fun get(t: String?): String = if (trusted(t)) NHData.get(ctx) else ""
 
-    /** 保存データの版番号 (対応サイトかアプリ内ページのときだけ。違えば 0)。 */
+    /** 保存データの版番号 (対応サイトかアプリ内ページのときだけ。違えば [NHData.NO_VERSION])。 */
+    // 0 を返さない: 0 は、起動してからまだ書いていないときの本物の版。信頼される前のページが空の中身と 0 を受け取り、信頼されたあとに
+    // setIf(空の中身, 0) を呼ぶと、版が合ってしまい、保存データ全部を空で上書きできた
     @JavascriptInterface
-    fun version(): Long = if (host.trustedPageNow) NHData.version else 0L
+    fun version(): Long = if (host.trustedPageNow) NHData.version else NHData.NO_VERSION
 
     /** 保存データを書き、画面へ知らせる。合言葉が違えば何もしない。 */
     @JavascriptInterface
     fun set(json: String, t: String?) {
         if (!trusted(t)) return
         NHData.set(ctx, json)
-        onUi { host.onDataChanged() }
+        onUi { host.onDataChanged(); host.onPageWrote() }
     }
 
     /** 版が v のままなら書いて true (NH.update が使う)。ほかが先に書いていたら false (読み直してやり直す)。 */
@@ -41,7 +43,7 @@ class StoreBridge(host: StoreHost) : GuardedBridge<StoreHost>(host) {
     fun setIf(json: String, v: Long, t: String?): Boolean {
         if (!trusted(t)) return false
         val done = NHData.setIf(ctx, json, v)
-        if (done) onUi { host.onDataChanged() }
+        if (done) onUi { host.onDataChanged(); host.onPageWrote() }
         return done
     }
 
@@ -120,6 +122,13 @@ class StoreBridge(host: StoreHost) : GuardedBridge<StoreHost>(host) {
         onUi { host.finishLaterBack(result) }
     }
 
+    /**
+     * このページ (url) の作品を「後で読む」に追加してよいか。利用者が外部のリンクのシートで「追加して…」を選んだ、その作品のページだけ (1 回だけ true)。
+     * 外のページが #nh-later を付けて開いただけでは追加させない。対応サイトのページから
+     */
+    @JavascriptInterface
+    fun takeLater(url: String?, t: String?): Boolean = trusted(t) && url != null && host.takeLater(url)
+
     // ---- ログイン・ログアウト (アプリ内ページだけ) ----
 
     /**
@@ -194,6 +203,30 @@ class StoreBridge(host: StoreHost) : GuardedBridge<StoreHost>(host) {
     /** バックアップのファイルを選んで読み込む (複数可)。中身は画面の nhImport(JSON の配列) に渡す。アプリ内ページからだけ。 */
     @JavascriptInterface
     fun importFiles() = onUiForApp { host.startImport() }
+
+    // ---- 保存データの自動の控え (DataSafety。アプリ内ページだけ。設定の画面が使う) ----
+
+    /** 控えの一覧 (新しい順。[{name, at, reason, list, fav, hist}]) */
+    @JavascriptInterface
+    fun snapshots(): String = forApp("[]") { guarded("[]") { DataSafety.listJson(ctx) } }
+
+    /** 控え name の中身 (JSON)。無い・読めないなら空 */
+    @JavascriptInterface
+    fun snapshotData(name: String): String = forApp("") { guarded("") { DataSafety.dataOf(ctx, name) } }
+
+    /** いまの保存データを控える (reason = import: 読み込みの前 / restore: 控えから戻す前)。戻せる控えがあれば true */
+    @JavascriptInterface
+    fun takeSnapshot(reason: String): Boolean = forApp(false) { guarded(false) { DataSafety.takeNow(ctx, reason) } }
+
+    /** 控えを全部消す */
+    @JavascriptInterface
+    fun deleteSnapshots(): Boolean = forApp(false) { guarded(false) { DataSafety.deleteAll(ctx); true } }
+
+    /** 窓口の中の例外はアプリを落とすので、記録して既定の値を返す */
+    private inline fun <T> guarded(fallback: T, block: () -> T): T = try { block() } catch (e: Exception) {
+        Diag.e("Yomikura.store", "bridge failed", e)
+        fallback
+    }
 
     // ---- アプリの情報・更新・アイコン (アプリ内ページだけ) ----
 

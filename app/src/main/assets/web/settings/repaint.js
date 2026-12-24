@@ -45,7 +45,7 @@ function paintListPage() {
   $('favPosBox').hidden = !NH.flagOf(S, 'favOn');
   pickList($('favPosList'), FAV_POS_OPTIONS, typeof S.favoritePosMax === 'number' ? S.favoritePosMax : NH.FAV_POS_MAX, (n) => { S.favoritePosMax = n; commit(); });
 }
-// 隠している間のハンドルの、いまの設定の言い方 (バーの画面の行の右側に出す)
+// 隠したときのハンドルの、いまの設定の言い方 (バーの画面の行の右側に出す)
 function barHandleLabel() {
   if (!NH.barOnSide(S.barPos) || S.barHidden !== 'button') return '細い棒';
   return '小さなボタン';
@@ -70,11 +70,11 @@ function paintBarButtonPreview() {
   else { b.style.background = rgb || 'rgba(128,128,128,1)'; b.style.opacity = String(alpha); b.style.color = rgb ? '#fff' : 'inherit'; }
   box.appendChild(b);
 }
-// 隠している間のハンドルの画面
+// 隠したときのハンドルの画面
 function paintBarHandlePage() {
   const side = NH.barOnSide(S.barPos);
   segPick($('barHiddenSeg'), BAR_HIDDEN, side ? knownOr(BAR_HIDDEN, S.barHidden, 'line') : 'line', (k) => { S.barHidden = k; commit(); });
-  $('barHandleNote').textContent = side ? '細い棒は、タブバーを置いた端に出るハンドルです (押しても開きません)。端から内側へスワイプすると、タブバーが表示されます。小さなボタンは、押すとタブバーが表示されます。' : '上に置いているときは「細い棒」のみです (「小さなボタン」は左右に置いたときに選べます)。';
+  $('barHandleNote').textContent = side ? '細い棒は、タブバーを置いた端に表示する (押しても開かない)。端から内側へスワイプすると、タブバーを表示する。小さなボタンは、押すとタブバーを表示する' : '上に置いているときは「細い棒」だけ (「小さなボタン」は、左右に置いたときに選べる)';
   $('barPosBox').hidden = !side; // 縦の位置は、左右に置いているときだけ (上のバーの棒は、横の中央)
   barPosSlider.set(barPosNow());
   $('barPosV').textContent = barPosNow() + '%';
@@ -127,8 +127,12 @@ function paintBarPage() {
     const cur = (S.siteColors || {})[k] || null;
     const custom = isSiteColorCustom(k);
     swatches[k].forEach(({ color, button }) => { const on = color === 'custom' ? custom : color === cur; button.classList.toggle('on', on); setPressed(button, on); });
-    sitePickers[k].box.hidden = !custom;
-    if (custom) sitePickers[k].picker.sync(cur);
+    const pick = sitePickers[k], open = colorOpen === k;
+    pick.dot.style.backgroundColor = cur || TAB_COLOR_DEFAULT[k];
+    pick.dot.setAttribute('aria-expanded', String(open));
+    pick.list.hidden = !open;
+    pick.box.hidden = !open || !custom;
+    if (custom) pick.picker.sync(cur);
   });
 }
 // 閲覧履歴の画面を描く (件数・保存の上限)
@@ -175,6 +179,8 @@ function paintPage(id) {
   else if (id.startsWith('rank-')) paintRankSite(id.slice(5));
   if (EDITION_PAGES.has(id)) EDITION_PAINT.forEach((f) => f());
 }
+// 全部の画面を描く (設定の検索の前。開いていない画面の行と、条件で隠す欄を、いまの設定に合わせる)
+const paintAllPages = () => { [...Object.keys(PAGE_PAINT), ...RANK_SITES.map(([k]) => 'rank-' + k)].forEach(paintPage); paintMenuItems(); };
 // 保存や操作のたびに呼ぶ。トップの設定のスイッチ、いま開いている画面の中身だけを描く (開いていない画面は、開くとき show() が描く)。
 // full (画面を開いたとき) だけ、トップの重い値 (ログインの状況) も読み直す
 function paint(full) {
@@ -197,4 +203,4 @@ if (directPage && TITLES[directPage] && !(history.state && history.state.page)) 
 show((history.state && history.state.page) || 'main'); // テーマを変えると画面が読み込み直されるので、開いていた詳細画面に戻す (show が描く)
 // 読み込みのあとに読み直したときの知らせ
 showFlash();
-if (NH.unreadable) snack('保存データを読み込めませんでした。上書きで消えないよう、保存を止めています。下の「バックアップ」→「読み込む」から復元できます');
+if (NH.unreadable) snack('保存データを読み込めませんでした。上書きを防ぐため保存を止めています。「復元ポイント」か「バックアップから復元」で戻せます');

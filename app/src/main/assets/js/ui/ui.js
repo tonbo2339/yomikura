@@ -1,6 +1,7 @@
 // サイト上の画面 (作品のページ・一覧・巡回) の入口。ここでは「どのページか」を判断して、役割ごとの部品 (ui-*.js) を呼ぶ。
 // 部品: ui-style (スタイル)・ui-collect (更新の巡回)・ui-save (オフライン保存の画面)・ui-list (一覧のボタン・ミュート)・ui-fold (欄を畳む)・ui-work (作品情報・公式の履歴)・ui-readpos (読書位置)・ui-next (読了 → 次の小説へ)・ui-readbg (背景色の仕上げ)・ui-viewer (話ページの表示の設定 TT)・ui-vertical (縦書き)
-(function () {
+// 部品はサイトの React の組み立てが終わってから付ける (NH.afterHydration。終わる前に差し込むと、カクヨムがページを作り直す)
+NH.afterHydration(function () {
   if (document.documentElement.dataset.nhUi) return;
   document.documentElement.dataset.nhUi = '1';
   // オフライン保存の準備中に early.js が出した覆い。保存の画面を出したら (または保存でなければ) 外す (外さないとページが隠れたままになる)
@@ -52,8 +53,15 @@
     });
   }
 
+  // 端末の「戻る」(MainActivity が、ページを戻る前に呼ぶ): 開いているシート・ダイアログがあれば、いちばん手前を閉じて true (背景を押したときと同じ)
+  window.nhBack = () => { const s = [...document.querySelectorAll('.nh-scrim')].pop(); if (s) s.click(); return !!s; };
+
+  // 画面の部品を 1 つ動かす。1 つの部品の失敗 (古い WebView が知らないセレクター・サイトの作りの変更) で、後ろの部品 (履歴・読書位置の記録など) まで止めない。
+  // 失敗は、握りつぶさずにコンソールへ出す (開発用ログに残る)
+  const part = (fn) => { try { return fn(); } catch (e) { setTimeout(() => { throw e; }); return null; } };
+
   // ---- ランキング・検索の一覧のボタン・ミュート・ブロック (ui-list.js) ----
-  NH_UI_LIST({ adapter, mk });
+  part(() => NH_UI_LIST({ adapter, mk }));
   // ---- 話ページ: 読書位置の記録と復元 ----
   // 本文の高さに対する比率で持つので、文字サイズやフォントを変えても位置がずれない。
   const cur = NH.parseWork(location.href);
@@ -135,19 +143,27 @@
   };
 
   // ---- ページの下の欄 (感想・おすすめなど) を畳む (ui-fold.js) ----
-  NH_UI_FOLD({ adapter, mk });
+  part(() => NH_UI_FOLD({ adapter, mk }));
 
   // ---- 読書ページの背景色の仕上げ: 白い面と、その上の文字を合わせる (ui-readbg.js) ----
-  NH_UI_READBG();
+  part(() => NH_UI_READBG());
 
   // ---- 外部のリンクから開いた作品を「後で読む」に追加 (LinkOpener.open が #nh-later[-back] を付けて開く) ----
   // -back は追加したらすぐ、読んでいた作品に戻る (このページは読んでいないので閲覧履歴にも残さない)
-  const laterM = cur && location.hash.match(/^#nh-later(-back)?$/);
+  // 追加するのは、利用者がアプリのシートで「追加して…」を選んだ作品のページだけ (アプリ側の 1 回限りの予約を受け取れたとき)。
+  // 外のページやほかのアプリが #nh-later を付けて開いただけでは追加しない (印は外すだけ)
+  const laterHash = cur && location.hash.match(/^#nh-later(-back)?$/);
+  if (laterHash) history.replaceState(null, '', location.pathname + location.search); // 再読み込みで二重に追加しないよう印を外す
+  const laterM = laterHash && NH.takeLater(location.origin + location.pathname + location.search) ? laterHash : null;
   if (laterM) {
-    history.replaceState(null, '', location.pathname + location.search); // 再読み込みで二重に追加しないよう印を外す
     const result = addCurrentWork() || 'failed';
     if (laterM[1]) NH.laterBack(result);
     else NH.toast({ added: '「後で読む」に追加しました', exists: 'すでにリストにあります', failed: '作品のページを開けなかったため、追加できませんでした' }[result]);
+  } else if (laterHash && laterHash[1]) {
+    // 「追加して、読んでいた作品に戻る」を選んだのに、このページで予約を受け取れなかった (時間切れなど): 追加はしないが、読んでいた作品へは戻す
+    // (戻らないと、選んだのと違う画面に留まり、何も起きなかったように見える)。アプリが戻る先を控えていないとき
+    // (外のページが #nh-later-back を付けただけ) は、アプリ側 (LinkOpener.finishLaterBack) が何もしない
+    NH.laterBack('failed');
   }
   // リストにある作品を開いたとき、ページから読めた連載状態で更新する (リストの絞り込み用。変わったときだけ書く)
   if (cur && (curTitle || (adapter.bodySel && document.querySelector(adapter.bodySel)))) {
@@ -156,11 +172,11 @@
     if (it0 && it0.status !== st) NH.update((d) => { const it = NH.findItem(d, cur); if (it) it.status = st; });
   }
   // 閲覧履歴に記録する (外のリンクを後で読むに追加して戻る途中は、読んでいないので記録しない)
-  if (cur && !(laterM && laterM[1]) && (curTitle || document.querySelector(adapter.bodySel))) {
+  if (cur && !(laterHash && laterHash[1]) && (curTitle || document.querySelector(adapter.bodySel))) {
     NH.recordVisit(cur, curTitle, cur.episode != null ? location.origin + location.pathname : cur.url, isShort);
   }
   // 作品の小説情報を覚える・公式の閲覧履歴を取り込む (ui-work.js)
-  NH_UI_WORK({ adapter, mk, cur });
+  part(() => NH_UI_WORK({ adapter, mk, cur }));
   // 「表示の設定」(TT): サイトのビューワー設定の代わりに、アプリの表示の設定 (文字の大きさ・行間・書体・背景色。ui-viewer.js) を開く。
   //   ⋮ メニューの「表示の設定」が window.nhOpenViewer を呼ぶ (nhWorkState の viewer で、出すかを決める)。ページの上には置かない。
   // 話ページの一番上の列は、カクヨムだけ (サイトの目次パネルを開くハンバーガーが要るため): 「‹ 目次」(作品のページ。作品へのパンくずは sites.js で隠している) と、右に「目次の一覧」(ハンバーガー)。
@@ -208,10 +224,10 @@
   }
   // 話ページの読書位置の記録と復元 (ui-readpos.js)。移る直前に位置を書き切る関数を、ページ内の移動の見張りに渡す
   // 縦書き (アプリの設定 siteVertical。ui-vertical.js): 縦書きの間は、読書位置は横スクロールの進みで読み書きする
-  const vertical = NH_UI_VERTICAL({ adapter, mk, cur, isShort });
-  const flush = NH_UI_READPOS({ adapter, cur, isShort, laterBack: !!(laterM && laterM[1]), moved, vertical });
+  const vertical = part(() => NH_UI_VERTICAL({ adapter, mk, cur, isShort }));
+  const flush = part(() => NH_UI_READPOS({ adapter, cur, isShort, laterBack: !!(laterM && laterM[1]), moved, vertical }));
   if (flush) flushPos = flush;
 
   // ---- 話ページ最下部の「読み終わり → 次の小説へ」 (ui-next.js) ----
-  NH_UI_NEXT({ adapter, mk, cur });
-})();
+  part(() => NH_UI_NEXT({ adapter, mk, cur }));
+});

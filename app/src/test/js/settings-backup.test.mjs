@@ -1,4 +1,4 @@
-// 設定画面の確かめ: 復元の取り消し (settings/backup.js の applyUndo) と、版ごとの設定画面の JS (src/<版>/assets/web/settings/*.js) が
+// 設定画面の確かめ: 自動の控えから戻すときの置き換え (settings/snapshots.js の replaceData) と、版ごとの設定画面の JS (src/<版>/assets/web/settings/*.js) が
 // $('ID') で使う要素が、設定画面の HTML (共通とその版) にあるか。版の名前はフォルダを見て決める (公開版の書き出しに版の名前を残さない)。
 // 実行: node app/src/test/js/settings-backup.test.mjs
 import assert from 'node:assert/strict';
@@ -30,18 +30,21 @@ function extractFunction(file, name) {
   throw new Error('関数の終わりが見つかりません');
 }
 
-t('復元の取り消し: 前にあった項目は元の中身に、前に無かった項目は消す。控えに無い項目には触らない', () => {
-  const applyUndo = extractFunction('main/assets/web/settings/backup.js', 'applyUndo');
-  const d = { settings: { a: 2 }, mute: { words: ['x'] }, readLater: [1] };
-  applyUndo(d, { keys: ['settings', 'mute'], data: { settings: { a: 1 } } });
-  assert.deepEqual(d, { settings: { a: 1 }, readLater: [1] });
+// 設定の整え方 (core/backup.js の NH.restoredSettings と同じ形のもの。テスト用)
+const fix = (s) => Object.assign({}, s, { welcomed: true });
+
+t('自動の控えから戻す: 保存データの中身を全部、控えの中身に置き換える (控えに無い項目は消す)。設定は整える', () => {
+  const replaceData = extractFunction('main/assets/web/settings/snapshots.js', 'replaceData');
+  const d = { settings: { a: 2 }, mute: { words: ['x'] }, readLater: [1], progress: { k: {} } };
+  replaceData(d, { settings: { a: 1 }, readLater: [7, 8] }, fix);
+  assert.deepEqual(d, { settings: { a: 1, welcomed: true }, readLater: [7, 8] });
 });
 
-t('復元の取り消し: keys の無い古い形の控えも戻せる', () => {
-  const applyUndo = extractFunction('main/assets/web/settings/backup.js', 'applyUndo');
+t('自動の控えから戻す: 控えに設定が無い・形が違うときは、空の設定から整える', () => {
+  const replaceData = extractFunction('main/assets/web/settings/snapshots.js', 'replaceData');
   const d = { settings: { a: 2 } };
-  applyUndo(d, { data: { settings: { a: 1 } } });
-  assert.deepEqual(d, { settings: { a: 1 } });
+  replaceData(d, { readLater: [], settings: [1] }, fix);
+  assert.deepEqual(d, { readLater: [], settings: { welcomed: true } });
 });
 
 // 指定フォルダの HTML の中身を、文字列の配列にする (フォルダが無ければ空)。

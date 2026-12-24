@@ -38,7 +38,7 @@ test('hideSelectors: CSS のルールから { の前のセレクターを取り�
 // sites.js の全サイトのセレクターが、CSS として壊れていないか。
 test('hideSelectors: 実際の sites.js のどのセレクターも、空でなく { や } を含まない', () => {
   for (const [k, s] of Object.entries(SITES)) {
-    for (const sel of [...C.hideSelectors(s.hide), ...C.hideSelectors(s.bars)]) {
+    for (const sel of [...C.hideSelectors(s.hide), ...C.hideSelectors(s.bars), ...C.hideSelectors(s.fit), ...C.splitSelectors(s.stick || '')]) {
       assert.ok(sel && !/[{}]/.test(sel), `${k}: ${JSON.stringify(sel)}`);
     }
   }
@@ -72,6 +72,12 @@ test('plan: 話ページは本文と欄と隠す対象、ほかは隠す対象�
   const rank = C.plan('yomou.syosetu.com', '/rank/daily/', SITES);
   assert.ok(!rank.episode); assert.ok(rank.items.every((i) => !i.critical && !i.label.startsWith('畳む')));
   assert.ok(!rank.items.some((i) => i.selector === '.l-header'), 'ヘッダーは話ページ以外では隠さないので、調べない');
+  // 上に追従するヘッダー (状態バーの下へ下げる部品) は、ヘッダーを出す一覧のページだけ調べる
+  assert.ok(rank.items.some((i) => i.label === '追従する部品' && i.selector === '.l-header--sticky'));
+  assert.ok(!ep.items.some((i) => i.label === '追従する部品'), '話ページはヘッダーを隠すので、調べない');
+  // アプリの部品をよける部品 (fit) は、CSS のルールからセレクターだけを取り出して調べる
+  const kk = C.plan('kakuyomu.jp', '/search', SITES);
+  assert.ok(kk.items.some((i) => i.label === 'よける部品' && i.selector.includes('QuickAction') && !i.selector.includes('{')));
   assert.equal(C.plan('example.com', '/', SITES), null);
 });
 

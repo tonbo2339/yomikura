@@ -13,7 +13,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- 端末の再起動後に、確認のアラームを掛け直す -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- 決めた時刻どおりに確認する (Android 12 まで。13 以降の USE_EXACT_ALARM は、版ごとの manifest で決める。付けない版は 10 分の幅のアラームで確認する) -->
+    <!-- 決めた時刻どおりに確認する (Android 12 まで。13 以降は 10 分の幅のアラームで確認する。USE_EXACT_ALARM は Play プロテクト対策で、どちらの版にも付けない) -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
 
     <!-- 「ほかのブラウザで開く」(MainActivity.openInBrowser) が、入っているブラウザを探すため -->
@@ -49,7 +49,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode">
             <!-- 対応サイトのリンクを開く。自分のドメインではないので検証 (autoVerify) はできず、
                  Android 12 以降はアプリ情報の「デフォルトで開く」で対応リンクを許可したときだけ直接開く -->
             <intent-filter>
@@ -77,6 +77,11 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- WebView を作れなかったとき (Android System WebView の更新中など) に、落ちる代わりに出す画面 -->
+        <activity
+            android:name=".StartupErrorActivity"
+            android:exported="false" />
 
         <!-- ランチャーのアイコン。設定で選んだ 1 つだけを有効にする (MainActivity.setLauncherIcon) -->
         <activity-alias
@@ -244,6 +249,8 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
             </intent-filter>
         </receiver>
         <service

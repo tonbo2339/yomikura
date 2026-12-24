@@ -311,7 +311,7 @@ const TUT_MOCKS = {
     const ring = el('i', 'tm-ring');
     const gbar = el('div', 'tm-guide');
     const badge = el('span', 'tm-gbadge'), text = el('span', 'tm-gtext');
-    gbar.append(badge, text, el('span', 'tm-gstop', 'やめる'));
+    gbar.append(badge, text, el('span', 'tm-gstop', '終了'));
     sc.stage.append(app.bar, scr, ring, gbar);
     const steps = [
       ['ランキングを開く', list, app.chips[0]],

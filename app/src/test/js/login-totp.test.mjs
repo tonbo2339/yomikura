@@ -48,7 +48,7 @@ function open({ href, html, has = true, code = '123456', nowSec = 1000 * 30 + 10
   // 窓口の仮の物。合言葉 TOKEN_OK が一致するときだけ答える。
   const bridge = {
     has: (t) => t === TOKEN_OK && has,
-    code: (t) => (t === TOKEN_OK ? code : ''),
+    code: (t) => (t === TOKEN_OK ? (typeof code === 'function' ? code() : code) : ''),
     save: (k, t) => { if (t !== TOKEN_OK) return false; out.saved.push(k); return true; },
   };
   // スクリプトの大域 (location・sessionStorage・setTimeout・Date) の仮の物。
@@ -134,6 +134,25 @@ test('コード入力: コードが作れなかった (6 桁でない) ときは
   r.timers[0].fn();
   assert.equal(r.clicks, 0);
   assert.equal(r.input.value, '');
+});
+
+test('コード入力: ページの確定の前でコードがまだ空なら、0.1 秒ずつ取り直して送る', () => {
+  let n = 0;
+  const r = open({ href: INPUT, html: INPUT_HTML, code: () => (++n < 3 ? '' : '654321') });
+  r.timers[0].fn(); // 1 回目: まだ空
+  assert.equal(r.clicks, 0);
+  assert.equal(r.timers[1].ms, 100);
+  r.timers[1].fn(); // 2 回目: まだ空
+  r.timers[2].fn(); // 3 回目: 取れた
+  assert.equal(r.input.value, '654321');
+  assert.equal(r.clicks, 1);
+});
+
+test('コード入力: 取り直しても空のままなら、15 回であきらめる (送らない)', () => {
+  const r = open({ href: INPUT, html: INPUT_HTML, code: '' });
+  for (let i = 0; i < r.timers.length && i < 50; i++) r.timers[i].fn();
+  assert.equal(r.timers.length, 16); // 最初の 1 回 + 取り直し 15 回
+  assert.equal(r.clicks, 0);
 });
 
 test('コード入力: 待っている間に手で打ち始めていたら、上書きして送らない', () => {

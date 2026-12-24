@@ -12,7 +12,7 @@ window.NH.define('guide', function (NH) {
     { text: (c) => (c.edge ? 'タブバーを表示して、' : c.side + 'のタブバーで') + '本のマーク (リスト) を押して、追加した作品を見てみましょう', done: (d, g, o) => !!o.onList },
     { text: () => 'カードを押すと、続きから読めます。作品を開いてみましょう', done: (d, g, o) => !!o.onWork },
   ];
-  NH.GUIDE_DONE_TEXT = 'ガイドはここまでです。ヒントや使い方は、設定の「使い方」からいつでも見られます';
+  NH.GUIDE_DONE_TEXT = 'ガイドはここまでです。ヒントや使い方は、設定の「使い方とヒント」からいつでも見られます';
   // タブバーの場所と出し方 (案内の文に使う。設定の barPos と、端から表示か)
   const barCtx = (d) => {
     const st = (d && d.settings) || {};

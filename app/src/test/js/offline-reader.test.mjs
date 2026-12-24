@@ -103,6 +103,21 @@ test('サイトと重ねて数えない: 最後まで読んだ話を開き直し
   assert.deepEqual(total(ctx, d), { e: 3, c: 3500 });
 });
 
+test('putReadPos: 履歴の行にも読み具合・何話目か・その日に読んだ話を写す (サイトの話ページと同じ NH.noteHistoryPos)', () => {
+  const ctx = load();
+  const d = { readLater: [], history: [{ key: 'narou:n1', site: 'narou', id: 'n1', title: '作品', ep: '4' }] };
+  ctx.putReadPos(d, 'narou:n1', pos('4', 0.05, false), null); // 1 割未満: 読み具合だけ (その日の記録には足さない)
+  const h = d.history[0];
+  assert.equal(JSON.stringify(h.pr), JSON.stringify({ y: 0.05, done: false, ep: '4' }));
+  assert.equal(h.epNo, 4);
+  assert.equal(h.reads, undefined);
+  ctx.putReadPos(d, 'narou:n1', pos('4', 0.5, false), null);
+  assert.equal(JSON.stringify(Object.values(h.reads)), '[[4]]');
+  ctx.putReadPos(d, 'hameln:9', { url: 'https://syosetu.org/novel/9/1.html', ep: '1', y: 1, done: true, next: null }, null); // 履歴に無い作品は、位置だけ
+  assert.equal(d.progress['hameln:9'].done, true);
+  assert.equal(d.history.length, 1);
+});
+
 // 結果の集計。失敗は名前と理由を表示し、終了コードを 1 にする。
 let failed = 0;
 for (const [name, fn] of tests) {

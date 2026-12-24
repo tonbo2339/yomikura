@@ -30,15 +30,31 @@ class ReadingAids(
      * 一定の時間 ([CONTINUE_MS]) のうちにページが開かなければ、あきらめて止める
      */
     private var continuing = false
-    private val giveUp = Runnable { if (continuing) { continuing = false; ReadAloudService.hide(ctx) } }
+    private val giveUp = Runnable { endContinuing() }
+
+    /** 次の話へ進む途中の状態を外す (読み始めた・自分で始め直すとき。通知はそのまま) */
+    private fun clearContinuing() {
+        continuing = false
+        web().removeCallbacks(giveUp)
+    }
+
+    /**
+     * 次の話へ進むのをやめる。進む途中は読み上げが止まっていて、止めた知らせ (onState) が来ないので、残してあった通知もここで消す。
+     * やめる所は、必ずここを通す (フラグだけ外すと、「読み上げています」の通知が残って、「止める」も効かなくなる)
+     */
+    private fun endContinuing() {
+        if (!continuing) return
+        clearContinuing()
+        if (!speaking) ReadAloudService.hide(ctx)
+    }
 
     /** 読み上げの本体を、まだ無ければ作る。ページの JS・通知・メッセージへの橋渡しを、ここでつなぐ */
     private fun readAloud(): ReadAloud = readAloud ?: ReadAloud(
         ctx.applicationContext,
         { js -> web().evaluateJavascript(js, null) },
         { r -> web().post { r() } },
-        { on -> if (on) { continuing = false; showNotice(false) } else if (!continuing) { disarmTimer(); ReadAloudService.hide(ctx) } },
-        { msg -> continuing = false; Messages.show(ctx, msg) },
+        { on -> if (on) { clearContinuing(); showNotice(false) } else if (!continuing) { disarmTimer(); ReadAloudService.hide(ctx) } },
+        { msg -> endContinuing(); Messages.show(ctx, msg) },
         { paused -> showNotice(paused) },
         { goNext() },
     ).also { readAloud = it; ReadAloudControl.handler = controlHandler }
@@ -51,7 +67,7 @@ class ReadingAids(
         web().removeCallbacks(giveUp)
         web().postDelayed(giveUp, CONTINUE_MS)
         web().evaluateJavascript("window.nhGoNext ? nhGoNext('tts') : false") { r ->
-            if (r != "true") { continuing = false; web().removeCallbacks(giveUp); ReadAloudService.hide(ctx) }
+            if (r != "true") endContinuing()
         }
     }
 
@@ -70,7 +86,7 @@ class ReadingAids(
             when (action) {
                 ReadAloudControl.PAUSE -> readAloud?.pause()
                 ReadAloudControl.RESUME -> readAloud?.resume()
-                ReadAloudControl.STOP -> { continuing = false; disarmTimer(); stopReading() }
+                ReadAloudControl.STOP -> { endContinuing(); disarmTimer(); stopReading() }
             }
         }
     }
@@ -79,8 +95,8 @@ class ReadingAids(
 
     /** 読み上げを始める・止める。本文はページの JS (reader.js の nhTtsParagraphs) が段落に分けて渡す */
     fun toggleReadAloud() {
-        if (speaking) { continuing = false; disarmTimer(); stopReading(); return }
-        continuing = false
+        if (speaking) { endContinuing(); disarmTimer(); stopReading(); return }
+        clearContinuing()
         armTimer()
         startReading(quiet = false, retries = 0)
     }
@@ -116,8 +132,7 @@ class ReadingAids(
     /** 時間がきた: 読み上げを止め、次の話へも進まない。通知も消す */
     private fun stopByTimer() {
         disarmTimer()
-        continuing = false
-        web().removeCallbacks(giveUp)
+        clearContinuing()
         val was = speaking
         stopReading()
         ReadAloudService.hide(ctx)
@@ -140,7 +155,7 @@ class ReadingAids(
             val rate = settings().optDouble("ttsRate", 1.0).toFloat()
             // 読み上げには画面のボタンが無いので、始めたときに止めるボタンを出す (あとは ⋮ メニューの「読み上げを止める」)
             val err = readAloud().start(list, rate)
-            if (err != null) { continuing = false; disarmTimer() }
+            if (err != null) { clearContinuing(); disarmTimer(); ReadAloudService.hide(ctx) } // 進む途中に自分で始め直したときは continuing が外れているので、通知はここで必ず消す
             if (!quiet || err != null) Messages.show(ctx, err ?: "読み上げを始めました (⋮ メニューでも止められます)", if (err == null) "止める" to { stopReading() } else null)
         }
     }
@@ -157,7 +172,7 @@ class ReadingAids(
 
     /** アプリを閉じるとき: 次の話への継続とタイマーを止め、読み上げを片付けて通知を消す */
     fun shutdown() {
-        continuing = false
+        clearContinuing()
         disarmTimer()
         readAloud?.shutdown()
         readAloud = null

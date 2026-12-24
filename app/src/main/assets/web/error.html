@@ -18,8 +18,10 @@
   <h1>読み込めませんでした</h1>
   <p id="why"></p>
   <p id="url"></p>
+  <p id="auto" hidden>通信が戻ったら、自動で読み込み直します</p>
   <div class="actions">
     <button class="btn primary block" id="retry">もう一度読み込む</button>
+    <button class="btn block" id="saved" hidden></button>
     <button class="btn block" id="list">リストを開く</button>
     <button class="btn block" id="offline">保存した作品を見る</button>
     <button class="btn block" id="back">前のページへ戻る</button>
@@ -49,6 +51,22 @@ $('why').textContent = why ? why + ' (' + m + ')' : m;
 $('url').textContent = ok ? u : '';
 $('retry').hidden = !ok;
 $('retry').onclick = () => location.replace(u);
+// 読めなかったページが保存した作品なら、保存した本文で開く (保存した話ならその話、作品のページ・保存していない話なら保存した目次。core/offline-api.js の NH.savedFind)。
+// 通信できないときは、こちらを主なボタンにする (読み込み直しても読めないため)
+const found = ok ? NH.savedFind(u) : null;
+const saved = found && !NH.nsfwHidesKey(NH.load(), found.key) ? found : null; // NSFW モードで隠す作品は出さない (保存した作品の一覧と同じ)
+if (saved) {
+  const b = $('saved');
+  b.hidden = false;
+  b.textContent = saved.ep != null ? '保存した本文を読む' : '保存した目次を開く';
+  b.onclick = () => (location.href = NH.savedUrl(saved.key, saved.ep));
+  if (navigator.onLine === false) { b.classList.add('primary'); $('retry').classList.remove('primary'); }
+}
+// 通信できないまま開いたときは、通信が戻ったら自動で読み込み直す (戻ったときの 1 回だけ。サイト側の不具合で読めないときに、繰り返さない)
+if (ok && navigator.onLine === false) {
+  $('auto').hidden = false;
+  window.addEventListener('online', () => location.replace(u), { once: true });
+}
 $('list').onclick = () => (location.href = 'list.html');
 $('offline').onclick = () => (location.href = 'offline.html');
 $('back').onclick = () => (history.length > 2 ? history.go(-2) : history.back()); // 失敗したページ (1 つ前) を飛ばして戻る。戻るとまた失敗してここに来るため

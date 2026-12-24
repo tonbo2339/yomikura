@@ -1,4 +1,4 @@
-<!-- ===== 読書の補助 ===== -->
+<!-- ===== ページ操作・読み上げ ===== -->
 <section class="page" role="main" id="p-reading" hidden>
   <div class="section-label" style="margin-top:16px">音量キー</div>
   <div class="group">
@@ -10,7 +10,7 @@
   </ul></div>
   <div class="section-label" data-kw="自動 じどう 連続 れんぞく 続けて つづけて 次話 じわ オートプレイ auto next episode continuous">次の話へ</div>
   <div class="group">
-    <label data-kw="自動 じどう 連続 れんぞく 続けて つづけて 次話 じわ オートプレイ 読み上げ よみあげ 自動スクロール auto next episode continuous autoplay keep reading" class="cell"><span class="text">最後まで読んだら、次の話へ進む</span><input type="checkbox" class="switch" id="autoNextEpisode" data-setting="autoNextEpisode" data-default="off"></label>
+    <label data-kw="自動 じどう 連続 れんぞく 続けて つづけて 次話 じわ オートプレイ 読み上げ よみあげ 自動スクロール auto next episode continuous autoplay keep reading" class="cell"><span class="text">読み上げ・自動スクロールで次の話へ進む</span><input type="checkbox" class="switch" id="autoNextEpisode" data-setting="autoNextEpisode" data-default="off"></label>
   </div>
   <div class="hint"><ul>
     <li>読み上げ・自動スクロールが話の最後まで行ったとき、次の話を開いて続ける</li>
@@ -27,11 +27,11 @@
     <div class="cell"><div class="slider"><span class="name">速さ</span>
       <button class="stepper" data-k="ttsRate" data-d="-1" aria-label="ゆっくり">−</button><div class="jelly" id="ttsRate"></div><button class="stepper" data-k="ttsRate" data-d="1" aria-label="速く">＋</button><span class="val" id="ttsRateV"></span></div></div>
   </div>
-  <div class="section-label" data-kw="スリープ 寝る ねる 停止 ていし 時間 じかん 分 ふん タイマー sleep timer stop time minutes tts">読み上げのタイマー</div>
+  <div class="section-label" data-kw="スリープ 寝る ねる 停止 ていし 時間 じかん 分 ふん タイマー sleep timer stop time minutes tts">読み上げの停止タイマー</div>
   <div class="group" id="ttsTimerList"></div>
   <div class="hint"><ul>
     <li>読み上げを始めてから、選んだ時間がたつと止まる (寝る前に聞くときに)</li>
-    <li>「次の話へ進む」がオンでも、時間がきたら止まる</li>
+    <li>「読み上げ・自動スクロールで次の話へ進む」がオンでも、時間がきたら止まる</li>
   </ul></div>
   <div class="hint">サイトの作品ページの ⋮ メニューにある「読み上げ」で、開いている話を読み上げる (保存した作品には使えない)。
     <ul>

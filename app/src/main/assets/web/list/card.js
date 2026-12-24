@@ -19,7 +19,7 @@ function card(d, it, visible) {
   const work = { site: it.site, id: it.id, url: it.url };
   c.append(...cardParts(style, {
     site: it.site, siteName: NH.siteLabel(it), status: it.status, statusName: STATUS_NAME[it.status] || '', tags: NH.tagsOf(it),
-    title: NH.titleOf(it), memo: it.memo || '', view: stateView(NH.readState(d, it)),
+    title: NH.titleOf(it), memo: it.memo || '', view: stateView(NH.readState(d, it)), saved: isSaved(it.key), // saved = オフライン保存済みのアイコン (list/saved.js)
     fav: NH.favOn(d) ? NH.isFav(d, work) : undefined, onFav: (btn) => favToggle(work, it.title, it.status, btn),
     onMore: () => openSheet(it.key), moreKey: it.key, // moreKey = シートを閉じたあと、描き直したこのボタンへフォーカスを戻す目印
   }));

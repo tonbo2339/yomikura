@@ -3,6 +3,7 @@
 // 押すと、その画面へ移って、その項目までスクロールして、少しのあいだ光らせる。
 // 見えない言い換え (タグ): 行・見出しに data-kw="スリープ 寝る" と付けておくと、見える名前に無い言葉でも見つかる (結果の見た目は、いつもの項目名のまま)。
 // 索引は、入力のたびに、画面から作る (項目を足したときに、別の一覧を直さなくてよい)。いま隠れている項目 (条件で出ない欄) は、結果に出さない。
+// JS が作る行 (フォント・起動ページの一覧など) と、条件で隠す欄は、その画面を描くまで正しくないので、入力を始めたときに全部の画面を 1 回描く (paintAllPages)。
 const SEARCH_KINDS = '.cell > .text, .section-label, .hint, .slider .name, .update-card .t1';
 const searchBox = $('setSearch');
 const searchOut = $('searchResults');
@@ -14,16 +15,18 @@ function pageTitleOf(page) {
   const row = $('p-main').querySelector('[data-go="' + id + '"] .text');
   return row ? row.textContent : '';
 }
-// 項目が、いま画面に出せるか (自分と親が hidden でない。画面 (.page) そのものは、開いていなくても hidden なので数えない)。
+// 項目が、いま画面に出せるか (自分と親が hidden でなく、CSS でも隠していない (iOS 版は、無い機能の項目を CSS で隠す)。画面 (.page) そのものは、開いていなくても hidden なので数えない)。
 // 結果の欄 (前の結果) 自身は探さない。mainList は検索中に自分で隠しているだけなので、中の項目は出せる
 function searchShowable(node, page) {
-  for (let n = node; n && n !== page; n = n.parentElement) if (n === searchOut || (n.hidden && n.id !== 'mainList')) return false;
+  for (let n = node; n && n !== page; n = n.parentElement) if (n === searchOut || ((n.hidden || getComputedStyle(n).display === 'none') && n.id !== 'mainList')) return false;
   return true;
 }
 // 検索の対象 [{ node, page, label, kw, kind }] (kw = 見えないタグ)。ラベルが空のものは除く
 function searchIndex() {
   const items = [];
   $$('.page').forEach((page) => {
+    const row = document.querySelector('.page [data-go="' + page.id.slice(2) + '"]'); // その画面を開く行。隠れていれば、開けない画面なので探さない
+    if (row && !searchShowable(row, row.closest('.page'))) return;
     page.querySelectorAll(SEARCH_KINDS).forEach((node) => {
       const label = (node.textContent || '').replace(/\s+/g, ' ').trim();
       if (!label || !searchShowable(node, page)) return;
@@ -57,6 +60,7 @@ function searchFind(query) {
 // 検索の結果の一覧を出す (入力が空なら、トップの一覧に戻す)
 function showResults(query) {
   const typing = query.trim().length > 0;
+  if (typing && searchOut.hidden) paintAllPages(); // 検索を始めたとき (前の検索のあとに変えた設定も反映する)
   $('mainList').hidden = typing;
   searchOut.hidden = !typing;
   if (!typing) { searchOut.textContent = ''; return; }
@@ -99,7 +103,10 @@ function openHit(it) {
   // 画面を描き終えてから、項目まで動かして光らせる
   requestAnimationFrame(() => {
     if (nav) return; // 行の先の画面へ移った。その画面の先頭から見せる
-    const row = target.closest('.cell, .section-label, .hint') || target;
+    // JS が作る行は、画面を開いたときに作り直される。前の行が外れていたら、同じ画面の同じ名前の行を探し直す
+    const now = target.isConnected ? target : (searchIndex().find((x) => x.page === it.page && x.label === it.label) || {}).node;
+    if (!now) return;
+    const row = now.closest('.cell, .section-label, .hint') || now;
     row.scrollIntoView({ block: 'center' });
     const f = row.matches('button, input, select, [tabindex]') ? row : row.querySelector('button, input, select'); // 読み上げ・キーボードの位置も、その項目へ
     if (f) f.focus({ preventScroll: true });

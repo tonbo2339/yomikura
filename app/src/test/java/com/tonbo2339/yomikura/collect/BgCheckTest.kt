@@ -25,6 +25,15 @@ class BgCheckTest {
         assertEquals((0 until 8).map { hm(it * 3) }, BgCheck.slots(c))
     }
 
+    // 圏外などで 1 時間より長く待たされた確認は省く (「確認しない時間帯」に動いて通知しないように)。時刻の無いもの (以前のバージョンの予約) はそのまま動かす
+    @Test
+    fun checksThatWaitedTooLongAreSkipped() {
+        val at = 1_800_000_000_000L
+        assertEquals(false, BgCheck.tooLate(at, at + 30 * 60_000L))
+        assertEquals(true, BgCheck.tooLate(at, at + 61 * 60_000L))
+        assertEquals(false, BgCheck.tooLate(0L, at))
+    }
+
     @Test
     fun intervalSkipsQuietHours() {
         // 静かな時間 23:00〜7:00: 7:00 から 6 時間ごと (7, 13, 19)。1:00 は静かな時間なので飛ばす

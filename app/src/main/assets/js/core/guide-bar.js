@@ -47,7 +47,7 @@ window.NH.define('guide-bar', function (NH) {
     text.style.cssText = 'flex:1;min-width:0';
     stopBtn = document.createElement('button');
     stopBtn.type = 'button';
-    stopBtn.textContent = 'やめる';
+    stopBtn.textContent = '終了';
     stopBtn.style.cssText = 'flex:none;border:0;background:none;color:#5cc58c;font:700 14px "Noto Sans JP",sans-serif;padding:6px 4px;cursor:pointer';
     stopBtn.onclick = () => { NH.update((d) => NH.guideStop(d)); remove(); stopTimer(); };
     bar.append(badge, text, stopBtn);
@@ -62,7 +62,7 @@ window.NH.define('guide-bar', function (NH) {
     bar.style.bottom = document.documentElement.classList.contains('nh-has-filter') ? 'calc(72px + env(safe-area-inset-bottom,0px))' : 'calc(12px + env(safe-area-inset-bottom,0px))';
     badge.textContent = label;
     badge.style.display = label ? '' : 'none';
-    stopBtn.style.display = label ? '' : 'none'; // 終えたときの一言には、やめるボタンは要らない
+    stopBtn.style.display = label ? '' : 'none'; // 終えたときの一言には、終了ボタンは要らない
     if (text.textContent !== message) text.textContent = message;
   }
   // 1 秒おきの見張りを止める

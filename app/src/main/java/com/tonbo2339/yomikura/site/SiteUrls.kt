@@ -43,7 +43,16 @@ object SiteUrls {
         return normHost(authority.substringAfterLast('@').substringBefore(':')) to (if (path.startsWith("/")) path else "")
     }
 
-    private fun normHost(host: String) = host.lowercase().removeSuffix(".")
+    /**
+     * ホストを、WebView (Chromium) が実際につなぐ形に揃える: パーセントエンコードを解き (noc%2Esyosetu.com → noc.syosetu.com)、
+     * IDN の変換で全角の英字なども ASCII にし (ｎｏｃ → noc)、小文字にして末尾の . を外す。
+     * 揃えないと、NSFW モードの R18 の判定 (isR18Url) だけがすり抜ける (セキュリティ監査 2026-12-13)
+     */
+    private fun normHost(host: String): String {
+        val decoded = if ('%' in host) try { java.net.URLDecoder.decode(host.replace("+", "%2B"), "UTF-8") } catch (e: Exception) { host } else host
+        val ascii = try { java.net.IDN.toASCII(decoded, java.net.IDN.ALLOW_UNASSIGNED) } catch (e: Exception) { decoded }
+        return ascii.lowercase().removeSuffix(".")
+    }
     /** URL のクエリから name の値を取る (読めなければ空) */
     private fun queryParam(url: String, name: String): String =
         try { URI(url).rawQuery.orEmpty().split('&').firstOrNull { it.substringBefore('=') == name }?.substringAfter('=', "").orEmpty() } catch (e: Exception) { "" }
@@ -66,8 +75,10 @@ object SiteUrls {
     /** R18 のサイトの URL か (R18 のブックマーク /favnovelmain18/ も含む)。 */
     fun isR18Url(url: String?): Boolean {
         val host = hostOf(url)
-        return host in R18_HOSTS || (host == "syosetu.com" && pathOf(url).startsWith("/favnovelmain18")) ||
-            (host == "nl.syosetu.com" && pathOf(url).startsWith("/redirect/ageauth")) // R18 の年齢確認の入口 (R18 の作者ページ xmypage も含め、NSFW オンでは行かない)
+        // パスは大文字小文字を区別せずに比べる (形を変えたパスで、R18 のブックマーク一覧・年齢確認をすり抜けないように)
+        val path = pathOf(url).lowercase()
+        return host in R18_HOSTS || (host == "syosetu.com" && path.startsWith("/favnovelmain18")) ||
+            (host == "nl.syosetu.com" && path.startsWith("/redirect/ageauth")) // R18 の年齢確認の入口 (R18 の作者ページ xmypage も含め、NSFW オンでは行かない)
     }
 
     /** R18 の作品 (リストに入れるための最小限の情報)。サイトへアクセスしなくても URL だけで作れる範囲。 */
@@ -92,6 +103,14 @@ object SiteUrls {
 
     /** 対応サイト (サブドメインも含む) のホストか。 */
     fun isSupportedHost(host: String) = SUPPORTED_HOSTS.any { host == it || host.endsWith(".$it") }
+
+    /**
+     * JS の式: 変数 [h] (location.hostname) が対応サイトのホストか ([isSupportedHost] と同じ決まり)。合言葉を入れる前の確かめ (NHData.siteOnly) に使う。
+     * ページの JS が細工できないよう、文字列・配列のメソッド (endsWith・includes など。プロトタイプを差し替えられる) は使わず、=== と、
+     * 後ろの一致を調べる関数 [tail] (NHData.siteOnly の中で添字だけで比べる) で書く。ホストは ASCII の定数なので、そのまま引用符で囲む
+     */
+    fun hostCheckJs(h: String, tail: String): String =
+        SUPPORTED_HOSTS.joinToString("||") { "$h===\"$it\"||$tail(\".$it\")" }
 
     /** 作品のページ (作品トップ・話ページ) の URL か。ランキングや検索などは false。 */
     fun isWorkUrl(url: String?): Boolean {

@@ -129,13 +129,13 @@ function renderHistory(d) {
   showHint(root, 'list-history');
   if (!NH.historyOn(d)) {
     $('qCount').textContent = ''; // 前のタブの検索の件数を残さない
-    root.appendChild(emptyState('book', '履歴の記録はオフです', '設定の「閲覧履歴を記録する」で切り替えられます'));
+    root.appendChild(emptyState('book', '履歴の記録はオフです', '設定の「閲覧履歴」で切り替えられます'));
   } else {
     const shown = h.filter((e) => H_MATCH[ui.src || 'all'](e) && (!ui.site || NH.siteKey(e) === ui.site) && matchQuery(e, terms));
     $('qCount').textContent = terms.length ? shown.length + ' 件' : '';
     if (!shown.length) {
       if (terms.length && h.length) {
-        const b = el('button', 'btn', '検索をやめる'); b.onclick = () => closeSearch();
+        const b = el('button', 'btn', '検索を終了'); b.onclick = () => closeSearch();
         root.appendChild(emptyState('search', '「' + ui.q.trim() + '」に一致する履歴がありません', '別の言葉でも探せます', b));
       } else {
         root.appendChild(emptyState('book', h.length ? '条件に合う履歴がありません' : '履歴はまだありません', h.length ? '絞り込みを変えてください' : '作品を開くと、ここに記録されます'));

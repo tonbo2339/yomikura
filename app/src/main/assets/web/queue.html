@@ -84,7 +84,7 @@ function nowCard(j, live) {
   m.appendChild(i); g.appendChild(m);
   const row = el('div', 'btns');
   row.appendChild(btn('btn tonal', paused ? '再開' : '一時停止', () => { NH.off.queueControl(paused ? 'resume' : 'pause'); setTimeout(paint, 400); }));
-  row.appendChild(btn('btn danger', '中止', () => { NH.off.queueControl('cancel'); setTimeout(paint, 800); }));
+  row.appendChild(btn('btn danger', '中止', () => { NH.off.queueCancel(j.key); setTimeout(paint, 800); }));
   g.appendChild(row);
   return g;
 }
@@ -116,6 +116,8 @@ function jobRow(j, i, jobs, live) {
     acts.appendChild(btn('txt', 'もう一度', () => { NH.off.queueRetry(j.key); done('もう一度始めました'); }));
   } else if (j.status === 'STOPPED') {
     acts.appendChild(btn('txt', 'もう一度', () => { NH.off.queueRetry(j.key); done('もう一度始めました'); }));
+  } else if (j.status === 'DONE') { // 保存し終わった作品は、保存した本文の続きの話を開く (リストの「オフラインで読む」と同じ = NH.savedResumeUrl)
+    acts.appendChild(btn('txt', '読む', () => (location.href = NH.savedResumeUrl(NH.load(), j.key) || NH.savedUrl(j.key)), '「' + j.title + '」を読む'));
   }
   acts.appendChild(btn('x', '✕', () => {
     NH.off.queueRemove(j.key);
@@ -124,7 +126,7 @@ function jobRow(j, i, jobs, live) {
     if (active(j)) snack('キューから外しました', () => { NH.off.queueAdd(j); NH.off.queueStart(); paint(); });
     else snack('削除しました');
     paint();
-  }, active(j) ? '「' + j.title + '」をキューから外す' : '「' + j.title + '」の記録を消す'));
+  }, active(j) ? '「' + j.title + '」をキューから外す' : '「' + j.title + '」の記録を削除'));
   r.appendChild(acts);
   const wrap = el('div');
   wrap.dataset.key = j.key;

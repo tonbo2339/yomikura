@@ -29,7 +29,7 @@ vm.runInContext([
   pick(/const SVG_NODES = [\s\S]*?\r?\n}\r?\n/),
   pick(/function iconBtn[\s\S]*?\r?\n}\r?\n/),
   fs.readFileSync(MAIN('web/card-view.js'), 'utf8'),
-  'Object.assign(globalThis, { CARD_STYLES, cardStyleOf, cardGrouped, cardParts, pctText });',
+  'Object.assign(globalThis, { CARD_STYLES, cardStyleOf, cardGrouped, cardParts, pctText, stateView });',
 ].join('\n'), ctx);
 
 const m = {
@@ -44,6 +44,14 @@ assert.equal(ctx.cardStyleOf('d'), 'd');
 assert.equal(ctx.cardGrouped('d') && ctx.cardGrouped('e'), true);
 assert.equal(ctx.cardGrouped('a') || ctx.cardGrouped('c'), false);
 assert.equal(ctx.pctText(0.996), '99%');
+// 読み具合の文 (リストのカード・保存した作品の一覧で共通)
+const sv = (st) => ({ ...ctx.stateView({ short: false, total: 0, ep: null, epPct: 0, workPct: null, started: false, finished: false, fromSite: false, complete: false, ...st }) });
+assert.deepEqual(sv({}), { main: 'まだ読んでいません', note: '', pct: null });
+assert.deepEqual(sv({ total: 11 }), { main: '11 話', note: 'まだ読んでいません', pct: null });
+assert.deepEqual(sv({ total: 11, ep: 3, started: true, workPct: 0.2 }), { main: '3 / 11 話', note: '', pct: 0.2 });
+assert.deepEqual(sv({ total: 11, started: true, finished: true, complete: true }), { main: '11 話 読了', note: '', pct: 1 });
+assert.deepEqual(sv({ ep: 4, started: true, epPct: 0.5 }), { main: '4 話', note: 'この話 50%', pct: null });
+assert.deepEqual(sv({ short: true, started: true, epPct: 1 }), { main: '読了', note: '', pct: 1 });
 
 for (const k of ctx.CARD_STYLES) {
   const box = document.createElement('div');
@@ -73,6 +81,19 @@ assert.equal(ring0.querySelector('.cv-ring b').textContent, '0');
 const d = document.createElement('div');
 ctx.cardParts('d', m).forEach((n) => d.appendChild(n));
 assert.equal(d.querySelector('.title').textContent, '長い題名');
+// オフライン保存済みのアイコン: saved のときだけ、どの見た目でも 1 つ。サイト名と同じ行で、押せない (button ではない)・読み上げの名前つき
+for (const k of ctx.CARD_STYLES) {
+  const on = document.createElement('div');
+  ctx.cardParts(k, { ...m, saved: true }).forEach((n) => on.appendChild(n));
+  const icons = on.querySelectorAll('.cv-saved');
+  assert.equal(icons.length, 1, k + ': 保存済みのアイコンが 1 つでない');
+  assert.equal(icons[0].getAttribute('aria-label'), 'オフライン保存済み', k + ': 読み上げの名前がない');
+  assert.ok(icons[0].parentNode.textContent.includes('サイト名'), k + ': サイト名の行にない');
+  assert.equal(on.querySelectorAll('button').length, 2, k + ': ボタンが増えた');
+  const off = document.createElement('div');
+  ctx.cardParts(k, m).forEach((n) => off.appendChild(n));
+  assert.equal(off.querySelectorAll('.cv-saved').length, 0, k + ': 保存していないのにアイコンがある');
+}
 // 見本 (preview) は button を作らない
 const pv = document.createElement('div');
 ctx.cardParts('c', { ...m, preview: true }).forEach((n) => pv.appendChild(n));

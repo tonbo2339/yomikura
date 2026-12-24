@@ -29,6 +29,11 @@ class OfflineService : Service() {
     private val queue by lazy { SaveQueue(File(filesDir, SaveQueue.FILE_NAME)) }
     private val store by lazy { OfflineStore(File(filesDir, "offline")) }
     private val blocker by lazy { Edition.hostFilter(this) }
+    /** NSFW モードの判定 (保存データの版ごとに控える。保存の WebView の通信・挿絵の取得のたびに見る) */
+    private val appCfg by lazy { AppSettings(this) }
+
+    /** 挿絵を取らない配信元か: 止める通信 (広告など) と、NSFW モード中の R18 のホスト (話の本文が R18 の挿絵を指していても通信しない) */
+    private fun imageBlocked(host: String): Boolean = blocker.shouldBlock(host) || (appCfg.nsfwOn() && SiteUrls.isR18Url("https://$host/"))
 
     private var web: WebView? = null
     @Volatile private var job: SaveQueue.Job? = null     // いま保存している作品
@@ -63,7 +68,8 @@ class OfflineService : Service() {
         when (intent?.action) {
             ACTION_PAUSE -> { userPaused = true; syncStatus() }
             ACTION_RESUME -> { userPaused = false; syncStatus() }
-            ACTION_CANCEL -> cancel()
+            // 保存キューの画面の「中止」は、どの作品を止めたいかを持って来る。押したときにその作品がもう終わっていて、次の作品が始まっていたら、止めない
+            ACTION_CANCEL -> intent.getStringExtra(EXTRA_KEY).let { key -> if (key == null || key == job?.key) cancel() }
             // キューを空にした (全削除): 作品の JS を止め、あとは pump が、キューが空なので閉じる (新しい開始が来ていれば閉じない)
             ACTION_STOP -> { endRunner(); job = null }
         }
@@ -87,8 +93,13 @@ class OfflineService : Service() {
             return
         }
         // 保存中の作品が無く、待っているだけ (Wi-Fi・回線・一時停止) なら、待っている作品を止める (通知には待っている作品の数が出ているため)
-        queue.all().filter { it.status == SaveQueue.Status.WAIT_WIFI || it.status == SaveQueue.Status.WAITING }
-            .forEach { j -> queue.update(j.key) { it.copy(status = SaveQueue.Status.STOPPED, note = "中止しました。保存した話はそのまま残ります") } }
+        stopWaiting("中止しました。保存した話はそのまま残ります")
+    }
+
+    /** 順番待ち・Wi-Fi 待ちの作品 (which に合うもの) を「止めました」にして、理由を付ける */
+    private fun stopWaiting(why: String, which: (SaveQueue.Job) -> Boolean = { true }) {
+        queue.all().filter { (it.status == SaveQueue.Status.WAITING || it.status == SaveQueue.Status.WAIT_WIFI) && which(it) }
+            .forEach { j -> queue.update(j.key) { it.copy(status = SaveQueue.Status.STOPPED, note = why) } }
     }
 
     /** Android 15 以降の時間の上限に当たったとき。いま保存中の作品は順番待ちに戻し、サービスを閉じる (アプリを開けば続きから) */
@@ -141,8 +152,7 @@ class OfflineService : Service() {
         }
         // NSFW モード中は R18 の作品を保存しない (R18 のサイトへアクセスしないため)。止めた作品は、モードを切ってから「もう一度」で保存できる
         val nsfw = NHData.nsfwOn(NHData.settings(this))
-        if (nsfw) queue.all().filter { (it.site == "narou18" || SiteUrls.isR18Url(it.url)) && (it.status == SaveQueue.Status.WAITING || it.status == SaveQueue.Status.WAIT_WIFI) }
-            .forEach { j -> queue.update(j.key) { it.copy(status = SaveQueue.Status.STOPPED, note = Edition.R18_OFF_WHY + "保存しません") } }
+        if (nsfw) stopWaiting(Edition.R18_OFF_WHY + "保存しません") { it.site == "narou18" || SiteUrls.isR18Url(it.url) }
         queue.all().forEach { j ->
             val wait = net.metered && j.needsUnmetered(wifiOnly)
             if (j.status == SaveQueue.Status.WAITING && wait) queue.update(j.key) { it.copy(status = SaveQueue.Status.WAIT_WIFI) }
@@ -150,8 +160,7 @@ class OfflineService : Service() {
         }
         // 端末の空きが少なすぎるときは始めない (保存の途中で書けなくなり、同じ作品を何度も取り直すのを防ぐ)。順番待ちは「止めました」にして、空きを作ってから「もう一度」で保存できる
         if (!StorageSpace.canStart(StorageSpace.freeBytes(this))) {
-            queue.all().filter { it.status == SaveQueue.Status.WAITING || it.status == SaveQueue.Status.WAIT_WIFI }
-                .forEach { j -> queue.update(j.key) { it.copy(status = SaveQueue.Status.STOPPED, note = LOW_SPACE_NOTE) } }
+            stopWaiting(LOW_SPACE_NOTE)
             DevLog.eventOf(DevLog.Category.OFFLINE, "queue", "stopped" to "low space", "freeMB" to StorageSpace.freeBytes(this) / 1_000_000)
             refreshNotice()
             stopNow()
@@ -200,7 +209,7 @@ class OfflineService : Service() {
         } catch (e: Exception) {
             // WebView を作れない (更新の途中・無効にされているなど)。落ちないよう、順番待ちに戻して止める (あとで「再開」すれば続きから)
             Diag.e(TAG, "webview unavailable", e)
-            queue.update(j.key) { it.copy(status = SaveQueue.Status.WAITING, note = "ブラウザの部品 (WebView) を使えなかったので止めました") }
+            queue.update(j.key) { it.copy(status = SaveQueue.Status.WAITING, note = "ブラウザ機能 (WebView) が使えないため、オフライン保存を停止しました") }
             job = null
             stopNow()
             return
@@ -211,8 +220,8 @@ class OfflineService : Service() {
     /** 作品の JS を、画面に出さない WebView で動かす。読み込みが済んだら JS を入れる (Collector と同じ)。 */
     private fun makeRunner(j: SaveQueue.Job): WebView {
         val jobJson = JSONArray(SaveQueue.encode(listOf(j))).getJSONObject(0).toString()
-        // 窓口の合言葉は、ページ本体 (メインフレーム) にだけ入れる。offline-bg.js が読んですぐ消す (iframe には渡らない)
-        val js = NHData.tokenJs + "window.__nhBgT=" + JSONObject.quote(NHData.token) + ";\nwindow.NH_BG_JOB=" + jobJson + ";\n" + AppAssets.siteScripts(this)
+        // 窓口の合言葉は、ページ本体 (最上位のフレームの対応サイト) にだけ入れる。offline-bg.js が読んですぐ消す (iframe には渡らない。NHData.siteOnly)
+        val js = NHData.tokenJs + NHData.siteOnly("window.__nhBgT=" + JSONObject.quote(NHData.token) + ";") + "window.NH_BG_JOB=" + jobJson + ";\n" + AppAssets.siteScripts(this)
         return WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -222,7 +231,7 @@ class OfflineService : Service() {
             addJavascriptInterface(Bridge(j), "NHOffline")
             // 読み込みの見張り・挿絵の通信の止め方・対応サイト以外への移動の禁止は、この client で行う
             // 安全のための決まり (対応サイトの https だけ・止める通信・表示用プロセスの落ち) は HeadlessClient
-            val client = object : HeadlessClient(TAG, "offline", blocker, { ready }) {
+            val client = object : HeadlessClient(TAG, "offline", blocker, { ready }, appCfg::nsfwOn) {
                 private var injected = false
                 var failed = false // 読み込みに失敗して、やり直しを待っている
                 private var tries = 0
@@ -331,6 +340,7 @@ class OfflineService : Service() {
             if (done) "保存しました: ${cur.title}" else "保存を止めました: ${cur.title}",
             "$ok 話を保存しました。$note".trimEnd(),
             cur.title,
+            savedKey = if (done) cur.key else null, // 保存し終えたら、通知のタップでその作品を開く (止まったときは、保存キューから「もう一度」できるよう、キューを開く)
         )
         pump()
     }
@@ -455,7 +465,7 @@ class OfflineService : Service() {
         fun saveImage(site: String, id: String, url: String, referer: String, req: Int, t: String?) {
             if (!authed(t) || !mine(site, id)) return replyImage(req, "{}")
             runBackground("Yomikura-offline-img") {
-                replyImage(req, ImageSaver.save(store, site, id, url, referer, { blocker.shouldBlock(it) }, { mine(site, id) }))
+                replyImage(req, ImageSaver.save(store, site, id, url, referer, ::imageBlocked, { mine(site, id) }))
             }
         }
 
@@ -471,7 +481,7 @@ class OfflineService : Service() {
         /** ページの中で取った挿絵 (base64) を保存する (本文と同じサイトの挿絵用。ImageSaver.saveData を参照) */
         @JavascriptInterface
         fun saveImageData(site: String, id: String, url: String, base64: String, t: String?): String =
-            if (authed(t) && mine(site, id)) ImageSaver.saveData(store, site, id, url, base64, { blocker.shouldBlock(it) }, { mine(site, id) }) else "{}"
+            if (authed(t) && mine(site, id)) ImageSaver.saveData(store, site, id, url, base64, ::imageBlocked, { mine(site, id) }) else "{}"
 
         /** 止めるべきか (中止された・キューから外された)。合言葉が無いときは止める */
         @JavascriptInterface
@@ -538,12 +548,17 @@ class OfflineService : Service() {
 
         /** 通知・帯から開く先 (MainActivity が保存キューの画面を開く) */
         const val ACTION_OPEN_QUEUE = "com.tonbo2339.yomikura.OPEN_QUEUE"
+        /** 「保存しました」の通知から開く先 (MainActivity が保存した作品の画面を開く。作品は Intent の data = SavedLink) */
+        const val ACTION_OPEN_SAVED = "com.tonbo2339.yomikura.OPEN_SAVED"
 
-        /** 動いているサービスに、一時停止・再開・中止・停止を送る (止まっているときは何もしない) */
-        fun send(ctx: Context, action: String) {
+        /** ACTION_CANCEL に付ける、止めたい作品のキー (通知の「中止」には無い = いま保存中のもの) */
+        private const val EXTRA_KEY = "key"
+
+        /** 動いているサービスに、一時停止・再開・中止・停止を送る (止まっているときは何もしない)。key = 中止する作品 */
+        fun send(ctx: Context, action: String, key: String? = null) {
             if (action != ACTION_PAUSE && action != ACTION_RESUME && action != ACTION_CANCEL && action != ACTION_STOP) return
             if (!OfflineStatus.running) return
-            try { ctx.startService(Intent(ctx, OfflineService::class.java).setAction(action)) } catch (e: Exception) { Diag.w(TAG, "send", e) }
+            try { ctx.startService(Intent(ctx, OfflineService::class.java).setAction(action).putExtra(EXTRA_KEY, key)) } catch (e: Exception) { Diag.w(TAG, "send", e) }
         }
 
         /**

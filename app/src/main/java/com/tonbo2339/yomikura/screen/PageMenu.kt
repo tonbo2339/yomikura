@@ -27,14 +27,28 @@ class PageMenu(
     fun show(anchor: View) {
         val web = webView()
         if (SiteUrls.isWorkUrl(web.url)) {
+            if (asking) return // ページの答えを待っている間の 2 度押しで、メニューを 2 つ重ねない
+            asking = true
+            MainThread.handler.postDelayed(askingOver, ASK_MAX_MS) // ページが答えないまま (表示プロセスが落ちたなど) でも、また押せるように
             web.evaluateJavascript("window.nhWorkState ? nhWorkState() : null") { r ->
                 val work = r.toJsonOrNull()
                 // 自動スクロール中か (メニューの項目名を「止める」にするため)
                 web.evaluateJavascript("window.nhAutoScrollOn ? nhAutoScrollOn() : false") { a ->
-                    if (!activity.isFinishing && !activity.isDestroyed) show(anchor, work, a == "true") // 待つ間に画面が閉じていたら出さない (落ちないように)
+                    MainThread.handler.removeCallbacks(askingOver)
+                    asking = false
+                    // 待つ間に画面が閉じた・押したボタンが作り直された (回転など) なら出さない (外れたボタンからは窓を出せず、落ちる)
+                    if (!activity.isFinishing && !activity.isDestroyed && anchor.isAttachedToWindow) show(anchor, work, a == "true")
                 }
             }
         } else show(anchor, null, false)
+    }
+
+    /** メニューの中身を、ページに聞いている途中か */
+    private var asking = false
+    private val askingOver = Runnable { asking = false }
+
+    private companion object {
+        const val ASK_MAX_MS = 1_500L
     }
 
     /** work = ページの nhWorkState() ({inList, saved, url})。作品のページでなければ null */
@@ -47,14 +61,14 @@ class PageMenu(
         val onWork = SiteUrls.isWorkUrl(url)
         // 項目は、見た目 (MainMenu) に渡す「記号・名前・使えるか・動作」の組として作る
         fun action(icon: Int, label: String, enabled: Boolean = true, run: () -> Unit) = MainMenu.Action(icon, label, enabled, run)
-        // 下段の項目は、設定 (上部バー → メニューに出す項目) で出すと選んだものだけ (MenuItems)
+        // 下段の項目は、設定 (上部バー → メニューに表示する項目) で出すと選んだものだけ (MenuItems)
         val st = cfg.settings()
         fun shown(key: String) = MenuItems.on(st, key)
         // 上段 (戻る・進む・再読み込み・先頭へ・末尾へ) と、下段のグループを組み立てて出す
         theme.menu().show(
             anchor,
             top = listOf(
-                action(R.drawable.ic_arrow_back, "戻る", web.canGoBack()) { web.goBack() },
+                action(R.drawable.ic_arrow_back, "戻る", BackNav.steps(web) > 0) { BackNav.back(web) }, // 戻るボタンと同じく、読み込み直して並んだ同じ URL は飛ばす
                 action(R.drawable.ic_arrow_forward, "進む", web.canGoForward()) { web.goForward() },
                 action(R.drawable.ic_refresh, "再読み込み") { web.reload() },
                 action(R.drawable.ic_vertical_align_top, "先頭へ") { aids.scrollTo(end = false) },
@@ -68,7 +82,8 @@ class PageMenu(
                         else if (onWork) add(action(R.drawable.ic_bookmark_add, "この作品を「後で読む」に追加") { addCurrentToList() })
                     }
                     // オフライン保存 (作品のページを #nh-save 付きで開くと、リストからの保存と同じ画面になる)
-                    work?.optString("url")?.takeIf { shown(MenuItems.SAVE) && it.startsWith("https://") }?.let { workUrl ->
+                    // 行き先はページの JS が返した値なので、対応サイトの作品のページだけ (アプリ内ページなどへは移らせない)
+                    work?.optString("url")?.takeIf { shown(MenuItems.SAVE) && it.startsWith("https://") && SiteUrls.isWorkUrl(it) }?.let { workUrl ->
                         val label = if (work.optBoolean("saved")) "オフライン保存を更新" else "この作品をオフライン保存"
                         add(action(R.drawable.ic_download, label) { navigate("$workUrl#nh-save") })
                     }

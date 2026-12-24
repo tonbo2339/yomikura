@@ -67,9 +67,14 @@ function setup() {
   t.view.paint(true, { serial: 5, complete: 3, unfinished: 2 }, '');
   assert.equal(t.root.has('nh-has-filter'), true);
   assert.equal(t.bar.children.length, 4); // すべて + 3 状態
+  // 下の余白は、帯の次に置く空の要素 (body の padding にすると scroll anchoring が止まる)。帯と一緒に出し入れする
+  const pad = t.ctx.document.body.children[1];
+  assert.equal(pad.classList.contains('nh-filter-pad'), true);
+  assert.equal(pad.hidden, false);
   // 隠したら、印も外す (下の余白・お知らせの避けが残らない)
   t.view.paint(false, {}, '');
   assert.equal(t.bar.hidden, true);
+  assert.equal(pad.hidden, true);
   assert.equal(t.root.has('nh-has-filter'), false);
   // 隠れている間のスクロールでは動かさない
   t.scrollTo(300);
@@ -77,6 +82,7 @@ function setup() {
   // 出し直したら、また印が付き、出た状態に戻る
   t.view.paint(true, { serial: 5, complete: 3, unfinished: 2 }, '');
   assert.equal(t.bar.hidden, false);
+  assert.equal(pad.hidden, false);
   assert.equal(t.root.has('nh-has-filter'), true);
 }
 {
@@ -114,5 +120,9 @@ console.log('bar-slide ok');
   const css = fs.readFileSync(fileURLToPath(new URL('../../main/assets/js/ui/ui-style.js', import.meta.url)), 'utf8');
   assert.ok(/html\.nh-has-filter :is\(\.nh-toast,/.test(css));
   assert.ok(!/body:has\(\.nh-filter/.test(css));
+  // 帯を出すときに、body・html の余白 (padding・margin) を変えない (変えたフレームは scroll anchoring が止まり、「戻る」で一覧の位置がずれる)
+  assert.ok(!/nh-has-filter\s+(body|html)?\s*\{[^}]*(padding|margin)/.test(css));
+  assert.ok(!/html\.nh-has-filter\s*\{[^}]*(padding|margin)/.test(css));
+  assert.ok(/\.nh-filter-pad\{display:block;height:72px/.test(css));
 }
 console.log('filter offset css ok');

@@ -52,6 +52,23 @@ const test = (name, fn) => tests.push([name, fn]);
 // 自動更新のジョブの見本 (refresh: true。目次を読んで保存する)。
 const refresh = { site: 'narou', id: 'n1', url: 'https://ncode.syosetu.com/n1/', refresh: true };
 
+test('選んだ話の保存: 話の ID が連番でないサイトだけ、開いているページの目次から並びを取る。読めなくても保存は続ける', async () => {
+  const job = { site: 'kakuyomu', id: '1', url: 'u', eps: [{ ep: '9' }], total: 3 };
+  const orderOf = async (adapter) => {
+    let order;
+    const { finished } = await run(job, {
+      adapter: () => adapter,
+      offlinePlanFrom: (a, w, eps) => ({ eps, todo: eps, total: 3 }),
+      offlineRun: async (a, w, plan) => { order = plan.order; return { ok: 1, failedTotal: 0, fails: 0, blocked: false, lastErr: '', bytes: 1 }; },
+    });
+    assert.equal(finished[0].ok, 1);
+    return order && [...order];
+  };
+  assert.deepEqual(await orderOf({ id: 'kakuyomu', listEpisodes: async () => [{ ep: '7' }, { ep: '9' }] }), ['7', '9']);
+  assert.equal(await orderOf({ id: 'kakuyomu', listEpisodes: async () => { throw new Error('x'); } }), undefined);
+  assert.equal(await orderOf({ id: 'narou', seqEpisodes: true, listEpisodes: async () => [{ ep: '1' }] }), undefined);
+});
+
 test('自動更新: 目次の代わりに確認画面が出ていたら、休止して「止められた」と知らせる', async () => {
   const { finished, marked } = await run(refresh, { isChallenge: () => true });
   assert.equal(finished.length, 1);

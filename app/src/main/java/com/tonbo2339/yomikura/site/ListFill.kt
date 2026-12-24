@@ -50,11 +50,15 @@ class ListFill(private val host: PageJs) {
     private fun shouldStop(): Boolean = ctx.isDestroyed || NHData.nsfwOn(NHData.settings(ctx))
 
     /**
-     * R18 の年齢確認に答えていないとき、答えるよう案内する (アプリの起動 1 回につき、サイトごとに 1 度)。
+     * R18 の年齢確認に答えていないとき、答えるよう案内する (サイトごとに、前に出してから [HINT_EVERY_MS] たったら。
+     * 起動のたびに出すと、答えないと決めた人にも毎回出て、数秒のあいだ画面の下のボタンを覆う)。
      * アプリは年齢確認を自動では押さない。ボタンで、そのサイトの成人向けを開く (年齢確認の画面が出るので、自分で答える)
      */
     private fun hintAdultGate(gate: AdultGate.Gate) {
-        if (!hinted.add(gate)) return
+        val prefs = ctx.getSharedPreferences(HINT_PREFS, android.content.Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong(gate.name, 0L) in 0 until HINT_EVERY_MS) return
+        prefs.edit().putLong(gate.name, now).apply()
         DevLog.eventOf(DevLog.Category.SITE, "adult gate hint", "gate" to gate.name)
         Messages.show(
             ctx, gate.message,
@@ -73,7 +77,11 @@ class ListFill(private val host: PageJs) {
     }
 
     companion object {
-        private val hinted = java.util.Collections.synchronizedSet(HashSet<AdultGate.Gate>())
+        /** 年齢確認の案内を出した時刻 (サイトごと) を置く所。保存データには入れない (この端末だけの記録) */
+        private const val HINT_PREFS = "adult_gate_hint"
+        private const val HINT_EVERY_MS = 30 * 86_400_000L
+        /** 案内した記録を消す (データを全部消したとき) */
+        fun forgetHints(ctx: android.content.Context) { ctx.getSharedPreferences(HINT_PREFS, android.content.Context.MODE_PRIVATE).edit().clear().apply() }
         /** SiteRest の記録で、ハーメルンの R-18 の判別だけを休ませるための名前 (サイトの id ではない) */
         private const val HAMELN_RATING_REST = "hamelnRating"
         /** JS から渡された作品 ID の配列 (JSON)。読めなければ null */

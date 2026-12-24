@@ -55,13 +55,8 @@ window.NH_UI_READPOS = function (ctx) {
     // 保存データの書き込みは 1 回の更新にまとめる (位置・履歴の読み具合・統計)
     NH.update((d) => {
       d.progress = d.progress || {};
-      const hist = (d.history || []).find((x) => x.key === key);
       d.progress[key] = { url: epUrl, ep: epNo, no: epOrd || undefined, y: Math.max(0, y), done, next, at: Date.now() };
-      // 履歴にも、何話目かを覚える (リストから外して読書位置が消えても、「さっき何話まで読んだか」が分かるように。カクヨムは目次から求めた番号)
-      const ordinal = NH.epNumber(d.progress[key]);
-      if (hist) hist.pr = { y: Math.round(Math.max(0, y) * 100) / 100, done, ep: epNo }; // 読書位置が消えても (リストから外す・整理) 「途・未」を出せるよう、履歴にも読み具合を覚える
-      if (hist && ordinal) { hist.epNo = ordinal; hist.epNoEp = epNo; }
-      if (ordinal && (y >= 0.1 || done)) NH.noteEpisodeRead(d, key, ordinal); // 読んだ話 (1 割まで読んだか、最後まで読んだ話) を、その日の記録に足す
+      NH.noteHistoryPos(d, key); // 履歴の行にも、読み具合と何話目かを写す (保存した本文の読書画面と共通)
       if (note) NH.noteRead(d, key, chars);
       NH.pruneProgress(d);
     });

@@ -26,7 +26,7 @@ import java.util.Calendar
  *   - interval: 「静かな時間」の終わり (無ければ 0:00) から hours 時間ごと。静かな時間の中は飛ばす
  *   - times: 指定した時刻だけ
  *
- * 流れ: AlarmManager (時刻どおり。USE_EXACT_ALARM が無い版は 10 分の幅) → BgAlarmReceiver → BgCheckJob (JobScheduler) が画面に出さない WebView で
+ * 流れ: AlarmManager (Android 12 までは時刻どおり。13 以降は 10 分の幅) → BgAlarmReceiver → BgCheckJob (JobScheduler) が画面に出さない WebView で
  * いつもの巡回 (#nh-collect-bg) を動かす → ui.js が NHStore.bgDone(結果) → 前回から話が増えた作品があれば通知。
  * 通知しないとき: 新着が無い / アプリを開いている / アプリの画面で確認してから 1 時間以内。
  */
@@ -38,6 +38,10 @@ object BgCheck {
     private const val KEY_NEXT = "bgNextAt"
     /** これより前に確認が終わっていれば、裏での確認自体を省く (同じ結果になるだけなので) */
     private const val SKIP_IF_CHECKED_MS = 10 * 60_000L
+    /** 予定の時刻から、これより遅れて動き出した確認は省く (圏外などで待たされた分) */
+    private const val MAX_LATE_MS = 60 * 60_000L
+    /** 最後にアラームが鳴った時刻の記録 */
+    private const val KEY_FIRED = "bgFiredAt"
     /** アプリの画面で確認してからこの間は、裏で見つけても通知しない */
     private const val QUIET_AFTER_FG_MS = 60 * 60_000L
 
@@ -134,8 +138,9 @@ object BgCheck {
 
     /**
      * 時刻 at にアラームを掛ける (この版だけのアラームも、同じ決まりで使う)。
-     * 時刻どおりに鳴らす (USE_EXACT_ALARM を付けた版はインストール時に許可される。付けない版は Android 13 以降では許可が無く、10 分の幅になる)。
-     * 使えない端末では 10 分の幅で掛ける (おおよその時刻のアラームは、Android が 1 時間近く遅らせることがあるため使わない)
+     * 時刻どおりに鳴らす (Android 12 までは SCHEDULE_EXACT_ALARM で許可される。13 以降は USE_EXACT_ALARM をどちらの版にも付けないので許可が無い)。
+     * 使えない端末では 10 分の幅で掛ける (おおよその時刻のアラームは、Android が 1 時間近く遅らせることがあるため使わない)。
+     * 10 分の幅のアラームは、充電していない端末の Doze (省電力の待機) の間は、次の保守の時間まで遅れる
      */
     fun setNear(am: AlarmManager, at: Long, pi: PendingIntent) {
         if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
@@ -165,6 +170,8 @@ object BgCheck {
     /** 確認を今すぐ始める (アラームから)。画面のボタンからは呼ばない (連打すると、クールダウン無しで何度もサイトへアクセスしてしまうため)。 */
     fun startNow(ctx: Context) {
         val js = ctx.getSystemService(JobScheduler::class.java)
+        // いつの分の確認かを控える (tooLate)。前の分が圏外で待ったままなら、そのジョブが、この時刻の分も兼ねる
+        prefs(ctx).edit().putLong(KEY_FIRED, System.currentTimeMillis()).apply()
         // 同じ ID で schedule し直すと、動いている確認が止められる (onStopJob)。予約済み・実行中なら、それに任せる
         if (js.getPendingJob(JOB_ID) != null) {
             Log.d(TAG, "startNow: already scheduled or running")
@@ -261,6 +268,15 @@ object BgCheck {
         Notices.post(ctx, Notices.Id.CHALLENGE, n)
     }
 
+    /** 裏での確認を止める (動いている途中・待っている分とも)。次のアラームはそのまま */
+    fun stopJob(ctx: Context) = ctx.getSystemService(JobScheduler::class.java).cancel(JOB_ID)
+
+    /** 最後にアラームが鳴った時刻 (無ければ 0) */
+    fun firedAt(ctx: Context): Long = prefs(ctx).getLong(KEY_FIRED, 0L)
+
+    /** 予定の時刻から遅れすぎた確認か (時刻の無いものは、以前のバージョンが予約した分なので、そのまま動かす) */
+    fun tooLate(at: Long, now: Long): Boolean = at > 0L && now - at > MAX_LATE_MS
+
     /** 確認を省くか (直前に確認したばかり。始めた時刻も数える = 途中で止まった・止められた確認のすぐあとにも、サイトへ続けて行かない)。 */
     fun recentlyChecked(ctx: Context): Boolean =
         CollectCooldown.elapsedMs(CollectCooldown.lastOf(data(ctx)), System.currentTimeMillis()) < SKIP_IF_CHECKED_MS
@@ -280,11 +296,16 @@ class BgAlarmReceiver : BroadcastReceiver() {
     }
 }
 
-/** 端末の再起動 / アプリの更新のあと: アラームは消えているので掛け直す。 */
+/** 端末の再起動 / アプリの更新のあと (アラームは消えている) と、時刻・タイムゾーンが変わったあと (前の時刻のまま鳴る): アラームを掛け直す。 */
 class BgBootReceiver : BroadcastReceiver() {
-    /** 再起動・アプリ更新のあとだけ、次のアラームを掛け直す */
+    /** 決まった知らせのときだけ、次のアラームを掛け直す */
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) BgCheck.reschedule(ctx)
+        if (intent.action in ACTIONS) BgCheck.reschedule(ctx)
+    }
+
+    private companion object {
+        /** マニフェストの intent-filter と同じ */
+        val ACTIONS = setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED)
     }
 }
 
@@ -303,6 +324,7 @@ class BgCheckJob : JobService() {
         if (!Edition.autoExtrasInBackground(this) { doneOne() }) pending.decrementAndGet()
         val startUrl = SiteConfig.collectStartUrl(NHData.obj(this), "bg")
         val skip = when {
+            BgCheck.tooLate(BgCheck.firedAt(this), System.currentTimeMillis()) -> "too late" // 圏外が続いて何時間も待たされた分。いまは「確認しない時間帯」や、確認しない曜日かもしれない (次の時刻の分に任せる)
             BgCheck.recentlyChecked(this) -> "checked recently"
             Collector.anyAlive() -> "checking in the app" // 画面での確認が動いている (確認画面で待っている分も。同じサイトへ 2 つの WebView から続けてアクセスしない)
             Edition.extraCrawling() -> "extra crawling" // この版だけの裏の巡回がサイトを読んでいる (同じ理由)
@@ -318,6 +340,7 @@ class BgCheckJob : JobService() {
             collector = Collector(this, Edition.hostFilter(this), startUrl!!, onChallenge = { site, _ -> BgCheck.challenged(this, site) }) { log ->
                 collector = null
                 try { if (log != null) BgCheck.finish(this, log) } catch (e: Exception) { Diag.e(BgCheck.TAG, "finish", e) }
+                DataSafety.autoSoon(this) // 確認で書き換えた保存データの自動の控え (前の控えから 30 分たっていれば)
                 doneOne()
             }
             true

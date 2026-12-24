@@ -58,8 +58,9 @@ function setup(initial = { readLater: [] }, html = FIX('narou_ranking.html')) { 
     location: { href, hostname: u.hostname, pathname: u.pathname, search: u.search, hash: '', origin: u.origin },
     document, DOMParser: window.DOMParser, setTimeout, clearTimeout, setInterval, URL, console, innerHeight: 800,
     MutationObserver: class { constructor(fn) { observers.push(fn); } observe() {} },
-    // 連載状態の帯 (スクロールで出し入れ) が使う。動かさないので空の物
-    addEventListener() {}, removeEventListener() {}, scrollY: 0,
+    // 連載状態の帯 (スクロールで出し入れ) が使う。動かさないので空の物 (requestAnimationFrame は、基準の位置を次のフレームで読むのに使う)
+    // (requestAnimationFrame があると、押したときの動き (ui-list-burst.js) も動くので、時刻の performance も渡す)
+    addEventListener() {}, removeEventListener() {}, scrollY: 0, requestAnimationFrame: (f) => setTimeout(f, 0), performance,
   };
   // window を自分自身にして、ページと同じ大域の形にする。
   ctx.window = ctx;

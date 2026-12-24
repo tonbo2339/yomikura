@@ -61,7 +61,7 @@ function paintBackupKeep(opts) {
     const ok = el('button', 'btn primary', '保存');
     ok.onclick = () => {
       const n = Number(inp.value);
-      if (!Number.isInteger(n) || n < 1 || n > BACKUP_KEEP_MAX) return snack('1〜' + BACKUP_KEEP_MAX + ' の数で入れてください');
+      if (!Number.isInteger(n) || n < 1 || n > BACKUP_KEEP_MAX) return snack('1〜' + BACKUP_KEEP_MAX + ' の数を入力してください');
       if (n === cur) return snack('いまと同じ数です');
       save(n);
     };

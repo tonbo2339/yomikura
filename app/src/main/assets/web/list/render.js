@@ -16,6 +16,7 @@ function render() {
 function renderList() {
   const d = load();
   paintCheckRow(d);
+  paintSaved(d); // 保存した作品への入り口 (上部のアイコン・通信が無いときの帯。list/saved.js)
   const shown = d.readLater.filter((x) => !NH.nsfwHides(d, x)); // NSFW モードがオンなら R18 の作品は出さない (データは消さない)
   const cnt = { update: shown.filter((x) => kindOf(x) === 'update').length, later: shown.filter((x) => kindOf(x) === 'later').length };
   const favOn = NH.favOn(d); // 設定「お気に入りを使う」がオフなら、タブも ★ も出さない
@@ -84,7 +85,7 @@ function renderList() {
   // 作品が無いときは、検索・絞り込み・タブの理由に合った空の画面を出す
   if (!visible.length) {
     if (terms.length && !inTab.length) {
-      const b = el('button', 'btn', '検索をやめる'); b.onclick = () => closeSearch();
+      const b = el('button', 'btn', '検索を終了'); b.onclick = () => closeSearch();
       root.appendChild(emptyState('search', '「' + ui.q.trim() + '」に一致する作品がありません', '別の言葉や、サイト名・連載状態でも探せます', b));
     } else if (inTab.length) {
       root.appendChild(emptyState('search', '条件に合う作品がありません', '絞り込みを解除してください'));

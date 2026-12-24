@@ -19,7 +19,7 @@ window.NH_UI_SAVE = function (ctx, w) {
     history.back();
   };
   // 保存した作品の画面 (オフライン) を開く
-  const open = () => location.replace(NH.OFFLINE_URL + '?w=' + encodeURIComponent(key));
+  const open = () => location.replace(NH.savedUrl(key));
   // 画面を作り直す。buttons: [[文字, 押したとき, 'sub' (控えめ)]]
   const screen = (title, lines, buttons, spin) => {
     body.textContent = '';
@@ -201,5 +201,20 @@ window.NH_UI_SAVE = function (ctx, w) {
       mk('p', 'wt', plan.title),
       added ? added + ' 話を保存キューに入れました。' + (mobileOk || !NH.flag(d0, 'offlineWifiOnly', false) || NH.off.onUnmetered() ? '画面を離れても続きます' : 'Wi-Fi につながると始まります') : 'すでに保存キューにあるか、この作品は保存できません',
     ], [['保存キューを開く', () => location.replace(NH.QUEUE_URL)], ['戻る', back, 'sub']], added ? 'ok' : false);
+    if (added) watchSaved(chosen.map((e) => String(e.ep)), plan.title);
   })();
+
+  // 選んだ話が保存し終わったか、数秒おきに作品の目録 (NH.off.meta) を見て、そろったら「読む」の画面に替える。
+  // 保存は端末のサービスが進めるので、この画面には知らせが来ない。画面を閉じた (別のページへ移った) ら止まる
+  function watchSaved(want, title) {
+    const timer = setInterval(() => {
+      if (!body.isConnected) return clearInterval(timer);
+      const have = new Set(((NH.off.meta(adapter.id, w.id) || {}).eps || []).map((e) => String(e.ep)));
+      if (!want.every((ep) => have.has(ep))) return;
+      clearInterval(timer);
+      // 読むのは、保存した本文の続きの話 (リストの「オフラインで読む」と同じ = NH.savedResumeUrl)
+      screen('保存しました', [mk('p', 'wt', title), want.length + ' 話を保存しました。通信なしで読めます'],
+        [['読む', () => location.replace(NH.savedResumeUrl(NH.load(), key) || NH.savedUrl(key))], ['戻る', back, 'sub']], 'ok');
+    }, 2000);
+  }
 };

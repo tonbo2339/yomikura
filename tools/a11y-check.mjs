@@ -9,14 +9,10 @@
 // 画面の読み込み中に JS の例外が出たときも失敗にする (版によってだけある画面の差し込みが、ほかの版で壊れていないかの確認にもなる)。
 // 設定の画面は、ページごとに開いて検査する。ネイティブの窓口 (NHStore など) は無いので、中身が空の状態の画面を検査することになる。
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { FIXED_PAGES, editions, read, serve, settingsIds } from './app-pages.mjs';
 
-// ROOT はプロジェクトのルート (tools/ の 1 つ上)。SRC は版の元になる app/src。
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SRC = path.join(ROOT, 'app/src');
 // playwright / axe-core は、カレントのフォルダから探す (npm i --no-save は、そこで入れる)。
 const require = createRequire(path.join(process.cwd(), 'x.js'));
 // 検査した画面の数 (0 なら、画面が見つからなかったとして失敗にする)。
@@ -30,37 +26,7 @@ try {
   console.error('playwright と axe-core が見つかりません: npm i --no-save playwright axe-core');
   process.exit(2);
 }
-
-// 版 = app/src の main とテスト以外のフォルダ (画面の部品が無い版もある)。1 つも無ければ main だけを検査する
-const found0 = fs.readdirSync(SRC).filter((d) => d !== 'main' && !/^test/i.test(d) && fs.statSync(path.join(SRC, d)).isDirectory());
-const editions = found0.length ? found0 : ['main'];
-// 版の画面の置き場: 版のフォルダ → main の順に探す (版に無い画面は main から取る)。
-const rootsOf = (ed) => [path.join(SRC, ed, 'assets/web'), path.join(SRC, 'main/assets/web')];
-// 版の置き場から name の中身を読む。無い・外へ出るパスは null。
-const read = (ed, name) => {
-  if (!name || name.startsWith('/') || name.includes('..') || name.includes('//')) return null; // Kotlin の Includes と同じ決まり
-  for (const r of rootsOf(ed)) { const p = path.join(r, name); if (fs.existsSync(p) && fs.statSync(p).isFile()) return fs.readFileSync(p, 'utf8'); }
-  return null;
-};
-// <!--#include 名前--> の書式。展開のときに名前を取り出す。
-const INCLUDE = /<!--#include ([A-Za-z0-9._/-]+)-->/g;
-// include を中身に置き換える。入れ子は深さ 4 まで (超えた分は消す)。
-const expand = (ed, html, depth = 0) => depth >= 4 ? html.replace(INCLUDE, '') : html.replace(INCLUDE, (_, n) => { const b = read(ed, n); return b === null ? '' : expand(ed, b, depth + 1); });
-// 画面の head に差し込む版の設定 (window.NH_EDITION)。アプリが版ごとに渡す値と同じ形。
-const EDITION_JS = '<script>window.NH_EDITION={"ads":"hide","r18OptIn":true,"appName":"x","backupApp":"x"};</script>';
-
-// 版ごとの画面を、ローカルの HTTP サーバーで配る (/ は設定の画面)。
-function serve(ed) {
-  return http.createServer((q, r) => {
-    const u = q.url.split('?')[0], name = u === '/' ? 'settings.html' : u.slice(1);
-    const asset = u.startsWith('/js/') ? path.join(SRC, 'main/assets', u) : null;
-    if (asset && fs.existsSync(asset)) { r.setHeader('Content-Type', 'text/javascript'); return r.end(fs.readFileSync(asset)); }
-    const text = read(ed, name);
-    if (text === null) { r.statusCode = 404; return r.end(); }
-    r.setHeader('Content-Type', name.endsWith('.html') ? 'text/html; charset=utf-8' : name.endsWith('.css') ? 'text/css' : name.endsWith('.js') ? 'text/javascript' : 'image/svg+xml');
-    r.end(name.endsWith('.html') ? expand(ed, text).replace('<head>', '<head>' + EDITION_JS) : text);
-  }).listen(0);
-}
+// 版の見つけ方・画面の組み立て方・配り方は app-pages.mjs (見た目の差分のチェックと共用)
 
 const browser = await playwright.chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 const found = new Map();
@@ -88,7 +54,7 @@ for (const ed of editions) {
   for (const scheme of ['light', 'dark']) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: scheme });
     // 固定の画面 (設定以外)。その版に無い画面は読めないので飛ばす。
-    for (const name of ['list.html', 'offline.html', 'queue.html', 'welcome.html', 'error.html']) {
+    for (const name of FIXED_PAGES) {
       if (read(ed, name) === null) continue;
       const p = await ctx.newPage(); watch(`${ed}/${scheme}/${name}`, p);
       await p.goto(`${base}/${name}`); await p.waitForTimeout(300);
@@ -97,7 +63,7 @@ for (const ed of editions) {
     const p = await ctx.newPage(); watch(`${ed}/${scheme}/settings`, p);
     await p.goto(`${base}/`); await p.waitForTimeout(300);
     // 設定の画面の名前: section.page の id から、先頭 2 文字 (接頭辞) を外したもの。
-    const ids = await p.evaluate(() => [...document.querySelectorAll('section.page')].map((s) => s.id.slice(2)));
+    const ids = await settingsIds(p);
     // 設定の各画面を show() で開いてから検査する (描けなかった画面は次へ)。
     for (const id of ids) { await p.evaluate((i) => { try { show(i); } catch (e) { /* 描けなかった画面は次へ */ } }, id); await p.waitForTimeout(60); await audit(`${ed}/${scheme}/settings:${id}`, p); }
     await ctx.close();
@@ -115,5 +81,25 @@ if (jsErrors.length) { console.log('\n画面の JS で例外が出ました:'); 
 // 1 画面も検査できなかったら、画面が見つからないとして終了コード 2。
 if (!checked) { console.error('検査した画面が 0 です (画面が見つかりません)'); process.exit(2); }
 console.log(found.size ? `\n違反 ${found.size} 種類 (${checked} 画面を検査)` : `違反なし (版: ${editions.join(', ')} / ライト・ダーク / ${checked} 画面を検査)`);
+
+// --known <ファイル>: 既知の違反の一覧と比べ、新しい違反だけを失敗にする (前からある違反で、ほかの変更のチェックを止めないため)。
+// --update-known <ファイル>: いまの違反を、その一覧に書き込む。違反は「ルール | 画面 | 場所」で見分ける (版とライト / ダークは区別しない)。
+const argOf = (flag) => { const i = process.argv.indexOf(flag); return i >= 0 ? process.argv[i + 1] : null; };
+const knownFile = argOf('--known'), updateFile = argOf('--update-known');
+const keyOf = (id, hit) => { const [label, node] = hit.split(' | '); return `${id} | ${label.split('/').slice(2).join('/')} | ${node.split(' :: ')[0]}`; };
+const current = [...new Set([...found].flatMap(([id, v]) => v.hits.map((h) => keyOf(id, h))))].sort();
+if (updateFile) {
+  fs.writeFileSync(updateFile, ['# ヨミクラのアクセシビリティの既知の違反 (tools/a11y-check.mjs --update-known で書いた)。直したら書き直す', ...current].join('\n') + '\n');
+  console.log(`既知の違反を書き込みました: ${current.length} 件 (${updateFile})`);
+  process.exit(jsErrors.length ? 1 : 0);
+}
+if (knownFile) {
+  const known = fs.existsSync(knownFile) ? fs.readFileSync(knownFile, 'utf8').split(/\r?\n/).filter((l) => l && !l.startsWith('#')) : [];
+  const added = current.filter((k) => !known.includes(k)), fixed = known.filter((k) => !current.includes(k));
+  if (fixed.length) { console.log(`\n直った既知の違反 ${fixed.length} 件 (--update-known で一覧から外す):`); fixed.forEach((k) => console.log('   ', k)); }
+  if (added.length) { console.log(`\n新しい違反 ${added.length} 件:`); added.forEach((k) => console.log('   ', k)); }
+  else console.log(`\n新しい違反はありません (既知 ${known.length} 件)`);
+  process.exit(added.length || jsErrors.length ? 1 : 0);
+}
 // 違反か画面の JS の例外があれば終了コード 1 (CI などで失敗にする)。
 process.exit(found.size || jsErrors.length ? 1 : 0);

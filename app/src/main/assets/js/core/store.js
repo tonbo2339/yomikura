@@ -4,7 +4,7 @@ window.NH.define('store', function (NH, T) { // T = 保存データの窓口に�
   // サイトごとに origin が違うので、localStorage ではなく Kotlin 側 (NHStore) に置く。
   // アプリ内ページ (リスト / 設定) もこのファイルを読み込んで同じ関数を使う。
   // データ形式:
-  //   settings.menuItems: {項目: true/false}  ⋮ メニューに出す項目 (項目と初期値は Kotlin の MenuItems。未設定は初期値。診断だけ初期値オフ)
+  //   settings.menuItems: {項目: true/false}  ⋮ メニューに表示する項目 (項目と初期値は Kotlin の MenuItems。未設定は初期値。診断だけ初期値オフ)
   //   readLater: [{key, site, id, url, title, addedAt, kind('update'|'later'), unread, lastEp, total, totalAt, totalTry, r18, urlAt, memo, tag, sub, status}]  (total = 全話数、作品ページを開いたときに覚える。totalAt は覚えた時刻、totalTry は全話数を読みにいった時刻 = 読めなかったときも 1 日は読み直さない)
   //              status: 連載状態 serial | complete | short (分かったときだけ。ランキング・検索の一覧と作品ページから。リストの絞り込み用)
   //              cat: なろうのブックマークのカテゴリ番号 (更新の確認で取り込んだ作品。カテゴリを絞って確認したとき、ほかのカテゴリの作品をリストから外さないため)
@@ -64,11 +64,22 @@ window.NH.define('store', function (NH, T) { // T = 保存データの窓口に�
     });
   };
   let cache = null;
+  // 版の問い合わせは窓口の呼び出し (アプリ本体の返事を待つ間、ページの処理が止まる。Pixel 9 で 1 回 0.6〜4ms) なので、
+  // 同じ処理の続き (1 つのタスク) の中では 1 回だけにする。タスクが終わると (マイクロタスク) 忘れる。
+  // 書き込み (NH.update) は、これまでどおり毎回窓口に版を聞いて確かめる (ほかが書いていたら書かない)
+  let taskVersion = null;
+  const versionNow = (s) => {
+    if (taskVersion === null) {
+      taskVersion = s.version();
+      Promise.resolve().then(() => { taskVersion = null; });
+    }
+    return taskVersion;
+  };
   // 保存データを読む (版が変わらない間は使い回す。読み取り専用として返す)
   NH.load = function () {
     const s = window.NHStore;
     if (!s || !s.version) return loadFresh();
-    const v = s.version();
+    const v = versionNow(s);
     if (!cache || cache.v !== v) {
       const d = loadFresh();
       cache = lastOk ? { v, d } : null; // 読めなかった・空のときは控えない (上の lastOk)
@@ -173,6 +184,8 @@ window.NH.define('store', function (NH, T) { // T = 保存データの窓口に�
   NH.unreadable = false;
   // 外のリンクの作品を「後で読む」に追加して戻る: アプリに知らせる (窓口には合言葉を添える)
   NH.laterBack = function (result) { if (window.NHStore && window.NHStore.laterBack) window.NHStore.laterBack(result, T); };
+  // このページ (url) の作品を「後で読む」に追加してよいか (利用者がアプリのシートで「追加して…」を選んだ作品だけ。1 回だけ true。StoreBridge.takeLater)
+  NH.takeLater = function (url) { return !!(window.NHStore && window.NHStore.takeLater && window.NHStore.takeLater(url, T)); };
   // 巡回 (ui/ui-collect.js) が、Kotlin の巡回の窓口 (Collector) を呼ぶ入口。合言葉を添える (添えない呼び出しは窓口が無視する。広告などの別フレームから呼ばれないため)。
   // 呼べるのはここに並べたものだけ。窓口が無いページ (ふつうのブラウザ・アプリ内ページ) では何もしない (undefined)
   const COLLECT_CALLS = ['bgDone', 'challenge', 'progress', 'isSplit', 'devLog'];
@@ -212,6 +225,7 @@ window.NH.define('store', function (NH, T) { // T = 保存データの窓口に�
           // 窓口から全体を受け取り直して解析し直す (保存データ 46 KB で 1 回 10〜15ms。読む位置は数秒ごとに書く)。
           // 読み込みと同じ形にするため、書いた文字から作り直して整える (d は呼び出し側に返すので、控えに使わない)
           try { cache = { v: v + 1, d: NH.sanitize(JSON.parse(raw)) }; } catch (e) { cache = null; }
+          taskVersion = null; // 書いて版が進んだので、同じタスクの次の NH.load は窓口に聞き直す
           return d;
         }
       }

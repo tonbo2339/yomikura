@@ -12,6 +12,7 @@
   .topnav svg { width: 24px; height: 24px; fill: currentColor; }
   .ep-title { font-size: 14px; word-break: break-all; }
   .ep .state { font-size: 12px; color: var(--accent-text); flex: none; }
+  .ep.read .ep-title { color: var(--sub); } /* 読んだ話 (読書位置の話より前・読み終えた話) は薄く (work.js) */
   .actions-row { display: flex; gap: 8px; margin: 14px 0 4px; flex-wrap: wrap; }
   .actions-row .btn { flex: 1 0 auto; padding: 0 14px; font-size: 14px; white-space: nowrap; } /* 文字の幅より縮めず、入りきらなければ 2 段に折り返す */
 
@@ -25,7 +26,7 @@
   .rbar { transition: transform .22s ease; }
   body.bars-hidden .rbar.top { transform: translateY(-100%); }
   body.bars-hidden .rbar.bottom { transform: translateY(100%); }
-  /* バーを隠す設定のとき (body.bars-overlay): 本文は画面いっぱいのまま、バーを半透明で上に重ねる (Kindle のように、タップで出し入れ) */
+  /* 縦書きのとき (body.bars-overlay): 本文は画面いっぱいのまま、バーを半透明で上に重ねる (Kindle のように、タップで出し入れ。横書きは重ねない = reader.js) */
   body.bars-overlay.bars-opaque .rbar { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
   body.bars-overlay:not(.bars-opaque) .rbar { background: color-mix(in srgb, var(--surface) 84%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
   .rbar .name { flex: 1; min-width: 0; font-size: 13px; color: var(--sub); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -49,7 +49,7 @@ class BarController(
     /** 左右のバーを重ねて出すときの、ページの箱とバーを入れる重ね箱 */
     private val host by lazy { FrameLayout(activity) }
 
-    /** 「端からスワイプで出す」(settings.barEdge)。触りのたびに読まないよう、控えを持つ (refreshEdge で更新) */
+    /** 「端からスワイプで表示」(settings.barEdge)。触りのたびに読まないよう、控えを持つ (refreshEdge で更新) */
     var edgeOn = false
         private set
     private var lastExclusion: List<Rect> = emptyList()
@@ -61,6 +61,16 @@ class BarController(
 
     /** 本文に重ねている上のバーの高さ (px。重ねていない・隠れているときは 0)。検索バーと本文の位置の元 */
     private var barOverPx = 0
+
+    /**
+     * ページが状態バーの下に潜った量を知らせるとき (StatusTuck) の、状態バーの高さ (px)。上のタブバーをスクロールで隠すときだけ。
+     * 左右のバー・「端からスワイプで表示」のときは、ページがいつも状態バーの下から始まる作りなので 0
+     * (知らせると、ページの先頭でもサイトのヘッダーが下がって本文に重なる)。描く前に毎回呼ばれるので、広げていなければ先に 0 を返す
+     */
+    fun statusTuckPx(): Int {
+        val px = fullscreen.statusScrimPx
+        return if (px > 0 && attached && topBar.onTop && !edgeOn) px else 0
+    }
 
     /** 画面の組み立て (buildLayout) が作った部品を受け取る。これ以降、バーの操作ができる */
     fun attach(topBar: TopBar, root: LinearLayout, column: LinearLayout, contentFrame: FrameLayout, findBar: FindBar, handle: BarHandle, edgeReveal: EdgeReveal) {
@@ -95,7 +105,7 @@ class BarController(
      * 新しいページが始まった (縦書きの見込みは ReaderMode.onPageStarted が立てたあと)。縦書きなら上のバーを本文に重ねる。
      * 新しいページは、バーを出した状態で始める。ただし縦書きで読むページ (サイトの話ページ・保存した作品。ページ移動・直接開いたときも) は、隠した状態で始める
      * (出すのは、本文のタップと、戻す向きのスクロールだけ)。保存した作品は、「スクロールで隠す」のときだけ (「常に表示」なら、バーは出したまま)。
-     * 「端からスワイプで出す」のときは、いつも隠した状態で始める
+     * 「端からスワイプで表示」のときは、いつも隠した状態で始める
      */
     fun onPageStarted(url: String?, giveUpAfterMs: Long) {
         lastInsetCss = "" // 新しい文書には、前の文書に送った値は届いていない (履歴から戻ったページが、古い余白のままにならないように)
@@ -145,10 +155,22 @@ class BarController(
     /** テーマ・回転・窓の大きさが変わったとき: バー・検索バーを塗り直し、置き直す (画面は作り直さない) */
     fun onConfigurationChanged() {
         if (!attached) return
-        topBar.scroll.onResized() // 回転・窓の大きさの変更 (orientation|screenSize もここへ来る)
+        // 縦書き・保存した本文の画面で、ページが隠しているバー。作り直すと出てしまう (fill の showNow) が、ページの JS は隠したつもりのままなので、あとで隠し直す
+        val hiddenByPage = topBar.onTop && topBar.hidden && (gate.reader || mode.siteBarHidden)
+        topBar.scroll.onResized() // 回転・窓の大きさの変更 (分割画面・折りたたみも、作り直さずにここへ来る)
         topBar.applyColors(root, activity.window, gate.queue)
         topBar.fill()
+        if (topBar.overlayRail && topBar.railCompact != cfg.railCompact(activity.resources.configuration.smallestScreenWidthDp)) arrangeBar() // 折りたたみの開閉で、左右のバーの縦の長さ (自動) が変わる
+        applyBarOverlay() // 本文に重ねたバーの地の色も、テーマに合わせる
+        pushTopInset()
         updateHandle() // 画面の高さが変わると、小さなボタンの縦の位置 (px) も置き直す
+        // 隠し直すのは、作り直したバーの高さが決まってから (縮めて隠していたバーは、いま測ると 0 で、隠せない。段の数が変わったときも、新しい高さで隠す)
+        if (hiddenByPage) root.post {
+            if (!attached || !(gate.reader || mode.siteBarHidden)) return@post // 待つ間に、別のページへ移った
+            topBar.hideNow()
+            pushTopInset()
+            updateHandle()
+        }
         findBar.applyColors(theme.pal.bg, theme.pal.text, theme.pal.subtext) // ページ内検索のバーも塗り直す
     }
 
@@ -295,7 +317,7 @@ class BarController(
     // ---- 出し入れ ----
 
     /**
-     * 「端からスワイプで出す」(settings.barEdge) の状態を、いまの画面に合わせる。オンなら、サイトのページもアプリ内のページ (リスト・設定) も隠しておく
+     * 「端からスワイプで表示」(settings.barEdge) の状態を、いまの画面に合わせる。オンなら、サイトのページもアプリ内のページ (リスト・設定) も隠しておく
      * (目印の棒かボタン・端のスワイプで出せる)。ページを開いた・バーの設定が変わったときに呼ぶ (高さが決まってから隠せるよう post する)
      */
     fun applyEdgeMode() {

@@ -44,7 +44,8 @@ function openSheet(key) {
     // 話が 1 つも無い (保存が途中で止まった・空の) ときは、読むボタンを出さず「オフラインに保存」にする
     const savedEps = ((NH.off.meta(it.site, it.id) || {}).eps || []).length;
     const row = el('div', 'actions');
-    if (savedEps) act('book', 'オフラインで読む (' + savedEps + ' 話)', () => (location.href = 'offline.html?w=' + encodeURIComponent(key)), row);
+    // 読むは、カードを押したとき (続きから) と同じく、保存した本文の続きの話を開く (保存した目次は、読む画面の「目次」から)
+    if (savedEps) act('book', 'オフラインで読む (' + savedEps + ' 話)', () => (location.href = NH.savedResumeUrl(d, key) || NH.savedUrl(key)), row);
     act('download', savedEps ? '追加・更新を保存' : 'オフラインに保存', () => openUrl(workUrl + '#nh-save'), row);
     sh.appendChild(row);
   }
@@ -74,6 +75,17 @@ function openSheet(key) {
   ok.onclick = () => closeSheet(true);
   dr.append(del, ok);
   sh.appendChild(dr);
+  // まとめて削除する選択モードへ (この作品を選んだ状態で始める)
+  if (ui.visible.length > 1) {
+    const many = el('button', 'btn block sheet-many', '複数の作品を選んで削除');
+    // シートは履歴を戻して閉じる (closeSheet)。戻り終えてから始める (先に始めると、履歴のスクロールの復元で、合わせた位置がずれる)
+    many.onclick = () => {
+      const start = () => requestAnimationFrame(() => beginSelect(key));
+      if (history.state && history.state.nhSheet) addEventListener('popstate', start, { once: true }); else start();
+      closeSheet(true);
+    };
+    sh.appendChild(many);
+  }
 
   // 外側のタップや「戻る」で閉じたときも、メモとジャンルは保存する
   ui.sheetSave = () => {

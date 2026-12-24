@@ -124,9 +124,23 @@ object ImageSaver {
 
     /** 自分の端末や家の中 (127.x・10.x・192.168.x など) を指す名前か。挿絵の取得先にさせない (見つからない名前も取らない) */
     private fun pointsInside(host: String): Boolean = try {
-        java.net.InetAddress.getAllByName(host).any { it.isLoopbackAddress || it.isSiteLocalAddress || it.isLinkLocalAddress || it.isAnyLocalAddress }
+        java.net.InetAddress.getAllByName(host).any(::isInside)
     } catch (e: Exception) {
         true
+    }
+
+    /**
+     * 外 (インターネット) ではないアドレスか: ループバック・家の中 (10/8・172.16/12・192.168/16)・リンクローカル・未指定・マルチキャスト、
+     * IPv6 のユニークローカル (fc00::/7)、携帯回線などの共有アドレス (CGNAT 100.64.0.0/10)。後の 2 つは isSiteLocalAddress が見ない (セキュリティ監査 2026-12-13)
+     */
+    internal fun isInside(a: java.net.InetAddress): Boolean {
+        if (a.isLoopbackAddress || a.isSiteLocalAddress || a.isLinkLocalAddress || a.isAnyLocalAddress || a.isMulticastAddress) return true
+        val b = a.address
+        return when (a) {
+            is java.net.Inet6Address -> (b[0].toInt() and 0xfe) == 0xfc
+            is java.net.Inet4Address -> (b[0].toInt() and 0xff) == 100 && (b[1].toInt() and 0xc0) == 64
+            else -> false
+        }
     }
 
     /** 上限を超える・期限 (deadline の時刻) を過ぎたら null (大きすぎる物・遅すぎる物は読み切らない) */

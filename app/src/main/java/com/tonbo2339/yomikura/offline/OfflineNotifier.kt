@@ -59,20 +59,23 @@ class OfflineNotifier(private val ctx: Context) {
         return b.build()
     }
 
-    /** 終わった・止まったときのお知らせ (タップで保存キューの画面)。 */
-    fun done(head: String, text: String, sub: String?) {
+    /** 終わった・止まったときのお知らせ。タップで、savedKey (保存し終えた作品) があればその作品の保存した画面、無ければ保存キューの画面。 */
+    fun done(head: String, text: String, sub: String?, savedKey: String? = null) {
         val n = Notices.builder(ctx, Notices.Channel.OFFLINE_DONE)
             .setContentTitle(head)
             .setContentText(text)
             .setSubText(sub)
             .setAutoCancel(true)
-            .setContentIntent(openApp())
+            .setContentIntent(savedKey?.let(::openSaved) ?: openApp())
             .build()
         Notices.post(ctx, Notices.Id.OFFLINE_DONE_BASE + (doneCount.incrementAndGet() % 50), n)
     }
 
     /** 通知をタップしたときに、保存キューの画面を開く PendingIntent */
     private fun openApp(): PendingIntent = Notices.openApp(ctx, REQ_OPEN, OfflineService.ACTION_OPEN_QUEUE)
+
+    /** 通知をタップしたときに、保存し終えた作品の画面を開く PendingIntent (作品ごとに data が違うので、通知が複数出ても混ざらない)。キーの形が違えば null */
+    private fun openSaved(key: String): PendingIntent? = SavedLink.data(key)?.let { Notices.openApp(ctx, REQ_OPEN, OfflineService.ACTION_OPEN_SAVED, it) }
 
     /** 通知のボタンから、保存サービスへ操作 (action) を送る PendingIntent */
     private fun serviceAction(action: String, req: Int): PendingIntent =

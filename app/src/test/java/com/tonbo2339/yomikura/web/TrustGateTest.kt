@@ -15,6 +15,18 @@ class TrustGateTest {
         assertFalse(p.settings || p.queue || p.reader)
     }
 
+    @Test fun meetは両方が持つ権限だけを残す() {
+        val app = TrustGate.classify("https://yomikura.local/settings.html")
+        val site = TrustGate.classify("https://kakuyomu.jp/")
+        val m = app.meet(site)
+        assertFalse(m.app)
+        assertTrue(m.trusted)
+        assertFalse(m.settings)
+        assertEquals(m, site.meet(app)) // 順番によらない
+        assertEquals(app, app.meet(app))
+        assertEquals(TrustGate.Page.NONE, app.meet(TrustGate.Page.NONE))
+    }
+
     @Test fun 画面ごとの印() {
         assertTrue(TrustGate.classify("https://yomikura.local/settings.html").settings)
         assertTrue(TrustGate.classify("https://yomikura.local/settings.html#top").settings)

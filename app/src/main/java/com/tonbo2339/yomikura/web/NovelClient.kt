@@ -55,11 +55,11 @@ class NovelClient(
         val main = request.isForMainFrame
         // 起動して最初のページは、onPageStarted (画面のスレッド) より先にページの JS が動くことがある (インストール直後など、画面のスレッドが混んでいるとき)。
         // そのままだと窓口が「信頼しないページ」として空を返し、リストが空で描かれる。まだ前のページが無いうちだけ、最初のページの URL で先に決める
-        if (!gate.started && main) gate.set(request.url.toString())
+        if (!gate.started && main) gate.firstLoad(request.url.toString())
         // 信用しないページへ移るときは、読み込みの前 (転送の 1 回ごとにも呼ばれる) に、ここで窓口を閉じる。
         // onPageStarted は画面のスレッドに遅れて届くので、それまでの間に新しいページの JS が、前のページ (アプリ内ページなど) の扱いで窓口を使えてしまうため。
         // 開くのはここではしない (開くのは onPageStarted。読み込まれなかった移動で、窓口が開いたままにならないように)
-        if (gate.started && main) gate.navigating(request.url.toString()) // 信頼するほかのサイトへ移るときも、URL は先に新しいページのものにする (前のページの URL のまま窓口が答えないため)
+        if (gate.started && main) gate.begin(request.url.toString()) // 確定 (onPageStarted) までは「移動の途中」(認証アプリのコードを渡さない・注入しない。PageGate.pending)
         if (gate.started && main && !TrustGate.classify(request.url.toString()).trusted) gate.close()
         // アプリ内ページから対応サイトへ移るときも、読み込みの前に「アプリ内ページだけの窓口」(全データの削除など) を外す (理由は上と同じ。PageGate.leaveApp)
         else if (gate.started && main && host != TrustGate.APP_HOST && gate.app) gate.leaveApp(request.url.toString())
@@ -69,6 +69,8 @@ class NovelClient(
             // (アプリ内ページへは、アプリ内ページか対応サイトのページからだけ移れる、の決まりをすり抜けないように)
             if (main && request.method != "GET") return AppAssets.forbidden()
             val path = request.url.path.orEmpty()
+            // アプリ内ページ (HTML。合言葉が入る) は主フレームにだけ返す (対応サイトの上の広告などの iframe に読み込ませない)
+            if (!main && AppAssets.isPagePath(path)) return AppAssets.forbidden()
             // 保存した挿絵 (読む画面が /offline-img/<サイト>/<ID>/<名前> で指す)。アプリ内ページからだけ
             // (サイトのページが <img> で保存した作品の有無を探れないようにする)
             if (path.startsWith("/offline-img/")) {
@@ -84,7 +86,7 @@ class NovelClient(
                     gate.app -> name
                     else -> ""
                 }
-                return AppAssets.customFont(fonts, id)
+                return AppAssets.customFont(fonts, id, corsOrigin(request))
             }
             return AppAssets.appAsset(ctx, path.trimStart('/').ifEmpty { "list.html" })
         }
@@ -99,6 +101,14 @@ class NovelClient(
         }
         return null
     }
+
+    /**
+     * フォントの CORS で許す要求元 (Origin ヘッダー)。対応サイトの https かアプリ内ページのときだけ、その origin を返す。
+     * それ以外 (広告の iframe・Origin なし・"null") は null (CORS を許さない = fetch で中身を読ませない)
+     */
+    private fun corsOrigin(request: WebResourceRequest): String? =
+        request.requestHeaders.entries.firstOrNull { it.key.equals("Origin", ignoreCase = true) }?.value
+            ?.takeIf { TrustGate.classify(it).trusted }
 
     /** ページ内のリンクで移動するとき、止めるかどうかを決める。止めたら true (今のページに留まる) */
     // intent:// などの外部スキームは無視する
@@ -133,10 +143,11 @@ class NovelClient(
 
     /**
      * 移動をやめた (今のページに留まる)。shouldInterceptRequest で、信用しない移動先のために先に閉じた窓口を、
-     * 今のページの扱いに戻す (戻さないと、今のページで読書位置などが書けなくなる)。true を返す
+     * 今のページの扱いに戻す (戻さないと、今のページで読書位置などが書けなくなる)。true を返す。
+     * WebView.url だけで戻さない (loadUrl の移動中は行き先を返すので、今のページにアプリ内ページの扱いを渡してしまう。PageGate.restore)
      */
     private fun cancelled(view: WebView, request: WebResourceRequest): Boolean {
-        if (request.isForMainFrame) gate.set(view.url)
+        if (request.isForMainFrame) gate.restore(view.url)
         return true
     }
 
@@ -181,7 +192,7 @@ class NovelClient(
     /** 新しいページが始まったとき、ページの扱いを決め直して画面へ知らせる。 */
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         Log.d(TAG, "page $url")
-        gate.set(url)
+        gate.commit(url)
         gate.started = true
         if (url != null && Uri.parse(url).host != TrustGate.APP_HOST) shownErrorFor = null // 新しく読み込む (「もう一度読み込む」も) ので、置き換えの判定をやり直す
         events.onPageStarted()
@@ -207,16 +218,16 @@ class NovelClient(
             showError(view, failed, lastHttpError?.takeIf { it.first == failed }?.let { "HTTP ${it.second}" }.orEmpty())
         }
         // 合言葉と画面の部品は、対応サイトの https のページにだけ入れる (アプリ内ページは core/ と app.js を自分で読み込むので入れない)。
-        // サーバー側の転送で別のサイトに着いていることもあるので、終わったときの URL でもう一度確かめる
-        // 終わったときの URL で、ページの扱い (page) を直す (サーバーの転送で別のサイトに着いていることがある)
-        val page = TrustGate.classify(url)
-        // 信用しないページへの移動のために閉じたあとなら、開け直さない (これは前のページの遅れて届いた知らせかもしれない。PageGate.closedForNavigation)
-        if (page != gate.page && !gate.closedForNavigation) {
-            gate.page = page
-            events.onPageKindChanged()
+        // 次のページへの移動の途中 (PageGate.pending) なら、扱いも注入も触らない: これは前の文書の遅れて届いた知らせかもしれず、
+        // いま WebView にある文書は、もう次の (信用しない) 文書かもしれない (そこに合言葉を入れない)
+        if (!gate.pending) {
+            // 終わったときの URL で、扱いを下げる (上げるのは onPageStarted の確定だけ。PageGate.lower)
+            if (gate.lower(url)) events.onPageKindChanged()
+            gate.navigating(url) // 転送の先の URL で揃える (目安の URL)
+            // 終わったページと、いま WebView にあるページの両方が対応サイトのときだけ入れる。注入 JS の合言葉は、実行する文書の上でも
+            // 「最上位のフレーム・対応サイトの https」をもう一度確かめてから入る (NHData.tokenJs)
+            if (TrustGate.classify(url).injectable && TrustGate.classify(view.url).injectable) view.evaluateJavascript(injectedJs, null)
         }
-        gate.navigating(url) // 転送の先の URL で揃える (page と同じページを指す)
-        if (page.injectable) view.evaluateJavascript(injectedJs, null)
         events.onPageFinished(url)
     }
 

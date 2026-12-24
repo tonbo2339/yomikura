@@ -10,6 +10,8 @@ import com.tonbo2339.yomikura.SiteConfig.LOGIN_PAGES
  * 確認画面 (Cloudflare など) で止まったサイトは、全画面で出して通してもらうか尋ねる。巡回そのものは CollectSession / Collector、
  * 結果の文とボタンの決め方は CollectSummary、手動の 10 分制限は CollectCooldown。画面の操作は [Ui] を通す。
  */
+private const val WEBVIEW_UNAVAILABLE = "ブラウザ機能 (WebView) が使えないため、更新を確認できませんでした"
+
 class CollectController(
     private val activity: AppCompatActivity,
     private val cfg: AppSettings,
@@ -85,15 +87,26 @@ class CollectController(
                 ui.snack(when {
                     SiteConfig.collectAnyActive(cfg.data()) -> "アクセスが制限されたサイトは、しばらく確認を休んでいます。少し待ってからお試しください"
                     SiteConfig.collectAny(cfg.data()) -> "確認するサイトにログインしていません。設定の「ログイン」からログインしてください"
-                    else -> "更新を確認するサイトがありません。設定の「更新の確認」で選べます"
+                    else -> "更新を確認するサイトがありません。設定の「作品の更新確認」で選べます"
                 })
             }
             return
         }
         stop() // 前回、確認画面で待ったまま残っているもの
         DevLog.eventOf(DevLog.Category.CHECK, "app start", "auto" to auto, "force" to force)
+        session = try { newSession(startUrl, auto) } catch (e: Exception) {
+            // WebView を作れない (Android System WebView の更新の途中など)。落ちずに知らせる (確認していないので、手動の 10 分制限も始めない)
+            Diag.e("Yomikura.collect", "collect unavailable", e)
+            if (!auto) ui.snack(WEBVIEW_UNAVAILABLE)
+            return
+        }
         CollectCooldown.markStarted(activity)
-        session = CollectSession(
+        setRunning(true)
+    }
+
+    /** 画面での確認のまとまりを作って動かす (WebView を作れなければ例外) */
+    private fun newSession(startUrl: String, auto: Boolean): CollectSession =
+        CollectSession(
             activity, hostFilter, startUrl,
             onProgress = { i, n ->
                 progress = "$i / $n"
@@ -107,8 +120,6 @@ class CollectController(
             DevLog.eventOf(DevLog.Category.CHECK, "app done", "auto" to auto, "finished" to (log != null), "fresh" to r?.fresh?.size, "errors" to r?.errors?.joinToString(",")?.ifEmpty { null })
             showResult(log, auto)
         }
-        setRunning(true)
-    }
 
     /** 画面での確認を全部やめる。WebView を壊す前に、それを出している画面と問いかけを閉じる */
     fun stop() {
@@ -117,6 +128,7 @@ class CollectController(
         challengeScreen.dismiss()
         session?.cancel()
         session = null
+        if (running) setRunning(false) // やめた確認は、終わりの知らせ (onDone) が来ない。戻さないと、リストの更新ボタンが「確認中」のまま押せなくなる
     }
 
     /** 裏の確認 (アプリを開く前から動いていた分) で確認画面が出たとき: サイトを開いて通してもらうよう問いかける */

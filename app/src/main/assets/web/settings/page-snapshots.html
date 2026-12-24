@@ -1,0 +1,14 @@
+<!-- ===== 復元ポイント (保存データの自動の控え。settings/snapshots.js) ===== -->
+<section class="page" role="main" id="p-snapshots" hidden>
+  <div class="group" style="margin-top:16px" id="snapshotList"></div>
+  <div class="hint"><ul>
+    <li>自動作成: 定期作成 (アプリを離れたとき・裏での確認のあと、30 分に 1 回まで)、アプリの更新の前、バックアップを読み込む前、リスト・お気に入り・閲覧履歴が一度に半分以下になる前、復元ポイントから戻す前に作成する</li>
+    <li>残す期間: 定期作成のものは 7 日、そのほかは 30 日残す</li>
+    <li>戻るもの: リスト・お気に入り・設定・閲覧履歴・読書位置・統計・ミュートがその時点の内容に置き換わる。戻す前の内容も復元ポイントに残る</li>
+    <li>戻らないもの: オフライン保存・追加したフォント・なろうの 2 段階認証の鍵・サイトのログインは戻らない</li>
+    <li>自動復元: 保存データが消えた・読み込めなくなったときは、起動時に最新の復元ポイントから自動で戻す</li>
+  </ul></div>
+  <div class="group" style="margin-top:20px">
+    <button class="cell danger" id="deleteSnapshots">すべての復元ポイントを削除</button>
+  </div>
+</section>

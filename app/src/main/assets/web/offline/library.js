@@ -3,7 +3,7 @@
 // 保存した作品の一覧を描く (作品の行・保存キューと保存の設定への入り口・すべて削除)
 function library() {
   const d0 = NH.load(); // NSFW モードがオンなら、R18 の作品は一覧に出さない (保存データは消さない)
-  const works = NH.off.list().filter((w) => !NH.nsfwHides(d0, w)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const works = NH.savedVisible(d0, NH.off.list()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   const total = works.reduce((n, w) => n + (w.bytes || 0), 0);
   root.innerHTML = '';
   const head = el('header', 'page-head');
@@ -21,8 +21,18 @@ function library() {
     showHint(hintBox, 'offline-library');
     const list = el('div', 'list');
     works.forEach((w) => {
-      const del = iconBtn('del', '削除', () => ask('「' + w.title + '」を削除', '削除', () => { NH.off.remove(w.site, w.id); snack('削除しました'); library(); }, 'この作品の保存データ (' + NH.fmtBytes(w.bytes || 0) + ') を端末から消します。サイトの作品や、リストの記録には影響しません。'));
-      list.appendChild(workRow(w, (w.epCount ?? (w.eps || []).length) + (w.total ? ' / ' + w.total : '') + ' 話', '', [...EXT.rowButtons(w), del]));
+      // 読み具合 (リストのカードと同じ表示 = card-view.js) と、続きの話を開くボタン (リストの「オフラインで読む」と同じ開く先 = NH.savedResumeUrl)
+      const key = NH.workKey(w);
+      const st = NH.readState(d0, { key, site: w.site, id: w.id, url: w.url, total: w.total });
+      const go = iconBtn('play', '「' + w.title + (st.started ? '」の続きから読む' : '」を最初から読む'), () => { rememberTocY(LIB_Y); location.href = withUp(NH.savedResumeUrl(load(), key) || here(key), 'lib'); });
+      const del = () => ask('「' + w.title + '」を削除', '削除', () => { NH.off.remove(w.site, w.id); snack('削除しました'); library(); }, 'この作品の保存データ (' + NH.fmtBytes(w.bytes || 0) + ') を端末から消します。サイトの作品や、リストの記録には影響しません。');
+      // 削除は、毎回使う再生ボタンの隣に置かず、メニューに入れる
+      const more = iconBtn('more', '「' + w.title + '」のメニュー', () => menuSheet(w.title, [
+        ['目次を開く', () => { rememberTocY(LIB_Y); forgetTocY(key); location.href = withUp(here(key), 'lib'); }],
+        ['追加・更新を保存', () => openUrl(w.url + '#nh-save')],
+        ['削除', del, true],
+      ]));
+      list.appendChild(workRow(w, (w.epCount ?? (w.eps || []).length) + (w.total ? ' / ' + w.total : '') + ' 話を保存', '', [go, ...EXT.rowButtons(w), more], cvProgress(stateView(st))));
     });
     root.appendChild(list);
   }
@@ -57,16 +67,17 @@ function library() {
   if (y > 0) { window.scrollTo(0, y); requestAnimationFrame(() => window.scrollTo(0, y)); }
 }
 
-// 作品の行 (端末・外の作品共通)。count = 「12 / 30 話」、src = 開く元、buttons = 右端のボタン
-function workRow(w, count, src, buttons) {
+// 作品の行 (端末・外の作品共通)。count = 「12 / 30 話」、src = 開く元、buttons = 右端のボタン、below = 題名と情報の下に足す要素 (読み具合。無ければ足さない)
+function workRow(w, count, src, buttons, below) {
   const c = el('div', 'card row');
-  asButton(c, () => { rememberTocY(LIB_Y); forgetTocY(w.site + ':' + w.id); location.href = here(w.site + ':' + w.id, null, src); });
+  asButton(c, () => { rememberTocY(LIB_Y); forgetTocY(w.site + ':' + w.id); location.href = withUp(here(w.site + ':' + w.id, null, src), 'lib'); });
   const main = el('div', 'main');
   const meta = el('div', 'meta');
   const site = el('span'); site.style.cssText = 'display:inline-flex;align-items:center;gap:6px;font-weight:700';
   site.append(el('span', 'dot ' + w.site), document.createTextNode(NH.siteLabel(w)));
   meta.append(site, el('span', '', count), el('span', '', NH.fmtBytes(w.bytes || 0)), el('span', '', date(w.updatedAt || w.savedAt) + ' 保存'));
   main.append(el('div', 'title', w.title), meta);
+  if (below) main.appendChild(below);
   c.appendChild(main);
   buttons.filter(Boolean).forEach((b) => c.appendChild(b));
   return c;

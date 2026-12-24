@@ -131,7 +131,7 @@ function enableDrag(c, it, visible, reorder, swipe, hint) {
   });
 
   const lift = reorder ? { ms: LONG_PRESS_MS, onLift: (x, y) => start(y), onMove: (x, y) => layout(y), onDrop: () => finish(true), onCancel: () => { finish(false); } }
-    : hint && !hintShown ? { ms: HINT_MS, onLift: () => { if (!hintShown) { hintShown = true; snack('長押しで並べ替えるには、「並べ替え」を「自分で並べた順」にしてください'); } return false; } }
+    : hint && !hintShown ? { ms: HINT_MS, onLift: () => { if (!hintShown) { hintShown = true; snack('長押しで動かすには、リストの左上の並べ替えを「自分で並べた順」にしてください'); } return false; } }
     : null;
   NHGesture.attach(c, {
     ignore: 'button',

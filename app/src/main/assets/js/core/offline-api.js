@@ -64,7 +64,8 @@ window.NH.define('offline-api', function (NH, T) { // T = オフライン保存�
     // 保存中の作品の進みを読む (無ければ空のオブジェクト)
     queueLive: () => json(() => off() && off().queueLive(), {}), // 保存中の作品の進み {running, key, title, ok, total, paused, waitingWifi}
     // 保存キューの全体を一時停止・再開・取り消しする
-    queueControl: (action) => !!off() && off().queueControl(action), // 'pause' | 'resume' | 'cancel'
+    queueControl: (action) => !!off() && off().queueControl(action), // 'pause' | 'resume'
+    queueCancel: (key) => !!off() && off().queueCancel(key), // 保存中の作品 key を中止する
     // 作品ごとに、もう一度始める (止まった作品を再試行する)
     queueRetry: (key) => !!off() && off().queueRetry(key), // 止まった・確認が必要だった作品を、もう一度始める
     // 保存キューの処理を前景サービスで進める (作品のページから呼ぶ)
@@ -77,6 +78,38 @@ window.NH.define('offline-api', function (NH, T) { // T = オフライン保存�
   NH.fmtBytes = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n > 0 ? Math.max(1, Math.round(n / 1024)) + ' KB' : '0 KB');
   NH.OFFLINE_URL = NH.APP_ORIGIN + '/offline.html';
   NH.QUEUE_URL = NH.APP_ORIGIN + '/queue.html'; // 保存キューの画面
+
+  // ---- 保存した作品の開く先 (リスト・保存した作品の画面・保存キュー・保存の画面・読み込めなかったときの画面で共通) ----
+  // 保存した作品の画面の URL。ep があればその話の本文、無ければ目次。サイトのページからも開けるよう、アプリ内ページのオリジンから書く
+  NH.savedUrl = (key, ep) => NH.OFFLINE_URL + '?w=' + encodeURIComponent(key) + (ep == null ? '' : '&ep=' + encodeURIComponent(ep));
+  // 保存した話の並び eps のうち、続きから読む話の位置: 読みかけの話。読み終えていれば次の話 (保存してある範囲で)。
+  // 読書位置 p の話が保存した話に無ければ (読んでいない・保存の範囲の外)、最初の話
+  NH.savedResumeIndex = (eps, p) => {
+    const cur = p ? eps.findIndex((e) => e.ep === p.ep) : -1;
+    return cur < 0 ? 0 : p.done ? Math.min(eps.length - 1, cur + 1) : cur;
+  };
+  // 保存した作品 (key = 'site:id') の、続きの話の URL。保存が無い・話が 1 つも無いときは null
+  NH.savedResumeUrl = (d, key) => {
+    const { site, id } = NH.splitKey(key);
+    const eps = (NH.off.meta(site, id) || {}).eps || [];
+    return eps.length ? NH.savedUrl(key, eps[NH.savedResumeIndex(eps, (d.progress || {})[key])].ep) : null;
+  };
+  // URL を比べる形にする (ホストは小文字・ハッシュとクエリと末尾の / を外す)。読めなければ ''
+  const urlSig = (u) => { const x = NH.parseUrl(u); return x ? (x.host.toLowerCase() + x.pathname).replace(/\/+$/, '') : ''; };
+  // サイトの URL が、保存した作品 (話が 1 つ以上ある) のページか。{key, ep} を返す (ep = 保存した話ならその話、作品のページ・保存していない話なら null)。
+  // 保存した作品でなければ null。作品の URL の下にある URL だけ、その作品の目録を読んで話の URL と比べる (読み込めなかったときの画面。アプリ内ページだけ)
+  NH.savedFind = (url) => {
+    const target = urlSig(url);
+    if (!target) return null;
+    for (const w of NH.off.list()) {
+      if (!(w.epCount > 0)) continue;
+      const base = urlSig(w.url || NH.workUrl(w.site, w.id));
+      if (!base || (target !== base && !target.startsWith(base + '/'))) continue;
+      const e = ((NH.off.meta(w.site, w.id) || {}).eps || []).find((x) => urlSig(x.url) === target);
+      return { key: NH.workKey(w), ep: e ? e.ep : null };
+    }
+    return null;
+  };
   // 保存キューの作品が、まだ終わっていない (順番に進める) か。Kotlin の SaveQueue.Status.active と同じ
   NH.queueActive = (j) => ['WAITING', 'RUNNING', 'WAIT_WIFI', 'PAUSED'].includes(j.status);
 

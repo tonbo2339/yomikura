@@ -252,7 +252,7 @@ class TopBar(
     /** いまバー (上でも左右でも) を隠しているか */
     val hidden get() = if (onTop) scroll.hidden else railHidden
 
-    /** 左右のバーを、ページの上に半透明で重ねて出すか (「端からスワイプで出す」のとき)。重ねれば、出し入れでページの幅が変わらない。 */
+    /** 左右のバーを、ページの上に半透明で重ねて出すか (「端からスワイプで表示」のとき)。重ねれば、出し入れでページの幅が変わらない。 */
     val overlayRail get() = !onTop && cfg.barEdge()
 
     /**
@@ -306,7 +306,7 @@ class TopBar(
         setRailWidth(WRAP_CONTENT, railFullPx())
     }
 
-    /** 隠している状態を、アニメーションなしですぐ作る (「端からスワイプで出す」をオンにしたとき・バーを作り直したとき)。 */
+    /** 隠している状態を、アニメーションなしですぐ作る (「端からスワイプで表示」をオンにしたとき・バーを作り直したとき)。 */
     fun hideNow() {
         if (onTop) { if (!scroll.hidden) scroll.setHidden(true) }
         else { railHidden = true; railAnim?.cancel(); railBox.animate().cancel(); railBox.visibility = View.GONE }

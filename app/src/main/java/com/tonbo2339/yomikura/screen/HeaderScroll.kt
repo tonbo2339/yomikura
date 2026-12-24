@@ -255,7 +255,16 @@ class HeaderScroll(private val header: LinearLayout, private val dp: Float) {
         val lp = content.layoutParams as? LinearLayout.LayoutParams ?: return
         if (lp.topMargin == -header.height && lp.height == parent.height && lp.weight == 0f) return
         lp.topMargin = -header.height; lp.height = parent.height; lp.weight = 0f
+        relayout(content, lp)
+    }
+
+    /**
+     * 本文の箱の大きさを変える。配置の最中 (OnLayoutChangeListener の中) に頼んだ配置は、親が配置を終えるときに消されて、次に何かが動くまで反映されない
+     * (回転で、本文が前の向きの高さのままになった)。そのときは、配置のあとでもう一度頼む
+     */
+    private fun relayout(content: View, lp: LinearLayout.LayoutParams) {
         content.layoutParams = lp
+        if (content.isInLayout) content.post { content.requestLayout() }
     }
 
     /** 重ねているときの出し入れ: 高さは変えず、バーを上へずらして隠す / 戻して出す */
@@ -328,8 +337,15 @@ class HeaderScroll(private val header: LinearLayout, private val dp: Float) {
         if (content === pushContent) return
         anim?.cancel()
         showNow() // 前の方式の途中の形は引き継がない
+        pushBox?.removeOnLayoutChangeListener(keepPush)
         pushContent = content
         pushBox = if (content != null) container else null
+        pushBox?.addOnLayoutChangeListener(keepPush)
+    }
+
+    /** バーが途中で止まっている間に親の高さが変わったら (キーボードの出入り)、広い形の本文の箱も、その高さに合わせ直す */
+    private val keepPush = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        if ((pushContent?.layoutParams as? LinearLayout.LayoutParams)?.weight == 0f) pushBegin()
     }
 
     /** 本文の箱を、バーの下に潜る広い形 (親いっぱい) にする。見た目の位置は、pushTo のずらしで合わせる */
@@ -340,7 +356,7 @@ class HeaderScroll(private val header: LinearLayout, private val dp: Float) {
         if (parent.height <= 0) return
         if (lp.topMargin != -fullHeight || lp.height != parent.height || lp.weight != 0f) {
             lp.topMargin = -fullHeight; lp.height = parent.height; lp.weight = 0f
-            c.layoutParams = lp
+            relayout(c, lp)
         }
     }
 

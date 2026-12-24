@@ -48,8 +48,8 @@ class Updater(private val context: Context, private val repo: String, private va
     }
 
     /** 最新のリリースを確かめる。新しければ APK の場所を覚える (ダウンロードはしない) */
+    // 前に見つけた APK の場所は、最新と分かったときだけ消す (起動時のお知らせの確認が、インストールを押した直後に裏で走ると、見つけてあった場所が消えて失敗していた)
     fun check(userAgent: String, current: String): Check {
-        apkUrl = null
         val c = open("https://github.com/$repo/releases/latest", userAgent)
         val (code, location) = try { // 途中で例外 (時間切れなど) が出ても、接続は必ず閉じる
             val startedAt = System.currentTimeMillis()
@@ -63,7 +63,7 @@ class Updater(private val context: Context, private val repo: String, private va
         val tag = Regex("/releases/tag/([^/?#]+)").find(location)?.groupValues?.get(1)?.let { URLDecoder.decode(it, "UTF-8") }
             ?: return Check("error", message = "公開されたリリースがありません")
         val latest = tag.removePrefix("v")
-        if (!isNewer(latest, current)) return Check("latest", latest)
+        if (!isNewer(latest, current)) { apkUrl = null; return Check("latest", latest) }
 
         val a = open("https://github.com/$repo/releases/expanded_assets/$tag", userAgent)
         a.setRequestProperty("Accept", "text/html")
@@ -151,7 +151,7 @@ class Updater(private val context: Context, private val repo: String, private va
         val mine = signers(installed)
         val theirs = signers(info)
         if (mine.isEmpty() || theirs.isEmpty()) return "署名を確認できませんでした"
-        if (mine.none { it in theirs }) return "署名が今のアプリと違うため更新できません。テスト用 (debug) のアプリが入っているときは、一度アンインストールしてから入れてください"
+        if (mine.none { it in theirs }) return "署名が今のアプリと違うため更新できません。テスト用 (debug) のアプリが入っているときは、一度アンインストールしてからインストールしてください"
         return null
     }
 

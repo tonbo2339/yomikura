@@ -29,6 +29,11 @@
       plan.images = job.images !== false;
     } else {
       plan = NH.offlinePlanFrom(adapter, w, job.eps, job.title, job.total, job.images);
+      // 一部の話だけの保存で、話の ID が連番でないサイト (カクヨム): 並べる順を、いま開いている作品のページの目次から取る (通信は増えない)。
+      // 読めなければ、ID の順のまま保存する (保存そのものは止めない)
+      if (!adapter.seqEpisodes && adapter.listEpisodes && plan.eps.length < plan.total) {
+        try { plan.order = (await adapter.listEpisodes(w)).map((e) => e.ep); } catch (e) { /* 目次が読めない */ }
+      }
     }
     // 保存本体: 止める・待つ・進みの知らせは、Kotlin の窓口 (native) に任せる
     const st = await NH.offlineRun(adapter, w, plan, plan.todo, {

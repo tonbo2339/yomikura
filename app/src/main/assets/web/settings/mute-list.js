@@ -4,7 +4,8 @@ const NAMES_SRC = { // 一覧の種類 → 項目 ({name, remove, restore = 解�
   muteWords: (d) => NH.muteOf(d).words.map((v) => ({ name: v, remove: () => NH.removeMute('words', v), restore: () => NH.addMute('words', v) })),
   muteTags: (d) => NH.muteOf(d).tags.map((v) => ({ name: v, remove: () => NH.removeMute('tags', v), restore: () => NH.addMute('tags', v) })),
   muteAuthors: (d) => NH.muteOf(d).authors.map((v) => ({ name: v, remove: () => NH.removeMute('authors', v), restore: () => NH.addMute('authors', v) })),
-  blockWorks: (d) => NH.blockOf(d).works.map((w) => ({ name: (w.title || '(タイトル不明)') + ' (' + NH.siteLabel(NH.splitKey(w.key)) + ')', remove: () => NH.removeBlock('works', w.key), restore: () => NH.addBlock('works', { key: w.key, title: w.title }) })),
+  // NSFW モードの間は、R18 の作品名を出さない (ブロックは効いたまま)
+  blockWorks: (d) => NH.blockOf(d).works.filter((w) => !NH.nsfwHidesKey(d, w.key)).map((w) => ({ name: (w.title || '(タイトル不明)') + ' (' + NH.siteLabel(NH.splitKey(w.key)) + ')', remove: () => NH.removeBlock('works', w.key), restore: () => NH.addBlock('works', { key: w.key, title: w.title }) })),
   blockWords: (d) => NH.blockOf(d).words.map((v) => ({ name: v, remove: () => NH.removeBlock('words', v), restore: () => NH.addBlock('words', v) })),
   blockAuthors: (d) => NH.blockOf(d).authors.map((v) => ({ name: v, remove: () => NH.removeBlock('authors', v), restore: () => NH.addBlock('authors', v) })),
 };

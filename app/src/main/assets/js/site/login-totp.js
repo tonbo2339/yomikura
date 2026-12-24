@@ -64,10 +64,16 @@ NH.define('login-totp', (NH, T) => {
     if (already) { banner('自動入力したコードで認証できませんでした。認証アプリのコードを手動で入力してください。', true); return; }
     const info = banner('認証コードを入力します…');
     // コードを作って入力欄へ入れ、フォームを送る (手で入れ始めていたら送らない)
+    // ページの確定 (アプリ側の onPageStarted) より先にここが動くと、コードがまだ空で返る (確定したページにだけ渡すため)。少し待って取り直す
+    let retries = 15;
     const send = () => {
       if (input.value) { info.textContent = '入力中のため、自動入力を中止しました。'; return; } // 待っている間に手で打ち始めていたら、上書きして送らない
       const code = NHTotp.code(T);
-      if (!/^\d{6}$/.test(code)) { info.textContent = '認証コードを作成できませんでした。手動で入力してください。'; return; }
+      if (!/^\d{6}$/.test(code)) {
+        if (retries-- > 0) { setTimeout(send, 100); return; }
+        info.textContent = '認証コードを作成できませんでした。手動で入力してください。';
+        return;
+      }
       markTried('send'); // 送る直前に覚える (コードを作れなかったときは覚えない = 読み込み直したら、もう一度試せる)
       input.value = code;
       const btn = input.form.querySelector('input[type="submit"],button[type="submit"]');

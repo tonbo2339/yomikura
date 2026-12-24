@@ -63,7 +63,7 @@ class ReadAloud(
         // 日本語の声があるか確かめる (無ければ、端末の設定で入れてもらう)
         val r = t.setLanguage(Locale.JAPANESE)
         if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
-            fail("日本語の音声データがありません (Android の設定の「音声合成の出力」で、日本語の声を入れてください)"); return
+            fail("日本語の音声データがありません (Android の設定の「音声合成の出力」で、日本語の音声データをインストールしてください)"); return
         }
         // 段の始まり・終わり・失敗の知らせを受けて、色と読み上げの状態を直す (知らせは音声合成のスレッドから来る)
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {

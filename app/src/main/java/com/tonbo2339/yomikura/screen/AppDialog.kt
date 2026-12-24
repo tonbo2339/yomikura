@@ -31,7 +31,7 @@ import androidx.lifecycle.LifecycleEventObserver
  *
  * 使い方: `AppDialog(activity, theme).title("…").message("…").button("許可する", Style.PRIMARY) { … }.button("今はしない").show()`
  * - ボタンは大事な順に 3 つまで足す。横に並ぶときは大事なものが右、入りきらないとき (文字が大きいなど) は縦に積んで大事なものが上。
- * - ボタンを押すと、閉じ始めてから onClick を呼ぶ。外側のタップと戻るでも閉じる ([cancelable] で止められる)。
+ * - ボタンを押すと、閉じ始めてから onClick を呼ぶ。外側のタップと戻るでも閉じる。
  * - [onDismiss] は、どの閉じ方でも、閉じ終わったときに 1 回呼ぶ (画面ごと壊れて閉じたときだけは呼ばない)。
  * - 長い本文は、カードの中でスクロールする (カードは画面の高さに収まる)。
  */
@@ -43,7 +43,6 @@ class AppDialog(private val activity: AppCompatActivity, private val theme: BarT
     private var title: CharSequence? = null
     private var content: View? = null
     private val buttons = mutableListOf<Btn>()
-    private var cancelable = true
     private var onDismiss: (() -> Unit)? = null
 
     private var window: Win? = null
@@ -74,9 +73,6 @@ class AppDialog(private val activity: AppCompatActivity, private val theme: BarT
         buttons.add(Btn(label, style, onClick))
     }
 
-    /** false にすると、外側のタップと戻るでは閉じない (既定は閉じる) */
-    fun cancelable(on: Boolean) = apply { cancelable = on }
-
     /** 閉じ終わったときに呼ぶ (ボタン・外側のタップ・戻る・[dismiss] のどれでも) */
     fun onDismiss(f: () -> Unit) = apply { onDismiss = f }
 
@@ -86,8 +82,6 @@ class AppDialog(private val activity: AppCompatActivity, private val theme: BarT
         setTextColor(pal.text)
         setLineSpacing(0f, 1.3f)
     }
-
-    val isShowing: Boolean get() = window != null
 
     /** ダイアログを出す (画面が閉じているとき・もう出しているときは何もしない) */
     fun show() = apply {
@@ -99,7 +93,7 @@ class AppDialog(private val activity: AppCompatActivity, private val theme: BarT
             isSoundEffectsEnabled = false
             clipChildren = false
             clipToPadding = false
-            setOnClickListener { if (cancelable) close() }
+            setOnClickListener { close() }
             addView(cardView, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER).apply {
                 setMargins(px(MARGIN), px(MARGIN), px(MARGIN), px(MARGIN))
             })
@@ -115,7 +109,6 @@ class AppDialog(private val activity: AppCompatActivity, private val theme: BarT
         closing = false
         w.requestWindowFeature(Window.FEATURE_NO_TITLE)
         w.setContentView(root)
-        w.setCancelable(cancelable)
         title?.let { w.setTitle(it) } // 読み上げが、ダイアログが出たときに題を読む
         w.setOnDismissListener { onDismiss?.invoke() }
         w.window?.apply {

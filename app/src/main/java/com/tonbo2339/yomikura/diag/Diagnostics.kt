@@ -9,12 +9,8 @@ import android.webkit.WebView
 /** 診断情報を集める (Android の情報はここで読み、文の組み立ては DiagReport)。 */
 object Diagnostics {
     /** 小説サイトの Cookie の名前だけ (値は読まない・出さない)。年齢の確認など、サイト側の状態を調べるときに使う */
-    private fun cookieNames(): List<String> {
-        val cm = android.webkit.CookieManager.getInstance()
-        return listOf("https://syosetu.org/", "https://h.syosetu.org/").map { url ->
-            val names = cm.getCookie(url).orEmpty().split(";").map { it.substringBefore("=").trim() }.filter { it.isNotEmpty() }
-            "${url.removePrefix("https://").trimEnd('/')}: ${names.sorted().joinToString(", ").ifEmpty { "なし" }}"
-        }
+    private fun cookieNames(): List<String> = listOf("https://syosetu.org/", "https://h.syosetu.org/").map { url ->
+        "${url.removePrefix("https://").trimEnd('/')}: ${LoginCookies.cookieNames(url).sorted().joinToString(", ").ifEmpty { "なし" }}"
     }
 
     /** 診断情報の全文を作る (アプリ・端末・通知と省電力・データの件数・直近のエラー)。中身の要らない情報だけを載せる */

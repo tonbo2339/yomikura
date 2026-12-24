@@ -15,9 +15,10 @@
   .bg-range .bg-time { flex: 1 1 0; }
   .bg-range span { white-space: nowrap; flex: none; }
   .bg-del { border: 0; background: none; color: var(--danger-text); font: inherit; font-size: 15px; padding: 4px 4px 4px 12px; min-height: 44px; min-width: 44px; }
-  /* タブの名前と色: 1 行目が名前、2 行目が色の丸 */
+  /* タブの名前と色: 1 行目が名前・今の色の丸・並べ替え、2 行目が色の見本 (丸を押したサイトだけ) */
   .name-cell { flex-direction: column; align-items: stretch; gap: 10px; padding-top: 10px; padding-bottom: 12px; }
-  .name-top { display: flex; align-items: center; gap: 12px; }
+  .name-top { display: flex; align-items: center; gap: 8px; }
+  .tab-color { flex: none; }
   .swatches { display: flex; flex-wrap: wrap; gap: 0; margin: -4px 0 -6px -6px; }
   /* 押せる範囲は 40px、見える丸は 28px (背景を内側だけに塗る) */
   .swatch { width: 40px; height: 40px; border-radius: 50%; border: 0; padding: 6px; background-clip: content-box; cursor: pointer; }
@@ -116,9 +117,6 @@
   .version { text-align: center; font-size: 13px; color: var(--muted); margin: 28px 0 8px; }
 
   /* 確認のアクションシート */
-  .confirm-title { text-align: center; font-size: 13px; color: var(--sub); padding: 14px 16px; }
-  .confirm .cell { justify-content: center; font-size: 17px; min-height: 56px; }
-  .confirm .cancel { margin-top: 8px; font-weight: 600; color: var(--accent-text); }
 /* NSFW モードの鍵: オン (R18 は出ない) = 閉じて赤、オフ (R18 が使える) = 開いて緑。
    開くときは、掛け金が上へ抜けて、右の足だけ本体から離れる (J の形)。閉じるときは逆。回さない。切り替えたときだけ動かす */
 .ico.lock.open { background: #34c759; }

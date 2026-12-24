@@ -98,14 +98,21 @@ class OfflineBridge(
         true
     }
 
-    /** サービスへの操作: "pause" / "resume" / "cancel" (いま保存中の作品を中止)。アプリ内ページだけ */
+    /** いま保存中の作品 key を中止する (もう次の作品に進んでいたら、何もしない)。アプリ内ページだけ */
+    @JavascriptInterface
+    fun queueCancel(key: String): Boolean {
+        if (!host.appPageNow) return false
+        onUi { OfflineService.send(ctx, OfflineService.ACTION_CANCEL, key) }
+        return true
+    }
+
+    /** サービスへの操作: "pause" / "resume"。アプリ内ページだけ */
     @JavascriptInterface
     fun queueControl(action: String): Boolean {
         if (!host.appPageNow) return false
         val a = when (action) {
             "pause" -> OfflineService.ACTION_PAUSE
             "resume" -> OfflineService.ACTION_RESUME
-            "cancel" -> OfflineService.ACTION_CANCEL
             else -> return false
         }
         onUi { OfflineService.send(ctx, a) }

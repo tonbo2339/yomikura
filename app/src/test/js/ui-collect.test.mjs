@@ -60,6 +60,15 @@ test('巡回のページでなければ何もしない (false)', () => {
   assert.deepEqual(st.calls, []);
 });
 
+test('画面の WebView (窓口に bgDone が無い) では、#nh-collect-… の付いた URL を開いても巡回しない', () => {
+  const st = makeStore();
+  delete st.api.bgDone; // 画面の WebView の NHStore (StoreBridge) には bgDone が無い
+  const { ctx } = load('https://syosetu.com/favnovelmain/list/#nh-collect-fg', st);
+  const adapter = ctx.NH.adapter();
+  assert.equal(ctx.NH_UI_COLLECT({ adapter, challenge: false }), false);
+  assert.deepEqual(st.calls, []);
+});
+
 test('巡回のページ (#nh-collect-fg): 取り込んで、次のサイトへ移る (履歴に残さない replace)。結果はまだ返さない', async () => {
   const st = makeStore();
   const { ctx, timers, replaced } = load('https://syosetu.com/favnovelmain/list/?nowcategory=1#nh-collect-fg', st);
@@ -141,6 +150,20 @@ test('一覧がログイン・2 段階認証のページへ転送された (ロ�
     assert.deepEqual(JSON.parse(st.raw).collectLog.narou, { err: 'login' }, path);
     assert.equal(timers[0][1], 2500, path);
   }
+});
+
+test('ハーメルンのしおりがログインのページへ転送された: 止まって待たず、login と残して次のサイトへ進む', async () => {
+  const st = makeStore();
+  const { ctx, timers, replaced } = load('https://syosetu.org/?mode=login_entry&auth_failed=1#nh-collect-fg', st);
+  const adapter = ctx.NH.adapter();
+  let fetched = false;
+  adapter.collectUpdates = async () => { fetched = true; return { ok: true, items: [] }; };
+  assert.equal(ctx.NH_UI_COLLECT({ adapter, challenge: false }), true);
+  await flush();
+  assert.equal(fetched, false);
+  assert.deepEqual(JSON.parse(st.raw).collectLog.hameln, { err: 'login' });
+  timers[0][0]();
+  assert.match(replaced[0], /^https:\/\/syosetu\.com\/favnovelmain\//); // なろうへ進む (ここで終わらない)
 });
 
 test('ログインのページへ転送されたとき、直前に移った先 (collectNext) のサイトのログイン切れとして残し、その次へ進む (なろう R18 のログインが、なろうの確認にならない)', async () => {

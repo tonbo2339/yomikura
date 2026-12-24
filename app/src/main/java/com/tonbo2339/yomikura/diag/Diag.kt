@@ -49,12 +49,19 @@ object Diag {
         record('E', tag, msg, tr)
     }
 
-    /** 直近の記録に足し、診断情報のファイルを書き直す (開発用ログにも残す)。書くときは一時ファイルを経由する */
-    @Synchronized
+    /** 直近の記録に足し、診断情報のファイルを書き直す (開発用ログにも残す) */
     private fun record(level: Char, tag: String, msg: String, tr: Throwable?) {
         val text = if (tr == null) msg else "$msg (${tr.javaClass.simpleName}: ${tr.message ?: ""})"
+        keep(level, tag, text)
+        // 開発用ログ (Edition.DEBUG_TOOLS の版だけ) には、URL を省かない形で。ログの設定を保存データから読むので、このクラスのロックの外で呼ぶ
+        // (保存データの点検は、そのロックを持ったまま Diag.w を呼ぶ。ロックの中で呼ぶと、互いに待って止まりうる)
+        DevLog.event(DevLog.Category.ERROR, "$tag $text", level = level)
+    }
+
+    /** 直近の記録に足して、ファイルを書き直す。書くときは一時ファイルを経由する */
+    @Synchronized
+    private fun keep(level: Char, tag: String, text: String) {
         buf.add(System.currentTimeMillis(), level, tag, text)
-        DevLog.event(DevLog.Category.ERROR, "$tag $text", level = level) // 開発用ログ (Edition.DEBUG_TOOLS の版だけ) には、URL を省かない形で
         // 一時ファイルに書いてから置き換える (書く途中で止まっても、前の記録が壊れないように)
         file?.let { f ->
             runCatching {

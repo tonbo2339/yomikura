@@ -21,6 +21,7 @@ function putReadPos(d, key, p, chars) {
   const prev = d.progress[key]; // 同じ話なら、カクヨムの目次の番号 (no) を引き継ぐ (サイトで読んだときに控えたもの)
   const no = prev && prev.ep === p.ep && prev.no ? prev.no : p.no;
   d.progress[key] = { url: p.url, ep: p.ep, no, y: p.y, done: p.done, next: p.next, at: Date.now() };
+  NH.noteHistoryPos(d, key); // 履歴の行にも、読み具合と何話目かを写す (サイトの話ページと共通)
   if (chars != null) NH.noteRead(d, key, chars); // 記録するかどうか (設定 stats) は NH.noteRead が見る
   NH.pruneProgress(d);
 }
@@ -35,21 +36,27 @@ async function reader(key, ep) {
   } catch (e) { return showError(e.message); }
   const eps = (meta && meta.eps) || [];
   if (!rec) return i >= 0 ? showError('この話のデータを読めませんでした。保存し直してください') : go(here(key)); // 目録にある話のファイルが無い・壊れている
+  // 閲覧履歴に記録する (サイトの話ページと同じ: 履歴の先頭へ・読んだ時刻。ランチャーの「続きから読む」もこれを見る)。
+  // 作品名は履歴にあるものを優先する (保存したときの作品名は古いことがある)。短編 (話番号 '0') は、サイトの短編と同じく話を持たない
+  const known = (load().history || []).find((x) => x.key === key);
+  const short = ep === '0';
+  NH.recordVisit({ site, id, episode: short ? null : ep }, (known && known.title) || meta.title, rec.url, short);
   document.body.classList.add('reading');
   document.documentElement.style.background = 'var(--surface)';
   const S = settings();
   const vertical = !!S.vertical;
   const prev = eps[i - 1], next = eps[i + 1];
+  const toEp = (e) => go(withUp(here(key, e.ep), UP)); // 前後の話へ (置き換えるので、1 つ下にある画面は変わらない)
 
   root.innerHTML = '';
   // 上のバー (目次・表示の設定) と下のバー (前後の話・話数) を作る
   const top = el('div', 'rbar top');
-  const bk = iconBtn('back', '目次', () => go(here(key)));
+  const bk = iconBtn('back', '目次', () => toToc(key));
   const st = iconBtn('text', '表示の設定', openSettings);
   top.append(bk, el('div', 'name', meta.title), st);
   const bottom = el('div', 'rbar bottom');
-  const pv = iconBtn('prev', '前の話', () => go(here(key, prev.ep))); pv.disabled = !prev;
-  const nx = iconBtn('next', '次の話', () => go(here(key, next.ep))); nx.disabled = !next;
+  const pv = iconBtn('prev', '前の話', () => toEp(prev)); pv.disabled = !prev;
+  const nx = iconBtn('next', '次の話', () => toEp(next)); nx.disabled = !next;
   const pos = el('div', 'pos', (i + 1) + ' / ' + eps.length);
   bottom.append(pv, pos, nx);
 
@@ -65,27 +72,32 @@ async function reader(key, ep) {
   article.classList.toggle('no-img', !NH.flagOf(S, 'offlineImages')); // 挿絵の表示 (既定は表示)
   const h = el('h2', '', rec.title);
   // 本文の端のナビゲーション (なろうの話ページの、上と下にある「前の話・目次・次の話」と同じ): 横書きは本文の上と下、縦書きは右の端 (読み始め) と左の端 (読み終わり)
-  const endBtn = (label, to, off) => { const b = el('button', 'endbtn', label); if (off) b.disabled = true; else b.onclick = () => go(to); return b; };
-  const toc = () => endBtn('目次', here(key));
+  const endBtn = (label, run, off) => { const b = el('button', 'endbtn', label); if (off) b.disabled = true; else b.onclick = run; return b; };
+  const toc = () => endBtn('目次', () => toToc(key));
   // 本文の端のナビゲーションの欄を作る (ボタンを並べる)
   // 1 話だけの作品 (短編) は、前後の話が無いので欄ごと出さない (サイトの縦書き ui-vertical.js の短編と同じ)。目次へは上のバーから戻れる
   const endNav = (...btns) => { if (eps.length < 2) return ''; const d = el('div', 'endnav'); d.append(...btns); return d; };
   // 文字の大きさ・行間・書体を、本文に入れる css の文字にまとめる
-  const fs = 17 * ((S.size || 100) / 100);
+  // 保存データの値は、数値にして範囲を確かめてから css の文字につなぐ (バックアップの読み込みなどで、文字列が入っていることがある。
+  // そのままつなぐと、本文の箱のスタイルに別の指定を足せてしまう。行間の範囲は設定のスライダーと同じ 1.2〜3.0)
+  const size = Number(S.size);
+  const fs = 17 * ((size > 0 ? size : 100) / 100);
+  const lhNum = Number(S.lh);
+  const lh = lhNum >= 1.2 && lhNum <= 3 ? lhNum : 1.9;
   setFontFace(S.font);
-  const css = 'font-size:' + fs + 'px;line-height:' + (S.lh || 1.9) + ';' + (NH_FONTS.family(S.font) ? 'font-family:' + NH_FONTS.family(S.font) + ';' : '');
+  const css = 'font-size:' + fs + 'px;line-height:' + lh + ';' + (NH_FONTS.family(S.font) ? 'font-family:' + NH_FONTS.family(S.font) + ';' : '');
   // 縦書きと横書きで、本文を入れる箱の組み立てを分けて行う (縦書きは右から左へ進む)
   let scroller;
   if (vertical) {
     scroller = el('div'); scroller.id = 'vwrap';
     const inner = el('div'); inner.id = 'inner'; inner.style.cssText = css;
     // 縦書きは右から左へ進む: 右の端に「前の話」、左の端 (読み終わり) に「次の話」
-    inner.append(endNav(endBtn('前の話', prev && here(key, prev.ep), !prev), toc()), h, article, endNav(toc(), endBtn('次の話', next && here(key, next.ep), !next)));
+    inner.append(endNav(endBtn('前の話', () => toEp(prev), !prev), toc()), h, article, endNav(toc(), endBtn('次の話', () => toEp(next), !next)));
     scroller.appendChild(inner);
     root.append(top, scroller, bottom);
   } else {
     const page = el('div'); page.id = 'page'; page.style.cssText = css;
-    const horizNav = () => endNav(endBtn('‹ 前の話', prev && here(key, prev.ep), !prev), toc(), endBtn('次の話 ›', next && here(key, next.ep), !next));
+    const horizNav = () => endNav(endBtn('‹ 前の話', () => toEp(prev), !prev), toc(), endBtn('次の話 ›', () => toEp(next), !next));
     page.append(horizNav(), h, article, horizNav());
     root.append(top, page, bottom);
   }
@@ -131,22 +143,22 @@ async function reader(key, ep) {
   let lastPos = metrics().pos, acc = 0, barHidden = false, mute = 0;
   // 上部バーの出し入れをまとめて行う (隠すかどうか・スクロール判定の初期化・一時的な無視)
   const setBar = (h) => { barHidden = h; acc = 0; mute = Date.now() + 450; document.body.classList.toggle('bars-hidden', h); NH.off.readerBar(h); }; // バーの出入りで画面の広さが変わり、スクロールの知らせが出るので、しばらく無視する
-  // バーを隠す設定 (スクロールで隠す・端から表示) のときは、Kindle のように、本文を画面いっぱいに置いて、バーは本文の上に半透明で重ねる。
-  // 横書きでバーを隠す設定: 出すのは本文のタップだけ (スクロールでは出さない)。出ているバーは、スクロールし始めると隠す。縦書き: 出すのはタップだけ (戻す向きでは出さない)。出ているバーは、進む向きで隠す。
-  // どちらも、本文の広さは変わらないので、文字は動かない (上のタブバーも、縦書きでは本文に重ねる = アプリ側 MainActivity.applyBarOverlay)
-  const overlay = vertical || NH.barModeOf(S) !== 'always'; // 縦書きは、タブバーの設定に関わらず、本文のバーを重ねる (タブバーを隠す設定なら、タブバーも同時に出し入れ。「常に表示」なら出したまま)
+  // 縦書きは、Kindle のように、本文を画面いっぱいに置いて、バーは本文の上に半透明で重ねる (本文の広さは変わらないので、文字は動かない。
+  // 上のタブバーも本文に重ねる = アプリ側 BarController.applyBarOverlay)。出すのは本文のタップだけ (戻す向きでは出さない。サイトの縦書きと同じ)。出ているバーは、進む向きで隠す。
+  // 横書きは、タブバーの設定に関わらず、サイトのページと同じ動き: 開いたときは出しておき、進むと隠し、戻すと出す (先頭と最後でも出す)。
+  // 上のタブバーも同時に出し入れする (「スクロールで隠す」のときだけ。「常に表示」なら出したまま = BarController.readerBar)
+  const overlay = vertical;
   document.body.classList.toggle('bars-overlay', overlay);
-  document.body.classList.toggle('bars-opaque', NH.flagOf(S, 'readerBarOpaque', false)); // バーを不透明にする設定
-  // スクロールの向きに合わせて上部バーを隠す・出す (サイトのページと同じ動き)
+  document.body.classList.toggle('bars-opaque', NH.flagOf(S, 'readerBarOpaque', false)); // バーを不透明にする設定 (重ねるとき = 縦書きだけ効く)
+  // スクロールの向きに合わせて上部バーを隠す・出す
   const barScroll = () => {
     const m = metrics(), p = m.pos, dy = p - lastPos; lastPos = p;
-    if (Date.now() < mute) return;
-    if (overlay && vertical) { // 縦書き: 出すのは本文のタップだけ (戻す向きでは出さない。サイトの縦書きと同じ)。出ているバーは、進む向き (左へ = pos が増える) に動かすと隠す
+    if (Date.now() < mute || !armed) return; // 前回の位置へ戻している間 (指で動かし始める前) の動きでは、出し入れしない (開いたときに出したバーを、戻す動きで隠さない)
+    if (overlay) { // 縦書き: 進む向き (左へ = pos が増える) に動かすと隠す。戻す向きでは出さない
       if (dy > 0) { acc = Math.max(0, acc) + dy; if (!barHidden && acc > 24) setBar(true); }
       else if (dy < 0) acc = Math.min(0, acc) + dy;
       return;
     }
-    if (overlay) { if (!barHidden) { acc += Math.abs(dy); if (acc > 24) setBar(true); } return; }
     if (p <= 0) { acc = 0; if (barHidden) setBar(false); return; }
     if (m.max > 8 && m.max - p < 6) { // 最後まで来たら出す (前後の話へ行けるように)。バーが出ると画面が縮むので、出し終えてから、もう一度最後まで進める
       acc = 0;

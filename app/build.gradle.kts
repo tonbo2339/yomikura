@@ -12,8 +12,8 @@ android {
     defaultConfig {
         minSdk = 26
         targetSdk = 36
-        versionCode = 119
-        versionName = "1.4.0"
+        versionCode = 120
+        versionName = "1.4.1"
     }
 
     buildFeatures {

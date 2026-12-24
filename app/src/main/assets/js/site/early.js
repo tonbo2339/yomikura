@@ -18,7 +18,7 @@
   const siteKey = window.NH_siteKeyOf(h);
   const site = SITES[siteKey];
   if (site) {
-    css = site.hide + (site.dark || '');
+    css = site.hide + (site.dark || '') + (site.fit || '');
     // still は複数のセレクター (カンマ区切り) でもよい。子孫にも効かせるため、1 つずつに ' *' を付ける
     if (site.still) css += site.still + ',' + site.still.split(',').map((x) => x + ' *').join(',') + '{animation:none!important}';
     body = site.body;
